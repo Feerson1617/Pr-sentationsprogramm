@@ -168,7 +168,7 @@ export function readDoc(value: unknown): Doc {
     for (const it of s.items) {
       unique(it.id);
       check(
-        ["text", "image", "shape", "timer"].includes(it.kind),
+        ["text", "image", "shape", "timer", "app"].includes(it.kind),
         "Unbekannter Elementtyp.",
       );
       check(
@@ -223,6 +223,26 @@ export function readDoc(value: unknown): Doc {
           "Ungültige Texteigenschaften.",
         );
         it.html = cleanHTML(it.html!);
+      } else if (it.kind === "app") {
+        const a = it.app;
+        check(
+          a &&
+            id(a.id) &&
+            /^[a-f0-9]{64}$/.test(a.rev) &&
+            text(a.name) &&
+            text(a.entry) &&
+            /\.html?$/i.test(a.entry) &&
+            !/[\\:?#]/.test(a.entry) &&
+            a.entry.split("/").every((p) => p && p !== "." && p !== "..") &&
+            (!a.preview ||
+              /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
+                a.preview,
+              )) &&
+            (it.proportional === undefined ||
+              typeof it.proportional === "boolean") &&
+            (it.temporary === undefined || typeof it.temporary === "boolean"),
+          "Ungültige Anwendungsreferenz.",
+        );
       } else if (it.kind === "timer") {
         check(
           inRange(it.seconds, 1, 86400) &&

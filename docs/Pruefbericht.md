@@ -1,4 +1,38 @@
-# Prüfbericht zu Folio 0.2.1
+# Prüfbericht zu Folio 0.3.0
+
+## Entwicklungsrunde 03
+
+Der Ausgangsstand war `0d2fae62f89fb27c0f882929a5f7185b8870a02f`. Auf diesem Stand schlugen NEW-01, NEW-02, NEW-03 und NEW-09 des übergebenen unabhängigen Prüfarchivs fehl. Nach Abschnitt A bestanden alle 26 unabhängigen Dateisystemfälle. Der aktuelle Lauf enthält außerdem Regres­sionen für lokale Sicherung ohne Wiederveröffentlichung, geöffnete Konfliktzweige und wiederholte Metadatenänderungen an einem noch nicht geladenen Projekt. Die Originalfälle verwenden die produktive Speicherimplementierung. Herkunft und Vergleich stehen in `Originaltests.txt`.
+
+### Vergleich im laufenden Electron
+
+Gleicher deterministischer Bestand auf Linux x86-64, CPU AMD EPYC 9V74, Electron 42, virtuelle Anzeige. 240 kleine Projekte und acht Projekte mit PDFs und Bildern, zusammen 72.960.372 Bytes. Vier verschiedene medienreiche Quellen wurden je zweimal eingereiht. Die Zahlen sind Einzelmessungen und keine Laufzeitgarantien. Speicherangaben summieren die Working Sets der Electron-Prozesse.
+
+| Aktion | Ausgangsstand | Mit Katalog |
+| --- | ---: | ---: |
+| Erster Start mit leerem Profilkatalog | 6.921 ms | 5.267 ms |
+| Erneuter Start | 4.218 ms | 416 ms |
+| Speicher nach erneutem Start | 921 MiB | 435 MiB |
+| Materialbibliothek öffnen | 337 ms | 151 ms |
+| Suche in 248 Projekten | 73 ms | 56 ms |
+| Großes Projekt öffnen | 649 ms | 1.447 ms |
+| Speicher bei offenem großen Projekt | 1.087 MiB | 725 MiB |
+| Zum zweiten Projekt wechseln | 293 ms | 426 ms |
+| Umbenennen bis zur Autosave-Bestätigung | 357 ms | 282 ms |
+| Drei kurze Live-Sitzungen | 165 / 168 / 165 ms | 188 / 180 / 148 ms |
+| Platz der lokalen Versionssicherungen | 74.085.489 Bytes | 74.085.639 Bytes |
+
+Vorschauen und Suchmetadaten reduzieren den Bedarf beim Programmstart. Ein erstmals geöffnetes großes Projekt bezahlt die zuvor eingesparte Ladezeit. Für Bild-/PDF-Sicherungen ergab sich praktisch keine Platzersparnis. Die beiden JSON-Messprotokolle enthalten Quellenhashes und Geräteangaben. `tests/kataloglast.mjs` führt denselben Ablauf gegen beide Builds aus.
+
+### Anwendungen und SCORM
+
+Der fachliche Laufzeittest verwendet den vollständigen Sinnblick-Build einschließlich seines Modulwechsels und des Three.js-Augenmodells. Der Test kontrolliert die Dreieckszahl des tatsächlichen Renderers, Interaktion, gemeinsame Ebenen und Trefferprüfung, Folienwechsel und Schließen. `Anwendung-ThreeJS.png` und `Anwendung-Unterricht.webm` zeigen die laufende Anwendung. Der gemessene Prozessspeicher kann nach dem Schließen im Chromium-/GPU-Allocator verbleiben. Das Protokoll weist die tatsächlichen Werte aus. Eine physische Speicherfreigabe in bestimmter Höhe ist daraus nicht ableitbar.
+
+Die Mikrofonprüfung verwendete eine separate Pegelanwendung mit synthetischem Eingang. Das Savannenruhe-Original und ein echtes Unterrichtsmikrofon wurden nicht geprüft. Die eigenständige Kontrastaufgabe wurde in Electron und im lokalen SCORM-Player tatsächlich bedient. Der LMS-Adapter protokolliert Initialisierung und Abschluss. Der Test prüft Paketbestand, Touch, spontanen Text, externe Anfragen und lokale Datenbanken. Der schulische itslearning-Player, WebKit auf dem iPad sowie ein physischer Apple-Silicon-Mac bleiben ausstehende Geräteprüfungen.
+
+Die aktuellen Läufe und Paketprüfungen stehen im Sichtprüfungsarchiv unter **Nachweise**. Das Entwicklungsarchiv enthält eine für Apple Silicon gepackte Anwendung. Paketierung und Strukturprüfung erfolgten unter Linux. Der folgende Bericht dokumentiert die vorherige Messreihe und ihre damaligen Dateinamen.
+
+## Frühere Messreihe zu Folio 0.2.1
 
 Ausgangspunkt der Fehlerkorrektur war der unabhängig geprüfte Stand `75bd5e424522b0d482bbbb66f98f201e7038a4bf`. Für den Migrationstest wurde zusätzlich die frühere Fassung `c299ecb2333b3666676046859873e974ddccb982` gestartet. Die vollständige Kennung der geprüften Lieferfassung steht in jedem ZIP in `COMMIT.txt`. Die Programme liefen auf einem Linux-x86-64-System mit Chromium und Electron. Native Dateidialoge bekamen im automatisierten Test ein temporäres Zielverzeichnis. Alle Prüfmaterialien wurden dort neu angelegt. Die beigefügten Bilder und Videos stammen aus laufenden Programmfenstern.
 

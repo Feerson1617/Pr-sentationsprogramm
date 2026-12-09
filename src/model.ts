@@ -1,5 +1,6 @@
+import type { AppRef } from "./app-types";
 export type Mode = "editor" | "live";
-export type Kind = "text" | "shape" | "image" | "timer";
+export type Kind = "text" | "shape" | "image" | "timer" | "app";
 export type Shape =
   "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
 export interface Item {
@@ -14,6 +15,9 @@ export interface Item {
   hidden: boolean;
   opacity: number;
   group?: string;
+  app?: AppRef;
+  temporary?: boolean;
+  proportional?: boolean;
   html?: string;
   font?: string;
   size?: number;
@@ -66,7 +70,7 @@ export interface Live {
   clocks: Record<string, Clock>;
 }
 export interface Entry {
-  deferred?: {key:string;count:number;preview:string};
+  deferred?: { key: string; count: number; preview: string };
   doc: Doc;
   folder: string;
   favorite: boolean;
@@ -179,7 +183,23 @@ export function endLive(
   name?: string,
 ): Workspace {
   if (!w.live) return w;
-  const doc = w.live.doc,
+  const temporary = new Set(
+    w.live.doc.slides.flatMap((s) =>
+      s.items
+        .filter((it) => it.kind === "app" && it.temporary)
+        .map((it) => it.id),
+    ),
+  );
+  const doc = temporary.size
+      ? {
+          ...w.live.doc,
+          slides: w.live.doc.slides.map((s) => ({
+            ...s,
+            items: s.items.filter((it) => !temporary.has(it.id)),
+            order: s.order?.filter((id) => !temporary.has(id)),
+          })),
+        }
+      : w.live.doc,
     original = w.entries.find((e) => e.doc.id === doc.id)!;
   if (decision === "discard") return { ...w, live: null };
   if (decision === "apply")

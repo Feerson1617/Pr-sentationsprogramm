@@ -23,7 +23,10 @@ Object.assign(globalThis, {
   },
 });
 async function verify(kind: string, value: unknown) {
-  if (kind === "cover"){await verifiedDoc(value);return "";}
+  if (kind === "cover") {
+    await verifiedDoc(value);
+    return "";
+  }
   if (kind === "project") await verifiedDoc(value);
   else {
     const issues: string[] = [];

@@ -1,5 +1,8 @@
 # Folio
 
+In der Desktopfassung können Lehrkräfte lokale Webanwendungen aus HTML-Dateien, Projektordnern und ZIP-Paketen in die Materialbibliothek aufnehmen. In der laufenden Präsentation öffnet **Plus → Anwendung** dieselbe Sammlung. Folienübergreifende Modelle behalten beim Wechsel der Folie ihren Zustand. Für itslearning liegt ein eigenständiges SCORM-1.2-Pilotpaket zur Erprobung auf Schul-iPads vor. [Anwendungen](docs/HTML-Anwendungen.md) · [SCORM-Pilot](docs/SCORM.md) · [Prüfbericht](docs/Pruefbericht.md)
+
+
 Folio ist ein lokales Präsentationsstudio für den Unterricht. Beim ersten Start öffnet sich die fünfseitige Beispielpräsentation **Licht und Schatten**. Alle Bilder, Schriften für das Beispiel und PDF-Werkzeuge sind im App-Paket enthalten.
 
 ## Start auf dem Mac

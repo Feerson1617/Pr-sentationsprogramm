@@ -13,3 +13,5 @@ In einem aktuellen Chromium **http://127.0.0.1:8765/dist/** öffnen. Python 3 un
 **Umfang.** Die Browserbibliothek verwendet IndexedDB. Projektimport, Projektexport, Unterrichtsfassungen, PDF-Import und der Chromium-Druckdialog sind verfügbar. Im Browser werden importierte PDF-Seiten mit ihren Vorschauen gedruckt. Frei wählbare Bibliotheksordner, dateibasierte Konflikterkennung, lokale Versionssicherungen und das Zusammensetzen von Original-PDF-Seiten verwenden die Desktopdienste der macOS-Fassung.
 
 Unter `tests/` liegen auch die automatisierten Entwicklertests. Sie verwenden unter anderem Node, Electron, Playwright, Poppler und FFmpeg. Der oben beschriebene Start und die Paketprüfung funktionieren ohne diese Entwicklungswerkzeuge.
+
+Der allgemeine Browser-Build zeigt Anwendungen aus einer Desktopbibliothek über ihre statische Ersatzdarstellung. Der getrennte SCORM-Pilot bringt seine eigene interaktive Kontrastaufgabe und die Live-Oberfläche mit. Import, Aktualisierung und Isolation beliebiger lokaler Web-Builds gehören zum Electron-Adapter.

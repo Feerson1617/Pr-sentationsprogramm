@@ -1,3 +1,5 @@
+import { Applications } from "./Applications";
+import { pilotMode } from "./scorm";
 import { flushSync } from "react-dom";
 import { Filmstrip } from "./Filmstrip";
 import { LayerButtons } from "./LayerButtons";
@@ -81,6 +83,11 @@ export function App({ initial }: { initial: Workspace }) {
     action,
     report,
   } = st;
+  const [applications, setApplications] = useState<"insert" | "manage" | null>(
+      null,
+    ),
+    [generation, setGeneration] = useState<Record<string, number>>({}),
+    [maxApp, setMaxApp] = useState("");
   const [library, setLibrary] = useState(false),
     [tools, setTools] = useState(false),
     [nav, setNav] = useState(true),
@@ -214,6 +221,10 @@ export function App({ initial }: { initial: Workspace }) {
       ]);
       if (!r) return;
       name = r.name;
+    }
+    if (pilotMode()) {
+      location.reload();
+      return;
     }
     st.finish(result, name);
     setPresenter(null);
@@ -670,6 +681,16 @@ export function App({ initial }: { initial: Workspace }) {
         <Timer />
         <span>Timer</span>
       </button>
+      {window.folioDesktop?.apps && (
+        <button
+          className="tool"
+          title="Anwendung einfügen"
+          onClick={() => setApplications("insert")}
+        >
+          <Square />
+          <span>Anwendung</span>
+        </button>
+      )}
       <button
         className="tool"
         title="PDF importieren"
@@ -867,6 +888,11 @@ export function App({ initial }: { initial: Workspace }) {
                       slide={s}
                       edit={edit}
                       clocks={clocks}
+                      applications={{
+                        generation,
+                        max: maxApp,
+                        tools: !liveMode || tools,
+                      }}
                       operate={st.timer}
                     />
                   </div>
@@ -909,6 +935,50 @@ export function App({ initial }: { initial: Workspace }) {
                 else setProps(false);
               }}
               action={action}
+              appControls={
+                it?.kind === "app" && (
+                  <div className="app-actions">
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!it.proportional}
+                        onChange={(e) =>
+                          st.patch({ proportional: e.target.checked })
+                        }
+                      />
+                      Seitenverhältnis beibehalten
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!it.global}
+                        onChange={(e) => st.patch({ global: e.target.checked })}
+                      />
+                      Auf allen Folien
+                    </label>
+                    <button
+                      onClick={() => setMaxApp(maxApp === it.id ? "" : it.id)}
+                    >
+                      {maxApp === it.id
+                        ? "Größe wiederherstellen"
+                        : "Maximieren"}
+                    </button>
+                    <button
+                      onClick={() =>
+                        setGeneration((g) => ({
+                          ...g,
+                          [it.id]: (g[it.id] ?? 0) + 1,
+                        }))
+                      }
+                    >
+                      Neu starten · Freigaben widerrufen
+                    </button>
+                    <button onClick={() => action("delete")}>
+                      Anwendung schließen
+                    </button>
+                  </div>
+                )
+              }
               format={format}
             />
           )}
@@ -950,6 +1020,7 @@ export function App({ initial }: { initial: Workspace }) {
                               ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
                               : {
                                   shape: "Form",
+                                  app: "Anwendung",
                                   timer: "Countdown",
                                   image: obj.pdfAsset ? "PDF-Seite" : "Bild",
                                 }[obj.kind];
@@ -1089,38 +1160,77 @@ export function App({ initial }: { initial: Workspace }) {
         />
         {library && !liveMode && (
           <Library
+            applications={() => setApplications("manage")}
             external={external}
             flush={st.flush}
             w={w}
             update={st.update}
             close={() => setLibrary(false)}
-            open={(id) => {
-              void st.open(id).then(opened=>{if(opened)setLibrary(false);});
+            open={async (id) => {
+              if (await st.open(id)) setLibrary(false);
             }}
             ask={ask}
             pdf={exportPDF}
             error={report}
           />
         )}
+        {applications && (
+          <Applications
+            live={liveMode}
+            close={() => setApplications(null)}
+            ask={ask}
+            insert={
+              applications === "insert"
+                ? (card, scope) => {
+                    const obj = item("app", {
+                      app: {
+                        id: card.id,
+                        rev: card.rev,
+                        entry: card.entry,
+                        name: card.name,
+                        preview: card.preview,
+                      },
+                      global: scope !== "slide",
+                      temporary: scope === "temporary",
+                      w: doc.width * 0.6,
+                      h: doc.height * 0.65,
+                    });
+                    st.editSlide((s) => s.items.push(placeItem(obj, s, doc)));
+                    st.selectIds([obj.id]);
+                    setApplications(null);
+                  }
+                : undefined
+            }
+          />
+        )}
         {exit && (
           <Modal title="Live-Präsentation beenden" close={() => setExit(false)}>
-            <p>
-              Wie möchtest du die Änderungen dieser Unterrichtsstunde speichern?
-            </p>
-            <div className="exit-options">
-              <button className="primary" onClick={() => finish("apply")}>
-                <Check />
-                Änderungen übernehmen
+            {pilotMode() ? (
+              <button onClick={() => void finish("discard")}>
+                Präsentation von vorne starten
               </button>
-              <button onClick={() => finish("copy")}>
-                <Copy />
-                Als Unterrichtsfassung speichern
-              </button>
-              <button onClick={() => finish("discard")}>
-                <Trash2 />
-                Änderungen verwerfen
-              </button>
-            </div>
+            ) : (
+              <>
+                <p>
+                  Wie möchtest du die Änderungen dieser Unterrichtsstunde
+                  speichern?
+                </p>
+                <div className="exit-options">
+                  <button className="primary" onClick={() => finish("apply")}>
+                    <Check />
+                    Änderungen übernehmen
+                  </button>
+                  <button onClick={() => finish("copy")}>
+                    <Copy />
+                    Als Unterrichtsfassung speichern
+                  </button>
+                  <button onClick={() => finish("discard")}>
+                    <Trash2 />
+                    Änderungen verwerfen
+                  </button>
+                </div>
+              </>
+            )}
           </Modal>
         )}
         {keys && (

@@ -38,7 +38,7 @@ function attachLibrary({
     cfg = { root: path };
     store = new LibraryStore(path, local, verify);
   }
-  serial("library-open", async (lazy=false) => {
+  serial("library-open", async (lazy = false) => {
     cfg = JSON.parse((await optional(config)) ?? "null");
     const path =
       cfg?.root ??
@@ -48,7 +48,7 @@ function attachLibrary({
       );
     if (cfg) await fs.access(path); // A disconnected volume must never become an empty library.
     store = new LibraryStore(path, local, verify);
-    store.lazy=lazy===true;
+    store.lazy = lazy === true;
     return { workspace: await store.open(), first: !cfg, path };
   });
   serial("library-legacy", async (raw) => {
@@ -87,7 +87,9 @@ function attachLibrary({
     }
     await store.open();
     await store.save({ changes: [], active: w.active, live: w.live });
-    const lazy=store.lazy;await configure(store.root);store.lazy=lazy;
+    const lazy = store.lazy;
+    await configure(store.root);
+    store.lazy = lazy;
     return store.open();
   });
   serial("library-protect", async (ids) => {
@@ -109,8 +111,8 @@ function attachLibrary({
     await configure(path);
     return path;
   });
-  serial("library-project",(id,key)=>store.project(id,key));
-  serial("library-summary",id=>store.summary(id));
+  serial("library-project", (id, key) => store.project(id, key));
+  serial("library-summary", (id) => store.summary(id));
   serial("library-save", (delta) => store.save(delta));
   serial("library-changed", () => store.changed());
   serial("library-catalog", () => store.catalog());
@@ -160,5 +162,6 @@ function attachLibrary({
     await configure(next);
     return next;
   });
+  return { current: () => store, verify };
 }
 module.exports = { attachLibrary };

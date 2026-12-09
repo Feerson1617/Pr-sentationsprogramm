@@ -55,9 +55,10 @@ const {
   validEdge,
   related,
   projectHeads,
-  reference,resolveReference,
+  reference,
+  resolveReference,
 } = require("./revisions.cjs");
-const {summary}=require("./catalog.cjs");
+const { summary } = require("./catalog.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)
     .normalize("NFC")
@@ -79,6 +80,7 @@ class LibraryStore {
     this.verify = verify;
     this.root = resolve(root);
     this.local = resolve(local);
+    this.descriptorKeys = new Map();
     this.bases = new Map();
     this.cache = new Map();
     this.signature = "";
@@ -93,15 +95,24 @@ class LibraryStore {
       inventory = new Map(),
       stamps = [],
       cache = new Map();
-    const catalogDir=join(this.local,"Katalog"), catalogName=hash(this.root)+".json";
-    if(this.lazy && !this.diskIndex){
-      this.diskIndex=new Map();
-      try{
-        const saved=JSON.parse((await optional(join(catalogDir,catalogName))) ?? "null");
-        if(saved?.version===1 && hash(JSON.stringify(saved.rows))===saved.checksum) this.diskIndex=new Map(saved.rows);
-      }catch{ /* The index is disposable. Rebuild from validated publications. */ }
+    const catalogDir = join(this.local, "Katalog"),
+      catalogName = hash(this.root) + ".json";
+    if (this.lazy && !this.diskIndex) {
+      this.diskIndex = new Map();
+      try {
+        const saved = JSON.parse(
+          (await optional(join(catalogDir, catalogName))) ?? "null",
+        );
+        if (
+          saved?.version === 1 &&
+          hash(JSON.stringify(saved.rows)) === saved.checksum
+        )
+          this.diskIndex = new Map(saved.rows);
+      } catch {
+        /* The index is disposable. Rebuild from validated publications. */
+      }
     }
-    const index=new Map();
+    const index = new Map();
     const walk = async (dir) => {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name),
@@ -122,7 +133,9 @@ class LibraryStore {
         if (!receipt && !/\.folio$|\.folder\.json$/i.test(entry.name)) continue;
         try {
           const st = await fs.stat(path, { bigint: true });
-          const stamp = [st.dev,st.ino, st.size, st.mtimeNs, st.ctimeNs].join("-");
+          const stamp = [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(
+            "-",
+          );
           stamps.push(rel + " " + stamp);
           if (!st.blocks && st.size > 0n) {
             issues.push(rel + " · lokal nicht verfügbar");
@@ -150,21 +163,21 @@ class LibraryStore {
             }
             continue;
           }
-          let f = this.cache.get(path) ?? (this.lazy && this.diskIndex.get(rel));
-          if (!f || f.stamp !== stamp) {
+          let f =
+            this.cache.get(path) ?? (this.lazy && this.diskIndex.get(rel));
+          if (!f || f.stamp !== stamp || f.path !== path) {
             const raw = await fs.readFile(path, "utf8");
             const key = hash(raw),
               published = publications.get(key);
             f = { ...(published ?? unpack(raw)), raw, key, stamp, path };
-            if (f.type==="project" && !f.removed) {
-              if(this.lazy) {
-                const preview=await this.verify("cover",f.value.doc);
-                f=summary(f,preview||"");
-              } else if(!published) await this.verify("project",f.value.doc);
+            if (f.type === "project" && !f.removed) {
+              if (this.lazy) {
+                const preview = await this.verify("cover", f.value.doc);
+                f = summary(f, preview || "");
+              } else if (!published) await this.verify("project", f.value.doc);
             }
-
           }
-          if(this.lazy && f.value?.deferred) index.set(rel,f);
+          if (this.lazy && f.value?.deferred) index.set(rel, f);
           files.set(f.key, f);
           cache.set(path, f);
           inventory.set(rel, f.key);
@@ -178,11 +191,23 @@ class LibraryStore {
     };
     await walk(this.root);
     this.cache = cache;
-    if(this.lazy){
-      if(index.size!==this.diskIndex.size || [...index].some(([k,v])=>v.stamp!==this.diskIndex.get(k)?.stamp)){
-        const rows=[...index];await atomic(catalogDir,catalogName,JSON.stringify({version:1,rows,checksum:hash(JSON.stringify(rows))}));
+    if (this.lazy) {
+      if (
+        index.size !== this.diskIndex.size ||
+        [...index].some(([k, v]) => v.stamp !== this.diskIndex.get(k)?.stamp)
+      ) {
+        const rows = [...index];
+        await atomic(
+          catalogDir,
+          catalogName,
+          JSON.stringify({
+            version: 1,
+            rows,
+            checksum: hash(JSON.stringify(rows)),
+          }),
+        );
       }
-      this.diskIndex=index;
+      this.diskIndex = index;
     }
     const bindingFile = join(this.local, "Zweige", hash(this.root) + ".json");
     const localBindings = await optional(bindingFile);
@@ -226,33 +251,56 @@ class LibraryStore {
     }
     // A provider may withdraw the last file before it supplies its successor.
     // A verified local snapshot can bridge that gap, never a confirmed deletion.
-    const knownEdges = new Map(), unavailable = new Map();
-    for (const [view,pin] of pins) {
-      if(validEdge(pin.head) && pin.head.key===pin.key && pin.token===pin.head.type+":"+pin.head.id)
-        knownEdges.set(pin.key,pin.head);
-      if(files.has(pin.key) || pin.removed) continue;
+    const knownEdges = new Map(),
+      unavailable = new Map();
+    for (const [view, pin] of pins) {
+      if (
+        validEdge(pin.head) &&
+        pin.head.key === pin.key &&
+        pin.token === pin.head.type + ":" + pin.head.id
+      )
+        knownEdges.set(pin.key, pin.head);
+      if (files.has(pin.key) || pin.removed) continue;
       try {
-        const raw=await optional(join(this.local,"Sicherungen",hash(this.root),hash(view),pin.key+".json"));
-        if (!raw || hash(raw)!==pin.key) throw Error("Lokale Fassung fehlt oder ist beschädigt.");
-        const f={...unpack(raw),raw,key:pin.key,localFallback:true};
-        if(f.type+":"+f.id!==pin.token || f.removed) throw Error("Unpassende lokale Fassung.");
-        if(f.type==="project") await this.verify("project",f.value.doc);
-        files.set(pin.key,f);
-      } catch(e) {
-        if(e.code==="ECANCELED") throw e;
-        unavailable.set(pin.key,"Bekannte Datei fehlt · "+view+" · "+e.message);
+        const raw = await optional(
+          join(
+            this.local,
+            "Sicherungen",
+            hash(this.root),
+            hash(view),
+            pin.key + ".json",
+          ),
+        );
+        if (!raw || hash(raw) !== pin.key)
+          throw Error("Lokale Fassung fehlt oder ist beschädigt.");
+        const f = { ...unpack(raw), raw, key: pin.key, localFallback: true };
+        if (f.type + ":" + f.id !== pin.token || f.removed)
+          throw Error("Unpassende lokale Fassung.");
+        if (f.type === "project") await this.verify("project", f.value.doc);
+        files.set(pin.key, f);
+      } catch (e) {
+        if (e.code === "ECANCELED") throw e;
+        unavailable.set(
+          pin.key,
+          "Bekannte Datei fehlt · " + view + " · " + e.message,
+        );
       }
     }
     // Only a locally validated payload or tombstone starts a traversal.
     // Small scoped receipts can bridge missing intermediate payloads.
-    const invalidEdges = new Set(), retired = new Set(),
+    const invalidEdges = new Set(),
+      retired = new Set(),
       ancestry = new Map(),
-      gaps = new Map(), links = new Map();
+      gaps = new Map(),
+      links = new Map();
     for (const f of files.values()) {
       const parents = new Set();
       let child = f;
       while (child.parent && !parents.has(child.parent)) {
-        const p = files.get(child.parent) ?? knownEdges.get(child.parent) ?? receipts.get(child.parent);
+        const p =
+          files.get(child.parent) ??
+          knownEdges.get(child.parent) ??
+          receipts.get(child.parent);
         if (!p) {
           parents.add(child.parent);
           if (child.parentScope?.proof) gaps.set(f.key, child.parent);
@@ -267,14 +315,15 @@ class LibraryStore {
           );
           break;
         }
-        links.set(child.key,{child,parent:p});
+        links.set(child.key, { child, parent: p });
         parents.add(p.key);
         retired.add(p.key);
         child = p;
       }
       ancestry.set(f.key, parents);
     }
-    for(const [key,issue] of unavailable) if(!retired.has(key)) issues.push(issue);
+    for (const [key, issue] of unavailable)
+      if (!retired.has(key)) issues.push(issue);
     for (const r of receipts.values()) {
       if (!files.has(r.key) && !retired.has(r.key)) {
         issues.push(
@@ -328,7 +377,8 @@ class LibraryStore {
       pins,
       ancestry,
       gaps,
-      issues,links,
+      issues,
+      links,
     );
     const bindings = JSON.stringify([...pins]);
     if (bindings !== saved || (localBindings && saved !== localBindings))
@@ -337,7 +387,8 @@ class LibraryStore {
       entries,
       folders,
       issues,
-      bases,ancestry,
+      bases,
+      ancestry,
       receipts,
       legacy,
       damaged,
@@ -350,28 +401,46 @@ class LibraryStore {
       ),
     };
   }
-  async open({protect = true} = {}) {
+  async open({ protect = true } = {}) {
     await fs.mkdir(this.root, { recursive: true });
     const result = await this.scan();
     this.descriptorKeys = new Map();
     this.bases = result.bases;
-    this.views=new Map(result.entries.map(e=>[e.doc.id,e]));
+    this.views = new Map(result.entries.map((e) => [e.doc.id, e]));
     this.signature = result.signature;
     this.inventory = result.inventory;
-    this.references=Object.fromEntries([...result.bases].map(([view,f])=>[view,reference(f)]));
-    if(protect) {
-      for(const [view,f] of result.bases) {
-        if(f.localFallback) continue;
-        const id=view.slice(f.type.length+1);
+    this.references = Object.fromEntries(
+      [...result.bases].map(([view, f]) => [view, reference(f)]),
+    );
+    if (protect) {
+      for (const [view, f] of result.bases) {
+        if (f.localFallback) continue;
+        const id = view.slice(f.type.length + 1);
         try {
-          const dir=join(this.local,"Sicherungen",hash(this.root),hash(view));
-          if(!(await fs.stat(join(dir,f.key+".json")).catch(e=>{if(!missing(e))throw e;}))){
-            const raw=f.raw ?? await fs.readFile(f.path,"utf8");
-            if(hash(raw)!==f.key) throw Error("Projektdatei hat sich geändert.");
-            await this.snapshot(f.type,id,f.key,raw);
+          const dir = join(
+            this.local,
+            "Sicherungen",
+            hash(this.root),
+            hash(view),
+          );
+          if (
+            !(await fs.stat(join(dir, f.key + ".json")).catch((e) => {
+              if (!missing(e)) throw e;
+            }))
+          ) {
+            const raw = f.raw ?? (await fs.readFile(f.path, "utf8"));
+            if (hash(raw) !== f.key)
+              throw Error("Projektdatei hat sich geändert.");
+            await this.snapshot(f.type, id, f.key, raw);
           }
+        } catch (e) {
+          result.issues.push(
+            "Lokale Projektsicherung fehlgeschlagen · " +
+              id +
+              " · " +
+              e.message,
+          );
         }
-        catch(e) {result.issues.push("Lokale Projektsicherung fehlgeschlagen · "+id+" · "+e.message);}
       }
     }
     const sessionRaw = await optional(this.sessionPath());
@@ -404,16 +473,22 @@ class LibraryStore {
         session.live = null;
       }
     } else this.legacyLiveDoc = session.live?.doc;
-    const localId=ref=>resolveReference(ref,result.bases,result.ancestry)?.slice(ref.type.length+1);
+    const localId = (ref) =>
+      resolveReference(ref, result.bases, result.ancestry)?.slice(
+        ref.type.length + 1,
+      );
     const active = localId(session.activeReference) ?? session.active;
-    this.recent = {...session.recent};
-    for (const [id,ref] of Object.entries(session.recentReferences ?? {})) {
+    this.recent = { ...session.recent };
+    for (const [id, ref] of Object.entries(session.recentReferences ?? {})) {
       const next = localId(ref);
-      if(next && next!==id) {delete this.recent[id]; this.recent[next]=session.recent[id];}
+      if (next && next !== id) {
+        delete this.recent[id];
+        this.recent[next] = session.recent[id];
+      }
     }
-    if(session.live?.doc && session.liveReference) {
-      const view=localId(session.liveReference);
-      if(view) session.live.doc.id=view;
+    if (session.live?.doc && session.liveReference) {
+      const view = localId(session.liveReference);
+      if (view) session.live.doc.id = view;
     }
     for (const entry of result.entries)
       entry.touched = this.recent[entry.doc.id] ?? entry.touched;
@@ -446,34 +521,62 @@ class LibraryStore {
         source,
       };
     } else this.liveBase = null;
-    if(this.lazy && result.entries.length){
-      const chosen=result.entries.find(e=>e.doc.id===(session.live?.doc?.id ?? active)) ?? result.entries[0];
-      if(chosen.deferred) result.entries[result.entries.indexOf(chosen)]=await this.project(chosen.doc.id,chosen.deferred.key);
+    if (this.lazy && result.entries.length) {
+      const chosen =
+        result.entries.find(
+          (e) => e.doc.id === (session.live?.doc?.id ?? active),
+        ) ?? result.entries[0];
+      if (chosen.deferred)
+        result.entries[result.entries.indexOf(chosen)] = await this.project(
+          chosen.doc.id,
+          chosen.deferred.key,
+        );
     }
     return {
       version: 1,
       entries: result.entries,
       folders: result.folders,
       issues: result.issues,
-      references:this.references,
+      references: this.references,
       active,
       live: session.live ?? null,
     };
   }
-  async project(id,expected) {
-    const f=this.bases.get("project:"+id);
-    if(!f || (expected && expected!==f.key && !this.descriptorKeys.get(id)?.has(expected))) throw Error("Projekt wurde geändert. Bitte Dateien neu einlesen.");
-    const raw=f.raw ?? await fs.readFile(f.path,"utf8");
-    if(hash(raw)!==f.key) throw Error("Projektdatei wurde während des Öffnens geändert.");
-    const value=unpack(raw).value, view=this.views?.get(id);
-    return {...value,folder:view?.folder ?? value.folder,doc:{...value.doc,id,name:view?.doc.name ?? value.doc.name}};
+  async project(id, expected) {
+    const f = this.bases.get("project:" + id);
+    if (
+      !f ||
+      (expected &&
+        expected !== f.key &&
+        !this.descriptorKeys.get(id)?.has(expected))
+    )
+      throw Error("Projekt wurde geändert. Bitte Dateien neu einlesen.");
+    const raw = f.raw ?? (await fs.readFile(f.path, "utf8"));
+    if (hash(raw) !== f.key)
+      throw Error("Projektdatei wurde während des Öffnens geändert.");
+    const value = unpack(raw).value,
+      view = this.views?.get(id);
+    return {
+      ...value,
+      folder: view?.folder ?? value.folder,
+      doc: { ...value.doc, id, name: view?.doc.name ?? value.doc.name },
+    };
   }
   async summary(id) {
-    const f=this.bases.get("project:"+id), view=this.views?.get(id);
-    if(!f) throw Error("Projekt fehlt.");
-    if(view?.deferred?.key===f.key) return view;
-    const compact=this.cache.get(f.path);
-    if(compact?.key===f.key && compact.value?.deferred) return {...compact.value,doc:{...compact.value.doc,id,name:view?.doc.name ?? compact.value.doc.name}};
+    const f = this.bases.get("project:" + id),
+      view = this.views?.get(id);
+    if (!f) throw Error("Projekt fehlt.");
+    if (view?.deferred?.key === f.key) return view;
+    const compact = this.cache.get(f.path);
+    if (compact?.key === f.key && compact.value?.deferred)
+      return {
+        ...compact.value,
+        doc: {
+          ...compact.value.doc,
+          id,
+          name: view?.doc.name ?? compact.value.doc.name,
+        },
+      };
     return this.project(id);
   }
   liveDocPath(key) {
@@ -517,14 +620,18 @@ class LibraryStore {
     await fs.access(this.root);
     this.recent = { ...this.recent, ...recent };
     const publications = new Map();
-    if(changes.length && !this.writer) {
-      const writerDir=join(this.local,"Schreiber");
-      const token=hash(this.root)+".txt";
-      this.writer=await optional(join(writerDir,token));
-      if(!isKey(this.writer)) { this.writer=hash(randomUUID());await atomic(writerDir,token,this.writer); }
+    if (changes.length && !this.writer) {
+      const writerDir = join(this.local, "Schreiber");
+      const token = hash(this.root) + ".txt";
+      this.writer = await optional(join(writerDir, token));
+      if (!isKey(this.writer)) {
+        this.writer = hash(randomUUID());
+        await atomic(writerDir, token, this.writer);
+      }
     }
     for (const change of changes) {
-      const {type,id}=change;let {value}=change;
+      const { type, id } = change;
+      let { value } = change;
       if (
         !["project", "folder"].includes(type) ||
         typeof id !== "string" ||
@@ -533,10 +640,16 @@ class LibraryStore {
         throw Error("Ungültiger Speichervorgang.");
       const token = type + ":" + id,
         base = this.bases.get(token);
-      const priorDescriptor=value?.deferred?.key;
-      if(type==="project" && value?.deferred) {
-        const original=await this.project(id,value.deferred.key);
-        value={...original,doc:{...original.doc,name:value.doc.name},favorite:value.favorite,folder:value.folder,touched:value.touched};
+      const priorDescriptor = value?.deferred?.key;
+      if (type === "project" && value?.deferred) {
+        const original = await this.project(id, value.deferred.key);
+        value = {
+          ...original,
+          doc: { ...original.doc, name: value.doc.name },
+          favorite: value.favorite,
+          folder: value.folder,
+          touched: value.touched,
+        };
       }
       if (!base && value === null) continue;
       const parent =
@@ -547,7 +660,9 @@ class LibraryStore {
         type === "project" && this.liveBase?.id === id && !live
           ? this.liveBase.source
           : base;
-      const folder = this.bases.get("folder:"+(type==="folder" ? value?.parent : value?.folder));
+      const folder = this.bases.get(
+        "folder:" + (type === "folder" ? value?.parent : value?.folder),
+      );
       const raw = encode(
         type,
         source?.id ?? id,
@@ -555,7 +670,15 @@ class LibraryStore {
         parent,
         id,
         source && parentIdentity(source),
-        {writer:this.writer,line:source?.writer===this.writer && source.line && parent===base?.key ? source.line : hash(randomUUID())},
+        {
+          writer: this.writer,
+          line:
+            source?.writer === this.writer &&
+            source.line &&
+            parent === base?.key
+              ? source.line
+              : hash(randomUUID()),
+        },
         folder && reference(folder),
       );
       const key = hash(raw),
@@ -568,7 +691,8 @@ class LibraryStore {
       await atomic(this.root, name, raw);
       next.path = join(this.root, name);
       this.bases.set(token, next);
-      if(priorDescriptor) this.descriptorKeys.set(id,new Set([priorDescriptor]));
+      if (priorDescriptor)
+        this.descriptorKeys.set(id, new Set([priorDescriptor]));
       else this.descriptorKeys.delete(id);
       publications.set(key, next);
       if (parent) {
@@ -641,8 +765,16 @@ class LibraryStore {
         liveBase: this.liveBase?.key,
         liveSource: this.liveBase?.source,
         liveReference: this.liveBase?.source && reference(this.liveBase.source),
-        activeReference: this.bases.has("project:"+active) ? reference(this.bases.get("project:"+active)) : undefined,
-        recentReferences:Object.fromEntries(Object.keys(this.recent).flatMap(id=>this.bases.has("project:"+id) ? [[id,reference(this.bases.get("project:"+id))]] : [])),
+        activeReference: this.bases.has("project:" + active)
+          ? reference(this.bases.get("project:" + active))
+          : undefined,
+        recentReferences: Object.fromEntries(
+          Object.keys(this.recent).flatMap((id) =>
+            this.bases.has("project:" + id)
+              ? [[id, reference(this.bases.get("project:" + id))]]
+              : [],
+          ),
+        ),
       }),
     );
     this.liveDocKey = liveDocKey;
@@ -655,10 +787,12 @@ class LibraryStore {
     // Do not acknowledge concurrent external publications until the renderer
     // actually reloads them.
     const state = await this.scan(publications);
-    this.views=new Map(state.entries.map(e=>[e.doc.id,e]));
-    if(this.lazy) for(const [view,f] of this.bases) {
-      const current=state.bases.get(view);if(current?.key===f.key)this.bases.set(view,current);
-    }
+    this.views = new Map(state.entries.map((e) => [e.doc.id, e]));
+    if (this.lazy)
+      for (const [view, f] of this.bases) {
+        const current = state.bases.get(view);
+        if (current?.key === f.key) this.bases.set(view, current);
+      }
     const visible = [...state.bases]
       .map(([k, v]) => k + " " + v.key)
       .sort()
@@ -751,6 +885,13 @@ class LibraryStore {
     const stage = salvage ? join(temp, "Material") : temp;
     try {
       const before = await this.scan();
+      const expectedApps = before.entries.flatMap(
+        (e) =>
+          e.deferred?.revisions ??
+          require("./app-resources.cjs").appRefs(e.doc),
+      );
+      const { copyResources } = require("./app-library.cjs");
+      const resources = await copyResources(this.root, stage, expectedApps);
       if (restore) {
         const manifest = await optional(
           join(this.root, ".folio-sicherungsstand.json"),
@@ -759,6 +900,8 @@ class LibraryStore {
           const inventory = JSON.parse(manifest);
           if (
             inventory.version !== 1 ||
+            JSON.stringify(inventory.resources ?? []) !==
+              JSON.stringify(resources) ||
             JSON.stringify(inventory.files) !== JSON.stringify(before.inventory)
           )
             throw Error(
@@ -826,16 +969,21 @@ class LibraryStore {
       );
       try {
         const reader = new LibraryStore(stage, isolated, this.verify);
-        const workspace = await reader.open({protect:false});
+        const workspace = await reader.open({ protect: false });
         if (workspace.issues.some((i) => !i.startsWith("Bearbeitungskonflikt")))
           throw Error(
             "Fehler beim Wiederherstellen · " + workspace.issues.join(" · "),
           );
         await this.verify("workspace", workspace);
+        for (const entry of workspace.entries)
+          await require("./app-resources.cjs").projectManifests(
+            join(stage, ".folio-apps"),
+            entry.doc,
+          );
         await atomic(
           stage,
           ".folio-sicherungsstand.json",
-          JSON.stringify({ version: 1, files: reader.inventory }),
+          JSON.stringify({ version: 1, files: reader.inventory, resources }),
         );
         const keys = (bases) =>
           [...bases]
@@ -844,6 +992,10 @@ class LibraryStore {
             .join();
         if (
           keys(before.bases) !== keys(reader.bases) ||
+          JSON.stringify(resources) !==
+            JSON.stringify(
+              await copyResources(this.root, null, expectedApps),
+            ) ||
           (await this.scan()).signature !== before.signature
         )
           throw Error(

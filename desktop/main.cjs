@@ -12,7 +12,21 @@ const { join, resolve, sep, extname } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { atomic } = require("./library.cjs");
 const { dirname, basename } = require("node:path");
+app.commandLine.appendSwitch(
+  "force-webrtc-ip-handling-policy",
+  "disable_non_proxied_udp",
+);
 protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "folio-app",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
   {
     scheme: "folio",
     privileges: {
@@ -27,6 +41,7 @@ protocol.registerSchemesAsPrivileged([
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  let instances, library;
   let main,
     quitting = false;
   app.on("before-quit", () => {
@@ -48,6 +63,7 @@ if (!app.requestSingleInstanceLock()) {
         backgroundThrottling: false,
       },
     });
+    main.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     main.webContents.setWindowOpenHandler(({ url }) =>
       url === "about:blank"
         ? {
@@ -113,9 +129,47 @@ if (!app.requestSingleInstanceLock()) {
     win.webContents.on("will-prevent-unload", (e) => {
       if (allowClose) e.preventDefault();
     });
+    main.webContents.on("will-frame-navigate", (event) => {
+      if (event.isMainFrame || event.url === "about:blank") return;
+      const from = event.initiator?.url;
+      if (event.url === "about:srcdoc" && from?.startsWith("folio-app:"))
+        return;
+      if (!URL.canParse(event.url)) {
+        event.preventDefault();
+        return;
+      }
+      const target = new URL(event.url);
+      if (
+        target.protocol !== "folio-app:" ||
+        (from?.startsWith("folio-app:") &&
+          new URL(from).hostname !== target.hostname)
+      )
+        event.preventDefault();
+    });
+    main.webContents.on("did-start-navigation", (details) => {
+      if (details.isMainFrame && !details.isSameDocument)
+        void instances.clear();
+    });
+    main.webContents.on("destroyed", () => void instances.clear());
     main.loadURL("folio://studio/index.html");
   }
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    // All supported desktop resources have local protocol handlers. Route any
+    // residual proxy-aware traffic to a loopback listener that refuses every connection.
+    const unavailable = require("node:net").createServer((socket) =>
+      socket.destroy(),
+    );
+    await new Promise((ok, fail) => {
+      unavailable.once("error", fail);
+      unavailable.listen(0, "127.0.0.1", ok);
+    });
+    unavailable.unref();
+    app.once("will-quit", () => unavailable.close());
+    await session.defaultSession.setProxy({
+      mode: "fixed_servers",
+      proxyRules: "127.0.0.1:" + unavailable.address().port,
+      proxyBypassRules: "<-loopback>",
+    });
     const root = resolve(__dirname, "../dist");
     protocol.handle("folio", (req) => {
       const u = new URL(req.url);
@@ -144,11 +198,20 @@ if (!app.requestSingleInstanceLock()) {
           throw Error("Unbekannte Ansicht.");
         return fn(...args);
       });
-    require("./library-ipc.cjs").attachLibrary({
+    instances = require("./app-host.cjs").appHost(() => main);
+    library = require("./library-ipc.cjs").attachLibrary({
       app,
       dialog,
       handle,
       window: () => main,
+    });
+    require("./app-library.cjs").attachApps({
+      handle,
+      dialog,
+      window: () => main,
+      library: library.current,
+      verify: library.verify,
+      instances,
     });
     const printOptions = {
       printBackground: true,
@@ -172,8 +235,17 @@ if (!app.requestSingleInstanceLock()) {
         defaultPath: String(name).replace(/[/\\:]/g, "-") + ".folio",
         filters: [{ name: "Folio-Projekt", extensions: ["folio"] }],
       });
-      if (!result.canceled && result.filePath)
-        await atomic(dirname(result.filePath), basename(result.filePath), data);
+      if (result.canceled || !result.filePath) return;
+      const project = JSON.parse(data);
+      if (require("./app-resources.cjs").appRefs(project).length) {
+        await require("./app-resources.cjs").portable(
+          join(library.current().root, ".folio-apps"),
+          project,
+          result.filePath,
+        );
+        return;
+      }
+      await atomic(dirname(result.filePath), basename(result.filePath), data);
     });
     handle("save-pdf", async (name, composed) => {
       const { canceled, filePath } = await dialog.showSaveDialog(main, {

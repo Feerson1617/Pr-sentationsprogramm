@@ -41,8 +41,18 @@ PDF.js liefert Vorschauen. Originalressourcen und Seitenangaben sind separat ref
 
 PPTX-Import, externe Diagrammverbindungen und die mobile Fernbedienung haben eigene künftige Adapter am Dokument- beziehungsweise Befehlsmodell. Die Kameraerprobung liegt vollständig außerhalb des App-Builds.
 
-Die langfristige HTML-Schnittstelle verwendet dieselbe Ebenensteuerung. Bibliotheksimport, Berechtigungen und Lebensdauer laufender Instanzen sind als eigenständige Dienste vorgesehen. [Integrationsplan und Abnahmekriterien](HTML-Anwendungen.md)
+Die HTML-Schnittstelle verwendet dieselbe Ebenensteuerung. Bibliotheksimport, Berechtigungen und Lebensdauer laufender Instanzen sind in getrennten Desktopdiensten umgesetzt. [Integrationsplan und Abnahmekriterien](HTML-Anwendungen.md)
 
 ## Plattformvertrag für neue Widgets
 
 Objektmodell, Timerzustand, Eingabe und Darstellung gehören in den gemeinsamen browserfähigen Live-Kern. Dateizugriff, Kamera, Sitzungsablage und Export erhalten austauschbare Adapter mit expliziter Fähigkeitsabfrage. Ein Widget beschreibt benötigte Fähigkeiten und seine Ersatzdarstellung. Desktop und SCO verwenden denselben Live-Einstieg. [Verbindlicher SCORM-Plan](SCORM.md)
+
+## Katalog, Ressourcen und Ausführungsorte ab 0.3
+
+Der native Materialadapter hält pro Projekt eine geprüfte Revisionskennung, Suchmetadaten, Folienzahl und eine WebP-Vorschau bis 192 × 128 Pixel. Beim Start gelangt nur das aktive Projekt vollständig in den Editor. Beim Wechsel wartet Folio auf laufende Schreibvorgänge, lädt die angeforderte Revision und gibt die vorherige Dokumentansicht sowie ihren Undo-Verlauf frei. Geänderte Dateikennungen lösen eine erneute Inhaltsprüfung aus. Der lokale Katalog lässt sich aus den Originalen neu aufbauen. Eine fehlende bekannte Publikation bleibt mit Warnung über den letzten gültigen lokalen Stand zugänglich. Nur die Lehrkraft kann eine neue Fassung veröffentlichen.
+
+Dokument-ID, kanonischer Zweig und genaue Revision verbinden Referenzen auf Präsentationen und Ordner. Der offene lokale Stand und die Sitzung bleiben ihrer Bearbeitungslinie zugeordnet, wenn konkurrierende Fassungen eintreffen. Der Integritätsvergleich einer Gesamtsicherung umfasst erwartete Projektköpfe, Anwendungskarten, Revisionen und Binärressourcen. Eine frische Leserinstanz prüft die Kopie vor ihrer atomaren Veröffentlichung.
+
+Die Anwendungsbibliothek speichert Binärdaten als SHA-256-Objekte unter `.folio-apps/blobs`. Ein versioniertes Manifest bildet relative Ressourcenpfade auf Hashes ab. Anwendungskarten und Folienobjekte verweisen auf eine genaue Manifestrevision und einen Einstiegspunkt. Der Projekttransport bündelt bei Bedarf Dokument, Manifeste und benötigte Binärdateien in einer einzelnen `.folio`-Datei. Klassische Bild- und PDF-Projekte behalten ihr lesbares Format. Ein Vorteil einer zusätzlichen Datenbank wurde im Lastversuch nicht nachgewiesen.
+
+Der Desktopadapter öffnet Anwendungen unter getrennten lokalen Ursprüngen. `Application` bettet ihren Frame innerhalb des gewöhnlichen Objekts ein. Dieselbe React-Komponente bleibt bei Größenänderung und Ebenenwechsel montiert. Die Malreihenfolge folgt den CSS-Stapelpositionen. Für Miniaturen, Druck und Referentenansicht zeichnet Folio das gespeicherte Vorschaubild oder den Anwendungsnamen. Der SCORM-Einstieg initialisiert dieselbe Live-Oberfläche mit flüchtigem Zustand und einem eigenen LMS-Adapter. Neue Widgets verwenden das browserfähige Dokument- und Ebenenmodell.

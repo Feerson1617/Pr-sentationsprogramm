@@ -1,3 +1,4 @@
+import { pilotMode } from "./scorm";
 import { createStore, get, set } from "idb-keyval";
 import { type Doc, type Workspace, type Entry, blank } from "./model";
 import type { Delta } from "./desktop";
@@ -8,7 +9,10 @@ let previous: Workspace | undefined;
 export let libraryPath = "";
 export const startupIssues: string[] = [];
 window.folioDesktop?.onVerify?.(async (kind, value) => {
-  if (kind === "cover") {const {cover}=await import("./preview");return {preview:await cover(await verifiedDoc(value))};}
+  if (kind === "cover") {
+    const { cover } = await import("./preview");
+    return { preview: await cover(await verifiedDoc(value)) };
+  }
   if (kind === "project") await verifiedDoc(value);
   else {
     const issues: string[] = [];
@@ -17,22 +21,27 @@ window.folioDesktop?.onVerify?.(async (kind, value) => {
   }
 });
 const loadedDocuments = new WeakSet<Doc>();
-export async function fullEntry(entry:Entry) {
-  if(!entry.deferred) return entry;
-  const full=await window.folioDesktop!.project(entry.doc.id,entry.deferred.key);
-  const doc=await verifiedDoc(full.doc);
+export async function fullEntry(entry: Entry) {
+  if (!entry.deferred) return entry;
+  const full = await window.folioDesktop!.project(
+    entry.doc.id,
+    entry.deferred.key,
+  );
+  const doc = await verifiedDoc(full.doc);
   loadedDocuments.add(doc);
-  return {...full,doc};
+  return { ...full, doc };
 }
-export async function compactEntry(id:string) {
-  const entry=await window.folioDesktop!.summary(id);
+export async function compactEntry(id: string) {
+  const entry = await window.folioDesktop!.summary(id);
   loadedDocuments.add(entry.doc);
   return entry;
 }
-async function readLibrary(input:Workspace) {
-  const w=await readWorkspace(input,startupIssues);
-  const summaries=new Map(input.entries.map(e=>[e.doc.id,e.deferred]));
-  for(const entry of w.entries) if(summaries.get(entry.doc.id)) entry.deferred=summaries.get(entry.doc.id);
+async function readLibrary(input: Workspace) {
+  const w = await readWorkspace(input, startupIssues);
+  const summaries = new Map(input.entries.map((e) => [e.doc.id, e.deferred]));
+  for (const entry of w.entries)
+    if (summaries.get(entry.doc.id))
+      entry.deferred = summaries.get(entry.doc.id);
   return w;
 }
 async function example(): Promise<Workspace> {
@@ -109,6 +118,7 @@ export async function loadWorkspace(): Promise<Workspace> {
   return w;
 }
 export async function saveWorkspace(w: Workspace) {
+  if (pilotMode()) return;
   const native = window.folioDesktop;
   if (!native?.save) {
     await set("current", w, store);
@@ -131,7 +141,8 @@ export async function saveWorkspace(w: Workspace) {
         prior = last as Entry | undefined;
       const touchOnly =
         type === "project" &&
-        prior && (prior.doc === entry.doc || loadedDocuments.has(entry.doc)) &&
+        prior &&
+        (prior.doc === entry.doc || loadedDocuments.has(entry.doc)) &&
         prior?.folder === entry.folder &&
         prior?.favorite === entry.favorite;
       if (type === "project" && entry.touched !== prior?.touched)
@@ -171,6 +182,13 @@ export function download(data: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 export async function exportProject(d: Doc) {
+  if (
+    !window.folioDesktop &&
+    d.slides.some((s) => s.items.some((i) => i.kind === "app"))
+  )
+    throw Error(
+      "Zum Export mit lokalen Anwendungsressourcen bitte die Desktopfassung verwenden.",
+    );
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(JSON.stringify(d)),

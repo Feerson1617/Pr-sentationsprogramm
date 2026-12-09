@@ -398,6 +398,9 @@ assert error<8,error`,
     .locator('input[accept=".folio,application/json"]')
     .setInputFiles(downloadPath);
   await click(title + " öffnen");
+  await p
+    .getByRole("dialog", { name: "Materialbibliothek" })
+    .waitFor({ state: "detached" });
   assert.equal(await p.locator(".thumb").count(), 9);
   await saved();
   // Restore a complete backup through the two native directory pickers. The
@@ -424,6 +427,9 @@ assert error<8,error`,
   await click("Materialbibliothek");
   await btn(copy + " öffnen").waitFor();
   await btn(copy + " öffnen").click();
+  await p
+    .getByRole("dialog", { name: "Materialbibliothek" })
+    .waitFor({ state: "detached" });
   assert.equal(await p.locator(".thumb").count(), 10);
   console.log(
     "PASS Gesamtsicherung über die Oberfläche in einen neuen Ordner wiederhergestellt.",

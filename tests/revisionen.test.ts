@@ -254,48 +254,126 @@ test("Eine nachträglich verlorene gesunde Datei verhindert die Freigabe der arc
     /Sicherung unvollständig/,
   );
 });
-test("Entfernte Datei bleibt nach Neustart lokal lesbar; Einlesen schreibt keine neue Projektdatei",async t=>{
-  const {a,root,local,id,save}=await fixture(t);const f=a.bases.get("project:"+id);await fs.unlink(f.path);
-  const reopened=new LibraryStore(root,local);const w=await reopened.open();
-  assert.equal(w.entries[0].doc.id,id);assert.match(w.issues.join(" "),/Lokale Projektsicherung/);
-  assert.ok(!(await fs.readdir(root)).some(n=>n.endsWith(".folio")));
-  await save(reopened,null);assert.equal((await new LibraryStore(root,local).open()).entries.length,0);
+test("Entfernte Datei bleibt nach Neustart lokal lesbar; Einlesen schreibt keine neue Projektdatei", async (t) => {
+  const { a, root, local, id, save } = await fixture(t);
+  const f = a.bases.get("project:" + id);
+  await fs.unlink(f.path);
+  const reopened = new LibraryStore(root, local);
+  const w = await reopened.open();
+  assert.equal(w.entries[0].doc.id, id);
+  assert.match(w.issues.join(" "), /Lokale Projektsicherung/);
+  assert.ok(!(await fs.readdir(root)).some((n) => n.endsWith(".folio")));
+  await save(reopened, null);
+  assert.equal((await new LibraryStore(root, local).open()).entries.length, 0);
 });
-test("Parallele Ordner, laufende Sitzung und zuletzt geöffnet folgen ihrer tatsächlichen Bearbeitungsfassung",async t=>{
-  const {a,root,dir,entry,id,save,replica}=await fixture(t);const fid="ordner";
-  const folder=(s,name)=>s.save({changes:[{type:"folder",id:fid,value:{id:fid,name,parent:""}}],active:id,live:null});
-  await folder(a,"Fach");const b=await replica("B");
-  await folder(a,"Fach A");await folder(b,"Fach B");await save(a,"Vorbereitung A");
-  const e={...entry,folder:fid,doc:{...entry.doc,name:"Vorbereitung B"}};
-  await b.save({changes:[{type:"project",id,value:e}],active:id,recent:{[id]:202},live:null});
-  await b.save({changes:[],active:id,live:{doc:e.doc,index:0,clocks:{}}});
-  await fs.cp(b.root,root,{recursive:true});await fs.cp(root,b.root,{recursive:true});
-  const wa=await a.open(),wb=await new LibraryStore(b.root,join(dir,"Profil-B")).open();
-  for(const w of [wa,wb]){
-    const project=w.entries.find(x=>x.doc.name.startsWith("Vorbereitung B"));
-    assert.equal(w.folders.find(f=>f.id===project.folder).name.split(" – ")[0],"Fach B");
+test("Parallele Ordner, laufende Sitzung und zuletzt geöffnet folgen ihrer tatsächlichen Bearbeitungsfassung", async (t) => {
+  const { a, root, dir, entry, id, save, replica } = await fixture(t);
+  const fid = "ordner";
+  const folder = (s, name) =>
+    s.save({
+      changes: [
+        { type: "folder", id: fid, value: { id: fid, name, parent: "" } },
+      ],
+      active: id,
+      live: null,
+    });
+  await folder(a, "Fach");
+  const b = await replica("B");
+  await folder(a, "Fach A");
+  await folder(b, "Fach B");
+  await save(a, "Vorbereitung A");
+  const e = {
+    ...entry,
+    folder: fid,
+    doc: { ...entry.doc, name: "Vorbereitung B" },
+  };
+  await b.save({
+    changes: [{ type: "project", id, value: e }],
+    active: id,
+    recent: { [id]: 202 },
+    live: null,
+  });
+  await b.save({
+    changes: [],
+    active: id,
+    live: { doc: e.doc, index: 0, clocks: {} },
+  });
+  await fs.cp(b.root, root, { recursive: true });
+  await fs.cp(root, b.root, { recursive: true });
+  const wa = await a.open(),
+    wb = await new LibraryStore(b.root, join(dir, "Profil-B")).open();
+  for (const w of [wa, wb]) {
+    const project = w.entries.find((x) =>
+      x.doc.name.startsWith("Vorbereitung B"),
+    );
+    assert.equal(
+      w.folders.find((f) => f.id === project.folder).name.split(" – ")[0],
+      "Fach B",
+    );
   }
-  const bEntry=wb.entries.find(x=>x.doc.name.startsWith("Vorbereitung B"));
-  assert.equal(wb.active,bEntry.doc.id);assert.equal(wb.live.doc.id,bEntry.doc.id);assert.equal(bEntry.touched,202);
-  assert.deepEqual(wa.references["project:"+bEntry.doc.id],wb.references["project:"+bEntry.doc.id]);
+  const bEntry = wb.entries.find((x) =>
+    x.doc.name.startsWith("Vorbereitung B"),
+  );
+  assert.equal(wb.active, bEntry.doc.id);
+  assert.equal(wb.live.doc.id, bEntry.doc.id);
+  assert.equal(bEntry.touched, 202);
+  assert.deepEqual(
+    wa.references["project:" + bEntry.doc.id],
+    wb.references["project:" + bEntry.doc.id],
+  );
 });
-test("Katalog lädt nur das offene Projekt und bewahrt Medien bei wiederholten Metadatenänderungen", async t=>{
-  const {a,root,local,id,entry,dir}=await fixture(t);
-  const doc=blank("Zweites"); doc.slides.push({...doc.slides[0],id:crypto.randomUUID(),notes:"Nur im vollständigen Projekt"});
-  await a.save({changes:[{type:"project",id:doc.id,value:{...entry,doc}}],active:id,live:null});
-  const reader=new LibraryStore(root,local);reader.lazy=true;
-  const w=await reader.open();
-  const deferred=w.entries.find(e=>e.doc.id===doc.id);
-  assert.equal(deferred.deferred.count,2);assert.equal(deferred.doc.slides.length,1);
-  assert.equal(w.entries.find(e=>e.doc.id===id).deferred,undefined);
-  for(const name of ["Erste Änderung","Zweite Änderung"]){
-    await reader.save({changes:[{type:"project",id:doc.id,value:{...deferred,doc:{...deferred.doc,name}}}],active:id,live:null});
+test("Katalog lädt nur das offene Projekt und bewahrt Medien bei wiederholten Metadatenänderungen", async (t) => {
+  const { a, root, local, id, entry, dir } = await fixture(t);
+  const doc = blank("Zweites");
+  doc.slides.push({
+    ...doc.slides[0],
+    id: crypto.randomUUID(),
+    notes: "Nur im vollständigen Projekt",
+  });
+  await a.save({
+    changes: [{ type: "project", id: doc.id, value: { ...entry, doc } }],
+    active: id,
+    live: null,
+  });
+  const reader = new LibraryStore(root, local);
+  reader.lazy = true;
+  const w = await reader.open();
+  const deferred = w.entries.find((e) => e.doc.id === doc.id);
+  assert.equal(deferred.deferred.count, 2);
+  assert.equal(deferred.doc.slides.length, 1);
+  assert.equal(w.entries.find((e) => e.doc.id === id).deferred, undefined);
+  for (const name of ["Erste Änderung", "Zweite Änderung"]) {
+    await reader.save({
+      changes: [
+        {
+          type: "project",
+          id: doc.id,
+          value: { ...deferred, doc: { ...deferred.doc, name } },
+        },
+      ],
+      active: id,
+      live: null,
+    });
   }
-  assert.equal((await reader.project(doc.id,deferred.deferred.key)).doc.slides[1].notes,doc.slides[1].notes);
-  const backup=new LibraryStore(await reader.copyTo(dir),join(dir,"Prüfprofil"));
-  const restored=(await backup.open()).entries.find(e=>e.doc.id===doc.id);
-  assert.equal(restored.doc.name,"Zweite Änderung");assert.deepEqual(restored.doc.slides,doc.slides);
-  const warm=new LibraryStore(root,local);warm.lazy=true;
-  const verify=warm.verify;warm.verify=(kind,value)=>{assert.notEqual(kind,"cover");return verify(kind,value);};
-  assert.equal((await warm.open()).entries.length,2);
+  assert.equal(
+    (await reader.project(doc.id, deferred.deferred.key)).doc.slides[1].notes,
+    doc.slides[1].notes,
+  );
+  const backup = new LibraryStore(
+    await reader.copyTo(dir),
+    join(dir, "Prüfprofil"),
+  );
+  const restored = (await backup.open()).entries.find(
+    (e) => e.doc.id === doc.id,
+  );
+  assert.equal(restored.doc.name, "Zweite Änderung");
+  assert.deepEqual(restored.doc.slides, doc.slides);
+  const warm = new LibraryStore(root, local);
+  warm.lazy = true;
+  const verify = warm.verify;
+  warm.verify = (kind, value) => {
+    assert.notEqual(kind, "cover");
+    return verify(kind, value);
+  };
+  assert.equal((await warm.open()).entries.length, 2);
 });

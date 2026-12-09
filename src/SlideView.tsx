@@ -1,3 +1,4 @@
+import { Application } from "./Application";
 import { useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useLayoutEffect, useRef, useState } from "react";
@@ -153,11 +154,17 @@ export function SlideSurface({
   edit,
   clocks = {},
   operate,
+  applications,
 }: {
   doc: Doc;
   slide: Slide;
   edit?: Edit;
   clocks?: Record<string, Clock>;
+  applications?: {
+    generation: Record<string, number>;
+    max: string;
+    tools: boolean;
+  };
   operate?: (id: string, op: TimerOp, delta?: number) => void;
 }) {
   const board = useRef<HTMLDivElement>(null);
@@ -171,6 +178,11 @@ export function SlideSurface({
   } | null>(null);
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
   const items = stackItems(doc, slide);
+  const z = new Map(items.map((it, index) => [it.id, index + 1]));
+  const containsApp = items.some((it) => it.kind === "app");
+  const paint = containsApp
+    ? [...items].sort((a, b) => a.id.localeCompare(b.id))
+    : items;
   const touchMenu = useTouchMenu((target, x, y) => {
     const id = target.closest<HTMLElement>("[data-item]")?.dataset.item;
     if (edit && id) {
@@ -193,6 +205,15 @@ export function SlideSurface({
     let dx = (e.clientX - drag.x) / s,
       dy = (e.clientY - drag.y) / s;
     const it = items.find((i) => i.id === drag.id)!;
+    if (drag.resize && it.kind === "app" && it.proportional) {
+      const ratio = Math.max(
+        24 / it.w,
+        16 / it.h,
+        1 + (Math.abs(dx / it.w) > Math.abs(dy / it.h) ? dx / it.w : dy / it.h),
+      );
+      dx = it.w * (ratio - 1);
+      dy = it.h * (ratio - 1);
+    }
     const guide: { x?: number; y?: number } = {};
     if (
       edit?.snap &&
@@ -270,8 +291,8 @@ export function SlideSurface({
           src={doc.media[slide.bgAsset]}
         />
       )}
-      {items
-        .filter((it) => !it.hidden)
+      {paint
+        .filter((it) => !it.hidden || (it.kind === "app" && applications))
         .map((it) => {
           const selected = !!edit?.selected.includes(it.id),
             moving =
@@ -307,11 +328,22 @@ export function SlideSurface({
                 (edit && !it.locked ? " movable" : "")
               }
               style={{
+                display: it.hidden ? "none" : undefined,
+                zIndex: containsApp ? z.get(it.id) : undefined,
                 left: it.x + (moving && !drag?.resize ? drag!.dx : 0),
                 top: it.y + (moving && !drag?.resize ? drag!.dy : 0),
                 width: Math.max(1, it.w + (changingSize ? drag!.dx : 0)),
                 height: Math.max(1, it.h + (changingSize ? drag!.dy : 0)),
                 transform: `rotate(${it.rotation}deg)`,
+                ...(it.id === applications?.max
+                  ? {
+                      left: 0,
+                      top: 0,
+                      width: doc.width,
+                      height: doc.height,
+                      transform: "none",
+                    }
+                  : {}),
                 touchAction: edit ? "none" : undefined,
               }}
               onPointerDown={(e) => down(e, it)}
@@ -340,6 +372,12 @@ export function SlideSurface({
                       objectPosition: `${it.cropX ?? 50}% ${it.cropY ?? 50}%`,
                     }}
                   />
+                ) : it.kind === "app" && it.app ? (
+                  <Application
+                    refData={it.app}
+                    interactive={!!applications}
+                    generation={applications?.generation[it.id] ?? 0}
+                  />
                 ) : it.kind === "shape" ? (
                   <ShapeArt it={it} />
                 ) : (
@@ -354,6 +392,15 @@ export function SlideSurface({
                   />
                 )}
               </div>
+              {it.kind === "app" && edit && applications?.tools && (
+                <button
+                  className="app-grip"
+                  title={"Auswählen oder verschieben · " + it.app?.name}
+                  onPointerDown={(e) => down(e, it)}
+                >
+                  ⠿
+                </button>
+              )}
               {selected &&
                 (it.locked ? (
                   <LockKeyhole className="lock-mark" />

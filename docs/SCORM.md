@@ -24,3 +24,11 @@ Der LMS-Adapter kapselt den SCORM-Lebenszyklus (Initialisieren und Beenden). Sta
 | Live-Änderung, Beenden und Neustart; später expliziter Download | Original bleibt erhalten. Bei implementiertem Download Datei über die iPad-Dateien-App sichern und am Mac erneut öffnen. |
 
 Je Versuch iPad-Modell, iPadOS, Verwaltungsprofil, itslearning-Startart, effektive Frame-Berechtigungen, Ergebnis und Unterrichtsauswirkung protokollieren. Erst nach einem erfolgreichen vollständigen Unterrichtsdurchlauf in dieser Umgebung und der Bewertung aller Einschränkungen kann SCORM den separaten iPad-Player ablösen. Diese Geräteabnahme steht aus.
+
+## Lieferbarer Pilot ab Runde 03
+
+`python3 scripts/scorm-pilot.py ZIELORDNER` verpackt den produktiven Vite-Build. Das Archiv enthält das Manifest im Stammverzeichnis, genau ein SCO und sechs zusammenhängende Folien einschließlich der interaktiven Kontrastaufgabe und des visuellen Countdowns. Die Lehrkraft lädt dieses ZIP unverändert in itslearning hoch, öffnet den Kurs am Schul-iPad und startet die Präsentation im SCORM-Player. Das beiliegende `COMMIT.txt` ordnet Rückmeldungen der getesteten Fassung zu.
+
+Der Pilot verwendet die bestehenden Live-Komponenten. Einblendbare Werkzeuge erlauben spontane Texte, Größenänderung und gemeinsame Ebenensteuerung. Der integrierte Unterrichtscode läuft in einem Frame mit opakem Ursprung. Die Startseite schreibt keine Bibliothek oder Live-Änderungen in IndexedDB. Der SCORM-1.2-Adapter sucht die LMS-API in Elternfenstern bzw. beim öffnenden Fenster. Er initialisiert die Sitzung und beendet sie beim endgültigen Verlassen. Ein lokaler Testadapter zeichnet sämtliche Aufrufe auf. Die Tests prüfen außerdem die Paketstruktur, alle referenzierten Dateien, Touch-Eingaben, die eingebettete Aufgabe und das Ausbleiben externer Anfragen.
+
+Die schulische Erprobung muss WebKit, Audioaktivierung durch Berührung, Vollbildfreigabe des LMS-Frames, Rotation, Unterframes, komplexes WebGL, getrennte Kamera-/Mikrofonrechte und Dateidownloads beurteilen. Im Pilot sind lokale HTML-Ressourcen auf die mitgelieferte Kontrastaufgabe beschränkt. Der freie Materialexport, weitere kompatible Anwendungen und der freiwillige Download einer Unterrichtsfassung folgen nach dieser Erprobung.

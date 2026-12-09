@@ -1,0 +1,105 @@
+import { chromium } from "playwright-core";
+import { createServer } from "node:http";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { join, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+const require = createRequire(import.meta.url),
+  mime = require("mime-types");
+const tmp = await mkdtemp(join(tmpdir(), "folio-lms-"));
+const zip = resolve(process.argv[2]);
+execFileSync("python3", [
+  "-c",
+  `import sys,zipfile,xml.etree.ElementTree as E
+z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None
+m=E.fromstring(z.read('imsmanifest.xml'));resources=m.findall('.//{*}resource');assert len(resources)==1
+r=resources[0];assert r.get('{http://www.adlnet.org/xsd/adlcp_rootv1p2}scormtype')=='sco'
+assert set(z.namelist())=={f.get('href') for f in r.findall('{*}file')}|{'imsmanifest.xml'}
+assert r.get('href')=='index.html';z.extractall(sys.argv[2])`,
+  zip,
+  tmp,
+]);
+const server = createServer(async (req, res) => {
+  if (req.url === "/lms") {
+    res.setHeader("Content-Type", "text/html");
+    res.end(
+      '<!doctype html><meta charset="utf-8"><script>window.calls=[];window.API=new Proxy({}, {get:(_,k)=>(...args)=>{calls.push([k,...args]);return "true";}});</script><iframe title="SCORM" allowfullscreen style="width:98vw;height:95vh;border:0" src="index.html"></iframe>',
+    );
+    return;
+  }
+  const file = resolve(
+    tmp,
+    "." + decodeURIComponent(new URL(req.url, "http://localhost").pathname),
+  );
+  try {
+    if (!file.startsWith(tmp + sep)) throw Error();
+    res.setHeader(
+      "Content-Type",
+      mime.lookup(file) || "application/octet-stream",
+    );
+    res.end(await readFile(file));
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+  args: ["--no-sandbox"],
+});
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1180, height: 820 },
+    hasTouch: true,
+  });
+  page.setDefaultTimeout(9000);
+  page.on("console", (m) => {
+    if (m.type() === "error") console.error(m.text());
+  });
+  const remote = [];
+  await page.route(/^https?:\/\//, (route) => {
+    if (new URL(route.request().url()).hostname === "127.0.0.1")
+      return route.continue();
+    remote.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("http://127.0.0.1:" + server.address().port + "/lms");
+  const sco = page.frameLocator("[title=SCORM]");
+  await sco.locator(".studio.live").waitFor();
+  await sco.getByTitle("Nächste Folie").tap();
+  const activity = sco.frameLocator('[title="Kontrast untersuchen"]');
+  await activity.locator("#wechsel").tap();
+  await activity.getByText("Dunkel", { exact: true }).waitFor();
+  await page.screenshot({ path: "evidence/SCORM-Touch.png" });
+  await sco.getByTitle("Werkzeuge einblenden").tap();
+  await sco.getByTitle("Text hinzufügen").tap();
+  await sco.locator(".paper [contenteditable=true]").fill("Unterrichtsidee");
+  await page.keyboard.press("Escape");
+  await activity.getByText("Dunkel", { exact: true }).waitFor();
+  const frame = page.frames().find((f) => f.url().endsWith("/index.html"));
+  assert.deepEqual(
+    await frame.evaluate(async () => await indexedDB.databases()),
+    [],
+  );
+  await page
+    .locator("iframe[title=SCORM]")
+    .evaluate((el) => (el.src = "about:blank"));
+  await page.waitForFunction(() =>
+    window.calls.some((c) => c[0] === "LMSFinish"),
+  );
+  assert.deepEqual(await page.evaluate(() => window.calls), [
+    ["LMSInitialize", ""],
+    ["LMSFinish", ""],
+  ]);
+  assert.deepEqual(remote, []);
+  console.log(
+    "PASS SCORM 1.2: ein SCO, vollständige Ressourcenliste, lokale LMS-Initialisierung und einmaliges Finish, keine Bewertungsaufrufe, keine externe Anfrage, keine IndexedDB. Chromium mit Touch: Navigation, aktive Kontrastaufgabe und spontaner Text.",
+  );
+} finally {
+  await browser.close();
+  await new Promise((ok) => server.close(ok));
+  await rm(tmp, { recursive: true, force: true });
+}

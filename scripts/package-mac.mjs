@@ -8,6 +8,18 @@ try {
   const pkg = JSON.parse(await readFile("package.json", "utf8"));
   for (const path of ["desktop", "dist"])
     await cp(path, join(stage, path), { recursive: true });
+  // Stage the platform-independent ZIP and MIME readers with their exact locked dependencies.
+  const copied = new Set();
+  async function vendor(name) {
+    if (copied.has(name)) return;
+    copied.add(name);
+    const dir = join("node_modules", name),
+      metadata = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+    await cp(dir, join(stage, dir), { recursive: true });
+    for (const dependency of Object.keys(metadata.dependencies ?? {}))
+      await vendor(dependency);
+  }
+  for (const name of ["yauzl", "yazl", "mime-types"]) await vendor(name);
   await writeFile(
     join(stage, "package.json"),
     JSON.stringify({
@@ -28,6 +40,12 @@ try {
     arch: "arm64",
     electronVersion: electron.version,
     electronZipDir: process.env.FOLIO_ELECTRON_ZIPS,
+    extendInfo: {
+      NSMicrophoneUsageDescription:
+        "Folio verwendet das Mikrofon nur mit deiner Freigabe für eine laufende Unterrichtsanwendung.",
+      NSCameraUsageDescription:
+        "Folio verwendet die Kamera nur mit deiner Freigabe für eine laufende Unterrichtsanwendung.",
+    },
     appBundleId: "de.folio.unterricht",
     asar: true,
     overwrite: true,

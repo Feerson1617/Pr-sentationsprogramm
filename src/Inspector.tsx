@@ -42,12 +42,14 @@ export const kindNames = {
   image: "Bild",
   shape: "Form",
   timer: "Countdown",
+  app: "Anwendung",
 };
 export const kindIcons = {
   text: Type,
   image: ImageIcon,
   shape: Shapes,
   timer: Timer,
+  app: Shapes,
 };
 function Swatches({ value, set }: { value: string; set: (v: string) => void }) {
   return (
@@ -129,6 +131,7 @@ export function Inspector({
   close,
   action,
 
+  appControls,
   format,
 }: {
   s: Slide;
@@ -142,6 +145,7 @@ export function Inspector({
   patch: (p: Partial<Item>) => void;
   close: () => void;
   action: (a: string) => void;
+  appControls?: ReactNode;
   format: (cmd: string) => void;
 }) {
   return (
@@ -306,6 +310,8 @@ export function Inspector({
                         Transparente Textfläche
                       </button>
                     </>
+                  ) : it.kind === "app" ? (
+                    appControls
                   ) : it.kind === "timer" ? (
                     <>
                       <NumberField

@@ -14,18 +14,19 @@ declare global {
   interface Window {
     folioFlushForClose?: () => Promise<boolean>;
     folioDesktop?: {
+      apps: import("./app-types").ApplicationLibrary;
       onVerify(
         callback: (
           kind: "project" | "workspace" | "cover",
           value: unknown,
-        ) => Promise<void | {preview:string}>,
+        ) => Promise<void | { preview: string }>,
       ): void;
       saveProject(name: string, data: string): Promise<void>;
       savePDF(name: string, bytes?: Uint8Array): Promise<boolean>;
       printLayers(): Promise<Uint8Array>;
-      project(id:string,key?:string):Promise<Entry>;
-      summary(id:string):Promise<Entry>;
-      open(lazy?:boolean): Promise<{
+      project(id: string, key?: string): Promise<Entry>;
+      summary(id: string): Promise<Entry>;
+      open(lazy?: boolean): Promise<{
         workspace: Workspace & { issues: string[] };
         first: boolean;
         path: string;
