@@ -78,27 +78,9 @@ export async function loadWorkspace(): Promise<Workspace> {
     startupIssues.push(...disk.workspace.issues);
     w = await readWorkspace(disk.workspace, startupIssues);
   }
-  if (native)
-    try {
-      await native.protect(w.entries.map((e) => e.doc.id));
-    } catch (e) {
-      startupIssues.push(
-        "Lokale Projektsicherung fehlgeschlagen · " + String(e),
-      );
-    }
+  // A recovered live session remains local until the teacher explicitly applies
+  // it or saves a lesson copy. Opening a library never republishes that session.
   previous = w;
-  if (
-    disk &&
-    !disk.first &&
-    w.live &&
-    !disk.workspace.entries.some((e) => e.doc?.id === w.live!.doc.id)
-  ) {
-    previous = {
-      ...w,
-      entries: w.entries.filter((e) => e.doc.id !== w.live!.doc.id),
-    };
-    await saveWorkspace(w);
-  }
   if (!w.entries.length) {
     const first = withProject(blank());
     w = { ...first, folders: w.folders };

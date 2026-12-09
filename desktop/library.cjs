@@ -55,6 +55,7 @@ const {
   validEdge,
   related,
   projectHeads,
+  reference,resolveReference,
 } = require("./revisions.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)
@@ -203,37 +204,33 @@ class LibraryStore {
     }
     // A provider may withdraw the last file before it supplies its successor.
     // A verified local snapshot can bridge that gap, never a confirmed deletion.
-    const referenced = new Set(
-      [...receipts.values()].flatMap((r) => [r.parent, r.key]),
-    );
-    for (const [view, pin] of pins) {
-      if (!referenced.has(pin.key) || files.has(pin.key)) continue;
-      const raw = await optional(
-        join(
-          this.local,
-          "Sicherungen",
-          hash(this.root),
-          hash(view),
-          pin.key + ".json",
-        ),
-      );
-      if (!raw || hash(raw) !== pin.key) continue;
-      const f = { ...unpack(raw), raw, key: pin.key };
-      if (f.type === "project" && !f.removed)
-        await this.verify("project", f.value.doc);
-      files.set(pin.key, f);
-      f.localFallback = true;
+    const knownEdges = new Map(), unavailable = new Map();
+    for (const [view,pin] of pins) {
+      if(validEdge(pin.head) && pin.head.key===pin.key && pin.token===pin.head.type+":"+pin.head.id)
+        knownEdges.set(pin.key,pin.head);
+      if(files.has(pin.key) || pin.removed) continue;
+      try {
+        const raw=await optional(join(this.local,"Sicherungen",hash(this.root),hash(view),pin.key+".json"));
+        if (!raw || hash(raw)!==pin.key) throw Error("Lokale Fassung fehlt oder ist beschädigt.");
+        const f={...unpack(raw),raw,key:pin.key,localFallback:true};
+        if(f.type+":"+f.id!==pin.token || f.removed) throw Error("Unpassende lokale Fassung.");
+        if(f.type==="project") await this.verify("project",f.value.doc);
+        files.set(pin.key,f);
+      } catch(e) {
+        if(e.code==="ECANCELED") throw e;
+        unavailable.set(pin.key,"Bekannte Datei fehlt · "+view+" · "+e.message);
+      }
     }
     // Only a locally validated payload or tombstone starts a traversal.
     // Small scoped receipts can bridge missing intermediate payloads.
-    const retired = new Set(),
+    const invalidEdges = new Set(), retired = new Set(),
       ancestry = new Map(),
-      gaps = new Map();
+      gaps = new Map(), links = new Map();
     for (const f of files.values()) {
       const parents = new Set();
       let child = f;
       while (child.parent && !parents.has(child.parent)) {
-        const p = files.get(child.parent) ?? receipts.get(child.parent);
+        const p = files.get(child.parent) ?? knownEdges.get(child.parent) ?? receipts.get(child.parent);
         if (!p) {
           parents.add(child.parent);
           if (child.parentScope?.proof) gaps.set(f.key, child.parent);
@@ -241,18 +238,21 @@ class LibraryStore {
         }
         if (!files.has(p.key) && !child.parentScope?.proof) break;
         if (!related(child, p)) {
+          invalidEdges.add(child.key);
           issues.push(
             "Ungültiger Revisionsverweis · " +
               (f.path ? basename(f.path) : f.id),
           );
           break;
         }
+        links.set(child.key,{child,parent:p});
         parents.add(p.key);
         retired.add(p.key);
         child = p;
       }
       ancestry.set(f.key, parents);
     }
+    for(const [key,issue] of unavailable) if(!retired.has(key)) issues.push(issue);
     for (const r of receipts.values()) {
       if (!files.has(r.key) && !retired.has(r.key)) {
         issues.push(
@@ -271,6 +271,7 @@ class LibraryStore {
 
     const groups = new Map();
     for (const f of files.values()) {
+      if (invalidEdges.has(f.key)) continue;
       if (retired.has(f.key)) {
         if (f.path && cache.has(f.path))
           cache.set(f.path, {
@@ -305,7 +306,7 @@ class LibraryStore {
       pins,
       ancestry,
       gaps,
-      issues,
+      issues,links,
     );
     const bindings = JSON.stringify([...pins]);
     if (bindings !== saved || (localBindings && saved !== localBindings))
@@ -314,7 +315,7 @@ class LibraryStore {
       entries,
       folders,
       issues,
-      bases,
+      bases,ancestry,
       receipts,
       legacy,
       damaged,
@@ -327,12 +328,21 @@ class LibraryStore {
       ),
     };
   }
-  async open() {
+  async open({protect = true} = {}) {
     await fs.mkdir(this.root, { recursive: true });
     const result = await this.scan();
     this.bases = result.bases;
     this.signature = result.signature;
     this.inventory = result.inventory;
+    this.references=Object.fromEntries([...result.bases].map(([view,f])=>[view,reference(f)]));
+    if(protect) {
+      for(const [view,f] of result.bases) {
+        if(f.localFallback) continue;
+        const id=view.slice(f.type.length+1);
+        try {await this.snapshot(f.type,id,f.key,f.raw);}
+        catch(e) {result.issues.push("Lokale Projektsicherung fehlgeschlagen · "+id+" · "+e.message);}
+      }
+    }
     const sessionRaw = await optional(this.sessionPath());
     let session = {};
     try {
@@ -363,7 +373,17 @@ class LibraryStore {
         session.live = null;
       }
     } else this.legacyLiveDoc = session.live?.doc;
-    this.recent = session.recent ?? {};
+    const localId=ref=>resolveReference(ref,result.bases,result.ancestry)?.slice(ref.type.length+1);
+    const active = localId(session.activeReference) ?? session.active;
+    this.recent = {...session.recent};
+    for (const [id,ref] of Object.entries(session.recentReferences ?? {})) {
+      const next = localId(ref);
+      if(next && next!==id) {delete this.recent[id]; this.recent[next]=session.recent[id];}
+    }
+    if(session.live?.doc && session.liveReference) {
+      const view=localId(session.liveReference);
+      if(view) session.live.doc.id=view;
+    }
     for (const entry of result.entries)
       entry.touched = this.recent[entry.doc.id] ?? entry.touched;
     // Keep the original base of a resumed lesson, even if a remote edit arrived.
@@ -400,7 +420,8 @@ class LibraryStore {
       entries: result.entries,
       folders: result.folders,
       issues: result.issues,
-      active: session.active,
+      references:this.references,
+      active,
       live: session.live ?? null,
     };
   }
@@ -445,6 +466,12 @@ class LibraryStore {
     await fs.access(this.root);
     this.recent = { ...this.recent, ...recent };
     const publications = new Map();
+    if(changes.length && !this.writer) {
+      const writerDir=join(this.local,"Schreiber");
+      const token=hash(this.root)+".txt";
+      this.writer=await optional(join(writerDir,token));
+      if(!isKey(this.writer)) { this.writer=hash(randomUUID());await atomic(writerDir,token,this.writer); }
+    }
     for (const { type, id, value } of changes) {
       if (
         !["project", "folder"].includes(type) ||
@@ -463,6 +490,7 @@ class LibraryStore {
         type === "project" && this.liveBase?.id === id && !live
           ? this.liveBase.source
           : base;
+      const folder = this.bases.get("folder:"+(type==="folder" ? value?.parent : value?.folder));
       const raw = encode(
         type,
         source?.id ?? id,
@@ -470,6 +498,8 @@ class LibraryStore {
         parent,
         id,
         source && parentIdentity(source),
+        {writer:this.writer,line:source?.writer===this.writer && source.line && parent===base?.key ? source.line : hash(randomUUID())},
+        folder && reference(folder),
       );
       const key = hash(raw),
         next = { ...unpack(raw), key, raw };
@@ -551,6 +581,9 @@ class LibraryStore {
         recent: this.recent,
         liveBase: this.liveBase?.key,
         liveSource: this.liveBase?.source,
+        liveReference: this.liveBase?.source && reference(this.liveBase.source),
+        activeReference: this.bases.has("project:"+active) ? reference(this.bases.get("project:"+active)) : undefined,
+        recentReferences:Object.fromEntries(Object.keys(this.recent).flatMap(id=>this.bases.has("project:"+id) ? [[id,reference(this.bases.get("project:"+id))]] : [])),
       }),
     );
     this.liveDocKey = liveDocKey;
@@ -730,7 +763,7 @@ class LibraryStore {
       );
       try {
         const reader = new LibraryStore(stage, isolated, this.verify);
-        const workspace = await reader.open();
+        const workspace = await reader.open({protect:false});
         if (workspace.issues.some((i) => !i.startsWith("Bearbeitungskonflikt")))
           throw Error(
             "Fehler beim Wiederherstellen · " + workspace.issues.join(" · "),
