@@ -1,10 +1,9 @@
+import { record } from "./record.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { mkdir, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
-import { spawn, execFileSync } from "node:child_process";
+import { mkdir, readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 const evidence = "evidence";
 await mkdir(evidence, { recursive: true });
 const server = spawn(
@@ -119,7 +118,7 @@ try {
   await click("Live präsentieren");
   await waitMode("live");
   await shot("03-Live");
-  assert.equal(await page.locator(".tool-dock").count(), 0);
+  assert.equal(await page.locator(".insert-tools").count(), 0);
   await click("Werkzeuge einblenden");
   await click("Neue Folie");
   await click("Text hinzufügen");
@@ -202,7 +201,7 @@ try {
   await expect(async () => (await deadline()) === after + 1000);
   await click("Werkzeuge einblenden");
   await clock.locator('svg[role="img"]').click();
-  await click("Eigenschaften");
+  await page.getByText("Größe und Position", { exact: true }).click();
   await field("Breite", 250);
   await expect(
     async () => (await clock.getAttribute("data-layout")) === "round",
@@ -213,7 +212,6 @@ try {
     async () => (await clock.getAttribute("data-layout")) === "wide",
   );
   assert.equal(await deadline(), after + 1000);
-  await click("Eigenschaften ausblenden");
   await click("Werkzeuge ausblenden");
   await click("Vorherige Folie");
   await click("Nächste Folie");
@@ -281,7 +279,6 @@ try {
   await waitMode("editor");
   assert.equal(await page.locator(".thumb").count(), 7);
   console.log("PASS Alle drei Abschlussentscheidungen");
-  await click("Mehr");
   await click("PDF importieren");
   await page
     .locator('input[accept="application/pdf,.pdf"]')
@@ -300,16 +297,21 @@ try {
   assert.match(await paper.innerText(), /PDF-Überlagerung/);
   await click("Entsperren");
   const count = await paper.locator(".element").count();
+  await page.getByText("Weitere Optionen", { exact: true }).click();
   await click("Duplizieren");
   assert.equal(await paper.locator(".element").count(), count + 1);
+  await click("Mehr");
   await click("Rückgängig");
   assert.equal(await paper.locator(".element").count(), count);
+  await click("Mehr");
   await click("Wiederholen");
   assert.equal(await paper.locator(".element").count(), count + 1);
   await page.keyboard.press("Control+a");
+  await page.getByText("Weitere Optionen", { exact: true }).click();
   await click("Gruppieren");
   await click("Gruppe auflösen");
-  await click("Nach vorn");
+  await page.getByText("Anordnen", { exact: true }).click();
+  await click("Ganz nach vorne");
   await click("Mehr");
   const downloaded = page.waitForEvent("download");
   await click("Projekt exportieren");
@@ -399,71 +401,4 @@ try {
 } finally {
   await browser?.close();
   server.kill();
-}
-
-async function record(cdp, videoPath) {
-  const frameDir = await mkdtemp(join(tmpdir(), "folio-frames-"));
-  const frames = [];
-  let serial = Promise.resolve();
-  cdp.on("Page.screencastFrame", (f) => {
-    void cdp
-      .send("Page.screencastFrameAck", { sessionId: f.sessionId })
-      .catch(() => {});
-    const file = "frame-" + String(frames.length).padStart(6, "0") + ".jpg";
-    frames.push({ file, t: f.metadata.timestamp });
-    serial = serial.then(() =>
-      writeFile(join(frameDir, file), Buffer.from(f.data, "base64")),
-    );
-  });
-  await cdp.send("Page.startScreencast", {
-    format: "jpeg",
-    quality: 74,
-    maxWidth: 1120,
-    maxHeight: 750,
-    everyNthFrame: 2,
-  });
-  return async () => {
-    await cdp.send("Page.stopScreencast");
-    await cdp.detach();
-    await serial;
-    assert.ok(frames.length > 1);
-    if (frames.length > 1) {
-      let manifest = "";
-      for (let i = 0; i < frames.length; i++) {
-        manifest += "file '" + frames[i].file + "'\n";
-        manifest +=
-          "duration " +
-          Math.max(
-            0.03,
-            (frames[i + 1]?.t ?? frames[i].t + 0.25) - frames[i].t,
-          ) +
-          "\n";
-      }
-      await writeFile(join(frameDir, "frames.txt"), manifest);
-      execFileSync("ffmpeg", [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        join(frameDir, "frames.txt"),
-        "-vf",
-        "fps=12,scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        "-c:v",
-        "libvpx-vp9",
-        "-b:v",
-        "0",
-        "-crf",
-        "38",
-        "-threads",
-        "2",
-        videoPath,
-      ]);
-    }
-    await rm(frameDir, { recursive: true, force: true });
-  };
 }

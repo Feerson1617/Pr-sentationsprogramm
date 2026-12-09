@@ -16,7 +16,8 @@
     "prebuild": "node scripts/pdf-assets.mjs",
     "prestart": "node node_modules/electron/install.js",
     "test:desktop": "node tests/desktop.mjs",
-    "test:camera": "node tests/camera.mjs"
+    "test:camera": "node tests/camera.mjs",
+    "test:layout": "node tests/layout.mjs"
   },
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",

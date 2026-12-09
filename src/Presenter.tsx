@@ -45,10 +45,7 @@ export function Presenter({
     return () => win.removeEventListener("keydown", handler);
   }, [index, go, win]);
   if (!target) return null;
-  const slide = doc.slides[index],
-    extra = doc.slides
-      .filter((s) => s !== slide)
-      .flatMap((s) => s.items.filter((i) => i.kind === "timer" && i.global));
+  const slide = doc.slides[index];
   return createPortal(
     <div className="presenter">
       <header>
@@ -61,12 +58,7 @@ export function Presenter({
         <section>
           <h3>Aktuelle Folie</h3>
           <div style={{ aspectRatio: doc.width / doc.height }}>
-            <FittedSlide
-              doc={doc}
-              slide={slide}
-              clocks={clocks}
-              extra={extra}
-            />
+            <FittedSlide doc={doc} slide={slide} clocks={clocks} />
           </div>
         </section>
         {doc.slides[index + 1] && (

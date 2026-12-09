@@ -1,9 +1,11 @@
+import { Filmstrip } from "./Filmstrip";
+import { LayerButtons } from "./LayerButtons";
+import { ContextMenu } from "./ContextMenu";
 import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
 import {
   ChevronRight,
   ChevronLeft,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PanelBottomOpen,
   PanelRightOpen,
   Plus,
   Minus,
@@ -13,7 +15,6 @@ import {
   Undo2,
   Redo2,
   MoreHorizontal,
-  MousePointer2,
   Type,
   Shapes,
   Image as ImageIcon,
@@ -24,11 +25,10 @@ import {
   ArrowUp,
   ArrowDown,
   StickyNote,
-  Scan,
   Monitor,
-  PanelsTopLeft,
+  CheckCheck,
   Keyboard,
-  SlidersHorizontal,
+  PanelRightClose,
   LogOut,
   Maximize2,
   Square,
@@ -49,7 +49,7 @@ import {
   slideNumbers,
 } from "./model";
 import { dataUrl, exportProject, cleanHTML } from "./storage";
-import { SlideSurface, FittedSlide } from "./SlideView";
+import { SlideSurface } from "./SlideView";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
 import { Library } from "./Library";
@@ -68,7 +68,7 @@ declare global {
     folioDesktop?: { savePDF: (name: string) => Promise<boolean> };
   }
 }
-const pad = (n: number) => String(n).padStart(2, "0");
+
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -88,7 +88,7 @@ export function App({ initial }: { initial: Workspace }) {
   const [library, setLibrary] = useState(false),
     [tools, setTools] = useState(false),
     [nav, setNav] = useState(true),
-    [props, setProps] = useState(true),
+    [props, setProps] = useState<boolean | null>(null),
     [snap, setSnap] = useState(true),
     [notes, setNotes] = useState(false),
     [menu, setMenu] = useState(""),
@@ -111,8 +111,7 @@ export function App({ initial }: { initial: Workspace }) {
     area = useRef<HTMLDivElement>(null),
     images = useRef<HTMLInputElement>(null),
     pdfFile = useRef<HTMLInputElement>(null),
-    printRoot = useRef<HTMLDivElement>(null),
-    dragging = useRef(-1);
+    printRoot = useRef<HTMLDivElement>(null);
   const liveMode = !!live;
   const [tablet, setTablet] = useState(window.innerWidth < 1040);
   useEffect(() => {
@@ -121,13 +120,20 @@ export function App({ initial }: { initial: Workspace }) {
     m.addEventListener("change", cb);
     return () => m.removeEventListener("change", cb);
   }, []);
-  const [smallProps, setSmallProps] = useState(false),
-    showProps = liveMode ? tools && smallProps : tablet ? smallProps : props;
-  const extra = liveMode
-    ? doc.slides
-        .filter((a) => a.id !== s.id)
-        .flatMap((a) => a.items.filter((i) => i.kind === "timer" && i.global))
-    : [];
+  const showProps = liveMode ? tools : (props ?? !tablet);
+  const [context, setContext] = useState<{
+    type: "item" | "slide";
+    x: number;
+    y: number;
+  } | null>(null);
+  function openContext(type: "item" | "slide", x: number, y: number) {
+    setMenu("");
+    setContext({ type, x, y });
+  }
+  function contextAction(a: string) {
+    action(a);
+    setContext(null);
+  }
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -156,13 +162,12 @@ export function App({ initial }: { initial: Workspace }) {
     setTools((v) => !v);
     setMenu("");
     st.clear();
-    setSmallProps(false);
   }
   function present() {
     setLibrary(false);
     setMenu("");
     setTools(false);
-    setSmallProps(false);
+
     st.begin();
     if (!document.fullscreenElement)
       document.documentElement.requestFullscreen?.().catch(() => {});
@@ -185,7 +190,7 @@ export function App({ initial }: { initial: Workspace }) {
     setExit(false);
     setTools(false);
     setMenu("");
-    setSmallProps(false);
+
     if (document.fullscreenElement)
       await document.exitFullscreen().catch(() => {});
   }
@@ -216,7 +221,7 @@ export function App({ initial }: { initial: Workspace }) {
     setMenu("");
     if (kind === "text") st.setEditing(obj.id);
   }
-  async function importImages(files: File[]) {
+  async function importImages(files: File[], background = false) {
     if (!files.length) return;
     try {
       const assets: Record<string, string> = {},
@@ -251,9 +256,13 @@ export function App({ initial }: { initial: Workspace }) {
       }
       st.change((d) => {
         Object.assign(d.media, assets);
-        d.slides[index].items.push(...items);
+        const target = d.slides.find((sl) => sl.id === s.id);
+        if (!target) throw Error("Die Zielfolie ist nicht mehr geöffnet.");
+        if (background) target.bgAsset = items[0].asset;
+        else target.items.push(...items);
       });
-      st.selectIds(items.map((i) => i.id));
+      if (background) st.clear();
+      else st.selectIds(items.map((i) => i.id));
     } catch (e) {
       report(e);
     }
@@ -336,12 +345,13 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }
   async function slideAction(a: string) {
+    setContext(null);
     setMenu("");
     if (a === "copy") st.newSlide(true);
     if (
       a === "delete" &&
       doc.slides.length > 1 &&
-      (await ask("Folie löschen?", "Löschen", [], s.name))
+      (await ask("Folie löschen?", "Löschen", [], "Folie " + (index + 1)))
     ) {
       st.change((d) => d.slides.splice(index, 1));
       go(Math.min(index, doc.slides.length - 2));
@@ -392,11 +402,19 @@ export function App({ initial }: { initial: Workspace }) {
       )
         return;
       const target = e.target as HTMLElement;
+      if (context || target.closest(".context-menu")) return;
+      if (target.closest("button") && (e.key === " " || e.key === "Enter"))
+        return;
       if (
         target.isContentEditable ||
         ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
       ) {
         if (e.key === "Escape") target.blur();
+        return;
+      }
+      if (e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        go(e.key === "Home" ? 0 : doc.slides.length - 1);
         return;
       }
       const cmd = e.metaKey || e.ctrlKey,
@@ -425,7 +443,7 @@ export function App({ initial }: { initial: Workspace }) {
         e.preventDefault();
         if (k === "z" || k === "y") st.undo(e.shiftKey || k === "y");
         else if (k === "a")
-          st.selectIds(s.items.filter((i) => !i.hidden).map((i) => i.id));
+          st.selectIds(st.stack.filter((i) => !i.hidden).map((i) => i.id));
         else
           action(
             (
@@ -476,32 +494,54 @@ export function App({ initial }: { initial: Workspace }) {
     clear: st.clear,
     move: st.move,
     resize: (id: string, w: number, h: number) =>
-      st.editSlide((s) => {
-        const i = s.items.find((i) => i.id === id);
+      st.editElements((items) => {
+        const i = items.find((i) => i.id === id);
         if (i && !i.locked) Object.assign(i, { w, h });
       }),
     text: st.editText,
     editing,
     setEditing: st.setEditing,
+    menu: (id: string, x: number, y: number) => {
+      if (!selected.includes(id)) st.select(id);
+      openContext("item", x, y);
+    },
     snap,
   };
   const scale = fitScale * (liveMode ? 1 : zoom);
+  const fileActions = (
+    <>
+      {" "}
+      <button onClick={() => exportPDF(doc)}>
+        <FileDown />
+        PDF exportieren
+      </button>
+      <button
+        onClick={() => {
+          exportProject(doc);
+          setMenu("");
+        }}
+      >
+        <Download />
+        Projekt exportieren
+      </button>
+    </>
+  );
   const slideMenu = (
-    <div className="popup">
+    <div className="slide-actions">
       <button onClick={() => slideAction("copy")}>
         <Copy />
         Folie duplizieren
       </button>
       <button disabled={!index} onClick={() => slideAction("up")}>
         <ArrowUp />
-        Nach oben
+        Nach links
       </button>
       <button
         disabled={index === doc.slides.length - 1}
         onClick={() => slideAction("down")}
       >
         <ArrowDown />
-        Nach unten
+        Nach rechts
       </button>
       <button
         disabled={doc.slides.length === 1}
@@ -513,19 +553,7 @@ export function App({ initial }: { initial: Workspace }) {
     </div>
   );
   const toolBar = (
-    <div className="tool-dock" role="toolbar" aria-label="Folienwerkzeuge">
-      <button
-        title="Auswählen"
-        className="tool active"
-        onClick={() => {
-          st.clear();
-          setMenu("");
-        }}
-      >
-        <MousePointer2 />
-        <span>Auswahl</span>
-      </button>
-      <i />
+    <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
       <button
         className="tool"
         title="Text hinzufügen"
@@ -544,7 +572,7 @@ export function App({ initial }: { initial: Workspace }) {
           <span>Form</span>
         </button>
         {menu === "shapes" && (
-          <div className="popup above">
+          <div className="popup shape-popup">
             {Object.entries(shapeNames).map(([v, n]) => (
               <button key={v} onClick={() => add("shape", v as Shape)}>
                 {v === "ellipse" ? (
@@ -580,58 +608,14 @@ export function App({ initial }: { initial: Workspace }) {
         <Timer />
         <span>Timer</span>
       </button>
-      <i />
-      <div className="popup-host">
-        <button
-          className="tool"
-          title="Weitere Werkzeuge"
-          onClick={() => pop("more")}
-        >
-          <MoreHorizontal />
-          <span>Mehr</span>
-        </button>
-        {menu === "more" && (
-          <div className="popup above">
-            <button
-              onClick={() => {
-                setMenu("");
-                pdfFile.current?.click();
-              }}
-            >
-              <FileText />
-              PDF importieren
-            </button>
-            <button
-              onClick={() => {
-                st.newSlide();
-                setMenu("");
-              }}
-            >
-              <Plus />
-              Neue Folie
-            </button>
-            <button onClick={() => exportPDF(doc)}>
-              <FileDown />
-              PDF exportieren
-            </button>
-            <button
-              onClick={() => {
-                setMenu("");
-                exportProject(doc);
-              }}
-            >
-              <Download />
-              Projekt exportieren
-            </button>
-            {liveMode && (
-              <button onClick={refView}>
-                <Monitor />
-                Referentenansicht
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <button
+        className="tool"
+        title="PDF importieren"
+        onClick={() => pdfFile.current?.click()}
+      >
+        <FileText />
+        <span>PDF</span>
+      </button>
     </div>
   );
   return (
@@ -649,148 +633,139 @@ export function App({ initial }: { initial: Workspace }) {
               Materialbibliothek
             </button>
             <ChevronRight className="crumb-sep" />
-            <span className="crumb-doc">{doc.name}</span>
+            <button
+              className="crumb-doc"
+              title="Präsentation umbenennen"
+              onClick={async () => {
+                const r = await ask("Präsentation umbenennen", "Speichern", [
+                  { name: "name", label: "Name", initial: doc.name },
+                ]);
+                if (r) st.change((d) => (d.name = r.name.trim()));
+              }}
+            >
+              {doc.name}
+            </button>
             <div className="header-end">
-              <button
-                className={
-                  "save-status " + (st.saved.includes("fehl") ? "error" : "")
-                }
-                title={st.saved}
-                onClick={() => void st.flush()}
-              >
-                <span />
-                {st.saved}
-              </button>
+              {st.saved.includes("fehl") ? (
+                <button
+                  className="save-status error"
+                  onClick={() => void st.flush()}
+                >
+                  {st.saved}
+                </button>
+              ) : (
+                <span
+                  className="save-mark"
+                  title={st.saved}
+                  aria-label={st.saved}
+                >
+                  <CheckCheck />
+                </span>
+              )}
+              {!nav && (
+                <IconButton
+                  title="Foliennavigation einblenden"
+                  onClick={() => setNav(true)}
+                >
+                  <PanelBottomOpen />
+                </IconButton>
+              )}
+              {!showProps && (
+                <IconButton
+                  title="Seitenleiste einblenden"
+                  onClick={() => setProps(true)}
+                >
+                  <PanelRightOpen />
+                </IconButton>
+              )}
               <i className="divider" />
               <button className="primary present-btn" onClick={present}>
                 <Play fill="currentColor" />
                 Live präsentieren
               </button>
+              <div className="popup-host">
+                <IconButton title="Mehr" onClick={() => pop("more")}>
+                  <MoreHorizontal />
+                </IconButton>
+                {menu === "more" && (
+                  <div className="popup main-menu">
+                    <button
+                      disabled={!st.history.current.past.length}
+                      onClick={() => {
+                        st.undo();
+                        setMenu("");
+                      }}
+                    >
+                      <Undo2 />
+                      Rückgängig
+                    </button>
+                    <button
+                      disabled={!st.history.current.future.length}
+                      onClick={() => {
+                        st.undo(true);
+                        setMenu("");
+                      }}
+                    >
+                      <Redo2 />
+                      Wiederholen
+                    </button>
+                    {fileActions}
+                    <button
+                      onClick={() => {
+                        setNotes(!notes);
+                        setMenu("");
+                      }}
+                    >
+                      <StickyNote />
+                      Notizen
+                    </button>
+                    <button
+                      onClick={() => {
+                        setKeys(true);
+                        setMenu("");
+                      }}
+                    >
+                      <Keyboard />
+                      Tastenkürzel
+                    </button>
+                    <label className="toggle menu-toggle">
+                      Ausrichtungshilfen
+                      <input
+                        type="checkbox"
+                        checked={snap}
+                        onChange={(e) => setSnap(e.target.checked)}
+                      />
+                    </label>
+                    <div className="zoom-row">
+                      <IconButton
+                        title="Verkleinern"
+                        disabled={zoom <= 0.5}
+                        onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}
+                      >
+                        <Minus />
+                      </IconButton>
+                      <button
+                        title="An Fenster anpassen"
+                        onClick={() => setZoom(1)}
+                      >
+                        {Math.round(scale * 100)} %
+                      </button>
+                      <IconButton
+                        title="Vergrößern"
+                        disabled={zoom >= 1.8}
+                        onClick={() => setZoom(Math.min(1.8, zoom + 0.1))}
+                      >
+                        <Plus />
+                      </IconButton>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </header>
         )}
         <div className="workrow">
-          {!liveMode && nav && (
-            <aside className="rail">
-              <div className="panel-title">
-                <span>
-                  Folien <em>{doc.slides.length}</em>
-                </span>
-                <IconButton
-                  title="Foliennavigation ausblenden"
-                  onClick={() => setNav(false)}
-                >
-                  <PanelLeftClose />
-                </IconButton>
-              </div>
-              <div className="thumbs">
-                {doc.slides.map((v, n) => (
-                  <button
-                    key={v.id}
-                    draggable
-                    onDragStart={() => (dragging.current = n)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const from = dragging.current;
-                      if (from >= 0 && from !== n) {
-                        st.change((d) => {
-                          d.slides.splice(n, 0, d.slides.splice(from, 1)[0]);
-                        });
-                        go(n);
-                      }
-                      dragging.current = -1;
-                    }}
-                    onDragEnd={() => (dragging.current = -1)}
-                    className={"thumb" + (index === n ? " current" : "")}
-                    aria-current={index === n ? "page" : undefined}
-                    aria-label={"Folie " + (n + 1) + " · " + v.name}
-                    onClick={() => go(n)}
-                  >
-                    <div
-                      className="thumb-picture"
-                      style={{ aspectRatio: doc.width / doc.height }}
-                    >
-                      <FittedSlide doc={doc} slide={v} />
-                    </div>
-                    <div className="thumb-label">
-                      <b>{pad(n + 1)}</b>
-                      <span>{v.name}</span>
-                      {index === n && <i />}
-                    </div>
-                  </button>
-                ))}
-              </div>
-              <div className="rail-foot">
-                <button onClick={() => st.newSlide()}>
-                  <Plus />
-                  Neue Folie
-                </button>
-              </div>
-            </aside>
-          )}
           <main className="workspace">
-            {!liveMode && (
-              <div className="work-head">
-                <div className="work-title">
-                  {!nav && (
-                    <IconButton
-                      title="Foliennavigation einblenden"
-                      onClick={() => setNav(true)}
-                    >
-                      <PanelLeftOpen />
-                    </IconButton>
-                  )}
-                  <span className="document-icon">
-                    <PanelsTopLeft />
-                  </span>
-                  <div>
-                    <h1>{doc.name}</h1>
-                    <p>
-                      Folie {pad(index + 1)}
-                      <i /> {s.name}
-                    </p>
-                  </div>
-                </div>
-                <div className="actions">
-                  <IconButton
-                    title="Rückgängig"
-                    disabled={!st.history.current.past.length}
-                    onClick={() => st.undo()}
-                  >
-                    <Undo2 />
-                  </IconButton>
-                  <IconButton
-                    title="Wiederholen"
-                    disabled={!st.history.current.future.length}
-                    onClick={() => st.undo(true)}
-                  >
-                    <Redo2 />
-                  </IconButton>
-                  <i className="divider" />
-                  <div className="popup-host">
-                    <IconButton
-                      title="Folienaktionen"
-                      onClick={() => pop("slide")}
-                    >
-                      <MoreHorizontal />
-                    </IconButton>
-                    {menu === "slide" && slideMenu}
-                  </div>
-                  {!showProps && (
-                    <IconButton
-                      title="Eigenschaften einblenden"
-                      onClick={() => {
-                        setProps(true);
-                        setSmallProps(true);
-                      }}
-                    >
-                      <PanelRightOpen />
-                    </IconButton>
-                  )}
-                </div>
-              </div>
-            )}
             <div
               className="canvas-region"
               onDragOver={(e) => {
@@ -821,13 +796,12 @@ export function App({ initial }: { initial: Workspace }) {
                       edit={edit}
                       clocks={clocks}
                       operate={st.timer}
-                      extra={extra}
                     />
                   </div>
                 </div>
               </div>
             </div>
-            {!liveMode && <div className="dock-slot">{toolBar}</div>}
+
             {!liveMode && notes && (
               <label className="notes">
                 <StickyNote />
@@ -846,80 +820,69 @@ export function App({ initial }: { initial: Workspace }) {
             <Inspector
               s={s}
               it={it}
-              index={index}
               count={selected.length}
-              ratio={
-                doc.width / doc.height === 16 / 9
-                  ? "Breitbild (16:9)"
-                  : doc.width + " × " + doc.height
-              }
+              backgroundImage={(file) => void importImages([file], true)}
               updateSlide={(p) => st.editSlide((s) => Object.assign(s, p))}
               patch={st.patch}
-              close={() => {
-                setProps(false);
-                setSmallProps(false);
-              }}
-              action={action}
-              select={st.select}
-              layer={(id, key) =>
-                st.editSlide((s) => {
-                  const i = s.items.find((i) => i.id === id)!;
-                  if (key === "locked" || !i.locked) i[key] = !i[key];
+              tools={toolBar}
+              hidden={st.stack.filter((i) => i.hidden)}
+              reveal={(id) =>
+                st.editElements((items) => {
+                  const obj = items.find((i) => i.id === id);
+                  if (obj) obj.hidden = false;
                 })
               }
-              snap={snap}
-              setSnap={setSnap}
+              close={() => {
+                if (liveMode) reveal();
+                else setProps(false);
+              }}
+              action={action}
               format={format}
             />
           )}
         </div>
-        {!liveMode && (
-          <footer className="statusbar">
-            <span className="editor-status">
-              <i />
-              Editor
-            </span>
-            <i className="divider" />
-            <span>
-              Folie {index + 1} von {doc.slides.length}
-            </span>
-            <button
-              className={notes ? "chosen" : ""}
-              onClick={() => setNotes(!notes)}
-            >
-              <StickyNote />
-              Notizen
-            </button>
-            <div className="footer-end">
-              <IconButton
-                title="Verkleinern"
-                disabled={zoom <= 0.5}
-                onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}
-              >
-                <Minus />
-              </IconButton>
-              <button title="Zoom zurücksetzen" onClick={() => setZoom(1)}>
-                {Math.round(scale * 100)} %
-              </button>
-              <IconButton
-                title="Vergrößern"
-                disabled={zoom >= 1.8}
-                onClick={() => setZoom(Math.min(1.8, zoom + 0.1))}
-              >
-                <Plus />
-              </IconButton>
-              <i className="divider" />
-              <IconButton
-                title="An Fenster anpassen"
-                onClick={() => setZoom(1)}
-              >
-                <Scan />
-              </IconButton>
-              <IconButton title="Tastenkürzel" onClick={() => setKeys(true)}>
-                <Keyboard />
-              </IconButton>
-            </div>
-          </footer>
+        {!liveMode && nav && (
+          <Filmstrip
+            doc={doc}
+            index={index}
+            go={go}
+            add={() => st.newSlide()}
+            move={(from, to) => {
+              st.change((d) =>
+                d.slides.splice(to, 0, d.slides.splice(from, 1)[0]),
+              );
+              go(to);
+            }}
+            close={() => setNav(false)}
+            context={(x, y) => openContext("slide", x, y)}
+          />
+        )}
+        {context && (
+          <ContextMenu
+            x={context.x}
+            y={context.y}
+            close={() => setContext(null)}
+          >
+            {context.type === "slide"
+              ? slideMenu
+              : it && (
+                  <>
+                    <LayerButtons locked={it.locked} act={contextAction} />
+                    <button onClick={() => contextAction("lock")}>
+                      {it.locked ? "Entsperren" : "Fixieren"}
+                    </button>
+                    <button onClick={() => contextAction("duplicate")}>
+                      Duplizieren
+                    </button>
+                    <button
+                      disabled={it.locked}
+                      onClick={() => contextAction("delete")}
+                    >
+                      Löschen
+                    </button>
+                  </>
+                )}
+          </ContextMenu>
         )}
         {liveMode && (
           <div className={"live-overlay " + (tools ? "expanded" : "")}>
@@ -947,16 +910,21 @@ export function App({ initial }: { initial: Workspace }) {
                 active={tools}
                 onClick={reveal}
               >
-                <SlidersHorizontal />
+                {tools ? <PanelRightClose /> : <Plus />}
               </IconButton>
               {tools && (
                 <>
-                  <IconButton
-                    title="Eigenschaften"
-                    onClick={() => setSmallProps(!smallProps)}
-                  >
-                    <PanelRightOpen />
-                  </IconButton>
+                  <div className="popup-host">
+                    <IconButton
+                      title="Dateiausgabe"
+                      onClick={() => pop("live-files")}
+                    >
+                      <MoreHorizontal />
+                    </IconButton>
+                    {menu === "live-files" && (
+                      <div className="popup live-files">{fileActions}</div>
+                    )}
+                  </div>
                   <IconButton title="Neue Folie" onClick={() => st.newSlide()}>
                     <Plus />
                   </IconButton>
@@ -995,7 +963,6 @@ export function App({ initial }: { initial: Workspace }) {
                 <LogOut />
               </IconButton>
             </div>
-            {tools && toolBar}
           </div>
         )}
         <input
@@ -1121,15 +1088,7 @@ export function App({ initial }: { initial: Workspace }) {
           </style>
           {print.pages.map((n) => (
             <div key={n} className="print-page">
-              <SlideSurface
-                doc={print.doc}
-                slide={print.doc.slides[n]}
-                extra={print.doc.slides
-                  .filter((_, idx) => idx !== n)
-                  .flatMap((s) =>
-                    s.items.filter((i) => i.kind === "timer" && i.global),
-                  )}
-              />
+              <SlideSurface doc={print.doc} slide={print.doc.slides[n]} />
             </div>
           ))}
         </div>

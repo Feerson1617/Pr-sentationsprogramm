@@ -1,3 +1,5 @@
+import { useTouchMenu } from "./useTouchMenu";
+import { stackItems } from "./layers";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
@@ -15,6 +17,7 @@ type Edit = {
   editing: string | null;
   setEditing: (id: string | null) => void;
   snap: boolean;
+  menu: (id: string, x: number, y: number) => void;
 };
 export function useFit(width: number, height: number) {
   const ref = useRef<HTMLDivElement>(null),
@@ -148,14 +151,12 @@ export function SlideSurface({
   edit,
   clocks = {},
   operate,
-  extra = [],
 }: {
   doc: Doc;
   slide: Slide;
   edit?: Edit;
   clocks?: Record<string, Clock>;
   operate?: (id: string, op: TimerOp, delta?: number) => void;
-  extra?: Item[];
 }) {
   const board = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{
@@ -167,15 +168,16 @@ export function SlideSurface({
     dy: number;
   } | null>(null);
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
-  const items = [...slide.items, ...extra];
+  const items = stackItems(doc, slide);
+  const touchMenu = useTouchMenu((target, x, y) => {
+    const id = target.closest<HTMLElement>("[data-item]")?.dataset.item;
+    if (edit && id) {
+      setDrag(null);
+      edit.menu(id, x, y);
+    }
+  });
   function down(e: React.PointerEvent, it: Item, resize = false) {
-    if (
-      !edit ||
-      edit.editing === it.id ||
-      e.button !== 0 ||
-      !slide.items.includes(it)
-    )
-      return;
+    if (!edit || edit.editing === it.id || e.button !== 0) return;
     e.stopPropagation();
     if (e.shiftKey || !edit.selected.includes(it.id))
       edit.select(it.id, e.shiftKey);
@@ -244,6 +246,7 @@ export function SlideSurface({
   }
   return (
     <div
+      {...touchMenu}
       ref={board}
       className="slide-surface"
       style={{ width: doc.width, height: doc.height, background: slide.bg }}
@@ -257,6 +260,14 @@ export function SlideSurface({
         setGuides({});
       }}
     >
+      {slide.bgAsset && (
+        <img
+          className="slide-backdrop"
+          alt=""
+          draggable={false}
+          src={doc.media[slide.bgAsset]}
+        />
+      )}
       {items
         .filter((it) => !it.hidden)
         .map((it) => {
@@ -269,6 +280,23 @@ export function SlideSurface({
           return (
             <div
               key={it.id}
+              tabIndex={edit ? 0 : undefined}
+              onFocus={(e) => {
+                if (
+                  edit &&
+                  e.target === e.currentTarget &&
+                  e.currentTarget.matches(":focus-visible") &&
+                  !edit.selected.includes(it.id)
+                )
+                  edit.select(it.id, false);
+              }}
+              onContextMenu={(e) => {
+                if (edit) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  edit.menu(it.id, e.clientX, e.clientY);
+                }
+              }}
               data-item={it.id}
               data-kind={it.kind}
               className={

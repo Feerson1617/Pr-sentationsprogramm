@@ -1,3 +1,9 @@
+import {
+  stackItems,
+  setLayer,
+  layerCommands,
+  type LayerCommand,
+} from "./layers";
 import { useEffect, useRef, useState } from "react";
 import {
   type Doc,
@@ -30,7 +36,10 @@ export function useStudio(initial: Workspace) {
       past: [],
       future: [],
     }),
-    clipboard = useRef<Item[]>([]);
+    clipboard = useRef<{ items: Item[]; media: Record<string, string> }>({
+      items: [],
+      media: {},
+    });
   const live = w.live,
     doc = live?.doc ?? w.entries.find((e) => e.doc.id === w.active)!.doc,
     clocks = live?.clocks ?? editorClocks;
@@ -39,7 +48,8 @@ export function useStudio(initial: Workspace) {
       Math.min(doc.slides.length - 1, live?.index ?? editorIndex),
     ),
     s = doc.slides[index],
-    it = s.items.find((i) => selected.includes(i.id));
+    stack = stackItems(doc, s),
+    it = stack.find((i) => selected.includes(i.id));
   const [notice, setNotice] = useState("");
   function report(e: unknown) {
     setNotice(e instanceof Error ? e.message : String(e));
@@ -155,6 +165,9 @@ export function useStudio(initial: Workspace) {
       if (target) fn(target);
     });
   }
+  function editElements(fn: (items: Item[]) => void) {
+    change((d) => fn(stackItems(d, d.slides[index])));
+  }
   function undo(redo = false) {
     const from = redo ? history.current.future : history.current.past,
       to = redo ? history.current.past : history.current.future;
@@ -199,10 +212,10 @@ export function useStudio(initial: Workspace) {
     update((w) => endLive(w, action, name));
   }
   function select(id: string, multi = false) {
-    const el = s.items.find((i) => i.id === id);
+    const el = stack.find((i) => i.id === id);
     if (!el) return;
     const ids = el.group
-      ? s.items.filter((i) => i.group === el.group).map((i) => i.id)
+      ? stack.filter((i) => i.group === el.group).map((i) => i.id)
       : [id];
     selectIds((prev) =>
       multi
@@ -213,28 +226,46 @@ export function useStudio(initial: Workspace) {
     );
   }
   function patch(p: Partial<Item>) {
-    editSlide((s) =>
-      s.items.forEach((i) => {
+    editElements((items) =>
+      items.forEach((i) => {
         if (selected.includes(i.id) && !i.locked) Object.assign(i, p);
       }),
     );
   }
   function action(a: string) {
     const ids = new Set(selected),
-      arr = s.items.filter((i) => ids.has(i.id) && !i.locked);
+      arr = stack.filter((i) => ids.has(i.id) && !i.locked);
     if (a === "copy") {
-      clipboard.current = clone(s.items.filter((i) => ids.has(i.id)));
+      const items = clone(stack.filter((i) => ids.has(i.id)));
+      const media: Record<string, string> = {};
+      for (const obj of items)
+        if (obj.asset) media[obj.asset] = doc.media[obj.asset];
+      clipboard.current = { items, media };
       return;
     }
     if (a === "paste" || a === "duplicate") {
       const els = copyItems(
         a === "paste"
-          ? clipboard.current
-          : s.items.filter((i) => ids.has(i.id)),
+          ? clipboard.current.items
+          : stack.filter((i) => ids.has(i.id)),
         24,
       );
       if (els.length) {
-        editSlide((s) => s.items.push(...els));
+        change((d) => {
+          if (a === "paste")
+            for (const obj of els) {
+              if (obj.asset) {
+                const data = clipboard.current.media[obj.asset];
+                if (
+                  Object.hasOwn(d.media, obj.asset) &&
+                  d.media[obj.asset] !== data
+                )
+                  obj.asset = uid();
+                d.media[obj.asset] = data;
+              }
+            }
+          d.slides[index].items.push(...els);
+        });
         selectIds(els.map((i) => i.id));
       }
       return;
@@ -242,8 +273,8 @@ export function useStudio(initial: Workspace) {
     if (!it) return;
     if (a === "lock") {
       const locked = !it.locked;
-      editSlide((s) =>
-        s.items.forEach((i) => {
+      editElements((items) =>
+        items.forEach((i) => {
           if (ids.has(i.id)) i.locked = locked;
         }),
       );
@@ -251,12 +282,22 @@ export function useStudio(initial: Workspace) {
     }
     if (!arr.length) return;
     const movable = new Set(arr.map((i) => i.id));
-    editSlide((s) => {
-      const parts = s.items.filter((i) => movable.has(i.id)),
-        rest = s.items.filter((i) => !movable.has(i.id));
-      if (a === "delete") s.items = rest;
-      if (a === "front") s.items = [...rest, ...parts];
-      if (a === "back") s.items = [...parts, ...rest];
+    if (Object.hasOwn(layerCommands, a)) {
+      change((d) => setLayer(d, d.slides[index], ids, a as LayerCommand));
+      return;
+    }
+    if (a === "delete") {
+      change((d) => {
+        for (const sl of d.slides) {
+          sl.items = sl.items.filter((i) => !movable.has(i.id));
+          sl.order = sl.order?.filter((id) => !movable.has(id));
+        }
+      });
+      clear();
+      return;
+    }
+    editElements((items) => {
+      const parts = items.filter((i) => movable.has(i.id));
       if (a === "group" && parts.length >= 2) {
         const g = uid();
         parts.forEach((i) => (i.group = g));
@@ -297,12 +338,11 @@ export function useStudio(initial: Workspace) {
         });
       }
     });
-    if (a === "delete") clear();
   }
   function move(dx: number, dy: number, id?: string) {
     const ids = id && !selected.includes(id) ? [id] : selected;
-    editSlide((s) =>
-      s.items.forEach((i) => {
+    editElements((items) =>
+      items.forEach((i) => {
         if (ids.includes(i.id) && !i.locked) {
           i.x += dx;
           i.y += dy;
@@ -319,6 +359,10 @@ export function useStudio(initial: Workspace) {
           items: copyItems(s.items),
         }
       : slide();
+    if (duplicate && s.order) {
+      const ids = new Map(s.items.map((it, n) => [it.id, v.items[n].id]));
+      v.order = s.order.map((id) => ids.get(id) ?? id);
+    }
     change((d) => d.slides.splice(index + 1, 0, v));
     go(index + 1);
   }
@@ -400,6 +444,8 @@ export function useStudio(initial: Workspace) {
     clear,
     change,
     editSlide,
+    editElements,
+    stack,
     undo,
     history,
     go,

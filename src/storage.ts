@@ -54,6 +54,13 @@ export function readDoc(value: unknown): Doc {
   for (const s of d.slides) {
     if (!checkId(s.id) || !str(s.name) || !str(s.bg) || !Array.isArray(s.items))
       throw Error("Ungültige Folie.");
+    if (
+      s.order !== undefined &&
+      (!Array.isArray(s.order) || !s.order.every(str))
+    )
+      throw Error("Ungültige Ebenenreihenfolge.");
+    if (s.bgAsset !== undefined && !Object.hasOwn(d.media, s.bgAsset))
+      throw Error("Das Hintergrundbild fehlt.");
     for (const it of s.items) {
       if (
         !checkId(it.id) ||

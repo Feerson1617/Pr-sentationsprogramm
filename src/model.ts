@@ -38,6 +38,8 @@ export interface Slide {
   id: string;
   name: string;
   bg: string;
+  bgAsset?: string;
+  order?: string[];
   notes: string;
   items: Item[];
 }

@@ -119,3 +119,47 @@ test("Ordner können nicht in eigene Nachkommen verschoben werden", () => {
     ["a", "b", "root"],
   );
 });
+
+import {
+  reorder,
+  setLayer,
+  stackItems,
+  type LayerCommand,
+} from "../src/layers";
+test("Alle vier Ebenenbefehle bewahren die relative Gruppenreihenfolge", () => {
+  const shapes = ["a", "b", "c", "d", "e"].map((id) => item("shape", { id })),
+    selected = new Set(["b", "c"]);
+  for (const [cmd, result] of Object.entries({
+    forward: "adbce",
+    backward: "bcade",
+    front: "adebc",
+    back: "bcade",
+  })) {
+    assert.equal(
+      reorder(shapes, selected, cmd as LayerCommand)
+        .map((i) => i.id)
+        .join(""),
+      result,
+    );
+  }
+  assert.equal(shapes.map((i) => i.id).join(""), "abcde");
+});
+test("Auch folienübergreifende Widgets nehmen am normalen Stapel teil", () => {
+  const d = blank();
+  const overlay = item("shape"),
+    timer = item("timer", { global: true });
+  d.slides[0].items.push(timer);
+  const next = slide();
+  next.items.push(overlay);
+  d.slides.push(next);
+  assert.deepEqual(stackItems(d, next), [timer, overlay]);
+  setLayer(d, next, new Set([timer.id]), "front");
+  assert.deepEqual(stackItems(d, next), [overlay, timer]);
+  setLayer(d, next, new Set([timer.id]), "backward");
+  assert.deepEqual(stackItems(d, next), [timer, overlay]);
+  assert.deepEqual(
+    stackItems(JSON.parse(JSON.stringify(d)), next).map((i) => i.id),
+    [timer.id, overlay.id],
+  );
+  assert.equal(next.items.length, 1);
+});

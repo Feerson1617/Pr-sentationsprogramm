@@ -303,6 +303,7 @@ export function Library({ w, update, close, open, ask, pdf, error }: Props) {
           <article key={e.doc.id}>
             <button
               className="lib-preview"
+              style={{ aspectRatio: e.doc.width / e.doc.height }}
               onClick={() => open(e.doc.id)}
               aria-label={e.doc.name + " öffnen"}
             >
