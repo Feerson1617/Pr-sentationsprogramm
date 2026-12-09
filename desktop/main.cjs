@@ -27,7 +27,11 @@ protocol.registerSchemesAsPrivileged([
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  let main;
+  let main,
+    quitting = false;
+  app.on("before-quit", () => {
+    quitting = true;
+  });
   function create() {
     main = new BrowserWindow({
       width: 1500,
@@ -64,15 +68,50 @@ if (!app.requestSingleInstanceLock()) {
     main.webContents.on("will-navigate", (e, url) => {
       if (url !== "folio://studio/index.html") e.preventDefault();
     });
-    main.webContents.on("will-prevent-unload", (e) => {
-      const choice = dialog.showMessageBoxSync(main, {
-        type: "warning",
-        message: "Der letzte Stand wird noch gespeichert.",
-        buttons: ["Weiterarbeiten", "Trotzdem schließen"],
-        defaultId: 0,
-        cancelId: 0,
-      });
-      if (choice === 1) e.preventDefault();
+    const win = main;
+    let closing = false,
+      allowClose = false;
+    win.on("close", async (e) => {
+      if (
+        allowClose ||
+        win.webContents.isCrashed() ||
+        win.webContents.getURL() !== "folio://studio/index.html"
+      )
+        return;
+      e.preventDefault();
+      if (closing) return;
+      closing = true;
+      // Await the renderer's serialized writer with the IPC event loop free.
+      // A synchronous modal here would block the very save it is waiting for.
+      let saved = false;
+      try {
+        saved = await win.webContents.executeJavaScript(
+          "window.folioFlushForClose?.() ?? true",
+        );
+      } catch {}
+      if (!saved) {
+        const { response } = await dialog.showMessageBox(win, {
+          type: "warning",
+          message: "Der letzte Stand konnte nicht gespeichert werden.",
+          buttons: [
+            "Weiterarbeiten",
+            "Ungesicherte Änderungen verwerfen und schließen",
+          ],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (response === 0) {
+          closing = false;
+          quitting = false;
+          return;
+        }
+      }
+      allowClose = true;
+      if (quitting) app.quit();
+      else win.close();
+    });
+    win.webContents.on("will-prevent-unload", (e) => {
+      if (allowClose) e.preventDefault();
     });
     main.loadURL("folio://studio/index.html");
   }

@@ -102,8 +102,12 @@ export function useStudio(initial: Workspace) {
         e.returnValue = "";
       }
     };
+    if (window.folioDesktop) window.folioFlushForClose = flush;
     window.addEventListener("beforeunload", unload);
-    return () => window.removeEventListener("beforeunload", unload);
+    return () => {
+      window.removeEventListener("beforeunload", unload);
+      delete window.folioFlushForClose;
+    };
   }, []);
 
   const textHistory = useRef<string | null>(null);

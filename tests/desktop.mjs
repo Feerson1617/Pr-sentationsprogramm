@@ -1,6 +1,13 @@
 import { _electron } from "playwright-core";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, copyFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  copyFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 const profile = await mkdtemp(join(tmpdir(), "folio-electron-test-"));
@@ -16,6 +23,7 @@ const app = await _electron.launch({
     process.env.FOLIO_APP_PATH || ".",
   ],
 });
+let completed = false;
 try {
   const p = await app.firstWindow();
   await p.locator(".paper").waitFor({ timeout: 20000 });
@@ -51,7 +59,23 @@ try {
   console.log(
     "PASS Electron: lokales App-Protokoll, 5 Beispielfolien, nativer PDF-Export (2,4), gemeinsames Referentenfenster, synchroner Folienwechsel.",
   );
+  await speaker.getByRole("button", { name: "Weiter" }).click();
+  await p.waitForFunction(
+    () =>
+      document.querySelector(".live-navigation>span")?.textContent === "3 / 5",
+  );
+  completed = true;
 } finally {
   await app.close();
+  if (completed) {
+    const files = await readdir(join(profile, "Sitzungen"));
+    const session = JSON.parse(
+      await readFile(join(profile, "Sitzungen", files[0]), "utf8"),
+    );
+    assert.equal(session.live.index, 2);
+    console.log(
+      "PASS Beenden unmittelbar nach Referentenwechsel: Electron-Prozess beendet und letzter Folienstand in lokaler Sitzungsdatei verifiziert.",
+    );
+  }
   await rm(profile, { recursive: true, force: true });
 }
