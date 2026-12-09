@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { Filmstrip } from "./Filmstrip";
 import { LayerButtons } from "./LayerButtons";
 import { ContextMenu } from "./ContextMenu";
@@ -359,7 +360,7 @@ export function App({ initial }: { initial: Workspace }) {
     try {
       const pages = slideNumbers(r.pages, d.slides.length);
       async function render(document: Doc, indices: number[]) {
-        setPrint({ doc: document, pages: indices });
+        flushSync(() => setPrint({ doc: document, pages: indices }));
         await new Promise<void>((resolve) =>
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         );
@@ -386,10 +387,11 @@ export function App({ initial }: { initial: Workspace }) {
             slices.map((_, i) => i),
           );
           bytes = await compose(d, plan, await api.printLayers());
-        } catch {
+        } catch (error) {
           await render(d, pages);
           report(
-            "Diese PDF-Auswahl verwendet für importierte Seiten die hochauflösende Vorschau.",
+            "Diese PDF-Auswahl verwendet für importierte Seiten die hochauflösende Vorschau." +
+              (error instanceof Error ? " " + error.message : ""),
           );
         }
         await api.savePDF(d.name, bytes);

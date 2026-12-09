@@ -120,10 +120,12 @@ async function pdfImport(path, pages, as) {
   await click("Importieren");
   await p.locator(".busy").waitFor({ state: "detached" });
 }
-async function pdfExport(name, range, path) {
+async function choosePdfDestination(path) {
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, path);
+}
+async function pdfExport(name, range, path) {
   await click("Materialbibliothek");
   const art = p
     .locator(".library-list article")
@@ -274,6 +276,7 @@ try {
   await p.getByLabel("Name der Unterrichtsfassung").fill(copy);
   await click("Speichern");
   await saved();
+  await choosePdfDestination(out);
   await pdfExport(title, "2-3", out);
   await cp(out, join(evidence, "Unterricht-Vektor.pdf"));
   const extracted = execFileSync("pdftotext", [out, "-"], { encoding: "utf8" });
@@ -430,12 +433,14 @@ assert error<8,error`,
   );
   await stopTransfer();
   if (process.env.FOLIO_CANVA_PDF) {
+    const path = join(dir, "Canva-Auswahl.pdf");
+    await choosePdfDestination(path);
     await create("Canva-Rundlauf");
     await pdfImport(process.env.FOLIO_CANVA_PDF, "1,3", "slides");
     await p.waitForFunction(
       () => document.querySelectorAll(".thumb").length === 3,
     );
-    const path = join(dir, "Canva-Auswahl.pdf");
+    await saved();
     await pdfExport("Canva-Rundlauf", "2,3", path);
     const result = execFileSync("pdftotext", [path, "-"], { encoding: "utf8" });
     assert.match(result, /VIOLENCES/i);
