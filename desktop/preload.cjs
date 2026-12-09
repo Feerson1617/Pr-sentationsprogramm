@@ -1,5 +1,16 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("folioDesktop", {
+  onVerify: (callback) => {
+    ipcRenderer.on("verify-material", async (_event, token, kind, value) => {
+      let result = true;
+      try {
+        await callback(kind, value);
+      } catch (e) {
+        result = String(e);
+      }
+      await ipcRenderer.invoke("library-verified", token, result);
+    });
+  },
   saveProject: (name, data) => ipcRenderer.invoke("save-project", name, data),
   savePDF: (name, bytes) => ipcRenderer.invoke("save-pdf", name, bytes),
   printLayers: () => ipcRenderer.invoke("print-layers"),

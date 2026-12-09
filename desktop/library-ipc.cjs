@@ -8,7 +8,13 @@ const {
   encode,
   filename,
 } = require("./library.cjs");
-function attachLibrary({ app, dialog, handle, window }) {
+function attachLibrary({
+  app,
+  dialog,
+  handle,
+  window,
+  verify = require("./verify.cjs").rendererVerifier(window, handle),
+}) {
   const local = app.getPath("userData"),
     config = join(local, "material.json");
   let store,
@@ -30,7 +36,7 @@ function attachLibrary({ app, dialog, handle, window }) {
   async function configure(path) {
     await atomic(local, basename(config), JSON.stringify({ root: path }));
     cfg = { root: path };
-    store = new LibraryStore(path, local);
+    store = new LibraryStore(path, local, verify);
   }
   serial("library-open", async () => {
     cfg = JSON.parse((await optional(config)) ?? "null");
@@ -41,7 +47,7 @@ function attachLibrary({ app, dialog, handle, window }) {
         "Folio-Materialbibliothek",
       );
     if (cfg) await fs.access(path); // A disconnected volume must never become an empty library.
-    store = new LibraryStore(path, local);
+    store = new LibraryStore(path, local, verify);
     return { workspace: await store.open(), first: !cfg, path };
   });
   serial("library-legacy", async (raw) => {
@@ -94,7 +100,10 @@ function attachLibrary({ app, dialog, handle, window }) {
       throw Error("Die Sicherungsauswahl ist abgelaufen.");
     const { path, signature } = restoration;
     restoration = null;
-    if ((await new LibraryStore(path, local).scan()).signature !== signature)
+    if (
+      (await new LibraryStore(path, local, verify).scan()).signature !==
+      signature
+    )
       throw Error("Die Wiederherstellung wurde zwischenzeitlich geändert.");
     await configure(path);
     return path;
@@ -112,29 +121,34 @@ function attachLibrary({ app, dialog, handle, window }) {
     return r.canceled ? null : r.filePaths[0];
   };
   serial("library-manage", async (action) => {
-    if (!["open", "backup", "restore"].includes(action))
+    if (!["open", "backup", "salvage", "restore"].includes(action))
       throw Error("Unbekannte Bibliotheksaktion.");
     const path = await choose(
       {
         open: "Bibliotheksordner wählen",
+        salvage: "Ziel für Material und beschädigte Originaldateien",
         backup: "Ziel für eine unabhängige Sicherung",
         restore: "Gesicherte Bibliothek auswählen",
       }[action],
     );
     if (!path) return null;
-    if (action === "backup") return store.copyTo(path);
+    if (action === "backup" || action === "salvage")
+      return store.copyTo(path, { salvage: action === "salvage" });
     let next = path;
-    const source = new LibraryStore(path, local),
+    const source = new LibraryStore(path, local, verify),
       inventory = await source.scan();
     if (action === "restore") {
-      if (!inventory.entries.length)
+      if (
+        !inventory.entries.length &&
+        !(await optional(join(path, ".folio-zweige.json")))
+      )
         throw Error("Die Sicherung enthält keine verfügbaren Projekte.");
       const destination = await choose(
         "Zielordner für die wiederhergestellte Kopie",
       );
       if (!destination) return null;
-      next = await source.copyTo(destination);
-      const copy = new LibraryStore(next, local),
+      next = await source.copyTo(destination, { restore: true });
+      const copy = new LibraryStore(next, local, verify),
         workspace = await copy.open();
       const token = require("node:crypto").randomUUID();
       restoration = { token, path: next, signature: copy.signature };

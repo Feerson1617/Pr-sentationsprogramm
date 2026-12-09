@@ -85,7 +85,7 @@ export function Library({
       ])
     )?.folder;
   }
-  async function manage(action: "open" | "backup" | "restore") {
+  async function manage(action: "open" | "backup" | "salvage" | "restore") {
     try {
       if (!(await flush())) return;
       const path = await window.folioDesktop!.manage(action);
@@ -93,7 +93,10 @@ export function Library({
       if (typeof path === "object") {
         const issues: string[] = [];
         const restored = await readWorkspace(path.workspace, issues);
-        if (issues.length || !restored.entries.length)
+        if (
+          issues.length ||
+          restored.entries.length !== path.workspace.entries.length
+        )
           throw Error(
             "Sicherung enthält beschädigte Daten. Aktuelle Bibliothek bleibt geöffnet. " +
               issues.join(" · "),
@@ -104,6 +107,11 @@ export function Library({
       }
       if (action === "backup")
         error("Sicherung geprüft und gespeichert · " + path);
+      else if (action === "salvage")
+        error(
+          "Lesbare Materialien und beschädigte Originale gesondert gesichert · " +
+            path,
+        );
       else locationReload();
     } catch (e) {
       error(e);
@@ -336,6 +344,9 @@ export function Library({
           <div>
             <button onClick={() => manage("open")}>Ordner wechseln</button>
             <button onClick={() => manage("backup")}>Bibliothek sichern</button>
+            <button onClick={() => manage("salvage")}>
+              Beschädigte Originale bergen
+            </button>
             <button
               onClick={async () => {
                 try {

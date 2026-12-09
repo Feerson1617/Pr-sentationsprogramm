@@ -42,3 +42,7 @@ PDF.js liefert Vorschauen. Originalressourcen und Seitenangaben sind separat ref
 PPTX-Import, externe Diagrammverbindungen und die mobile Fernbedienung haben eigene künftige Adapter am Dokument- beziehungsweise Befehlsmodell. Die Kameraerprobung liegt vollständig außerhalb des App-Builds.
 
 Die langfristige HTML-Schnittstelle verwendet dieselbe Ebenensteuerung. Bibliotheksimport, Berechtigungen und Lebensdauer laufender Instanzen sind als eigenständige Dienste vorgesehen. [Integrationsplan und Abnahmekriterien](HTML-Anwendungen.md)
+
+## Plattformvertrag für neue Widgets
+
+Objektmodell, Timerzustand, Eingabe und Darstellung gehören in den gemeinsamen browserfähigen Live-Kern. Dateizugriff, Kamera, Sitzungsablage und Export erhalten austauschbare Adapter mit expliziter Fähigkeitsabfrage. Ein Widget beschreibt benötigte Fähigkeiten und seine Ersatzdarstellung. Desktop und SCO verwenden denselben Live-Einstieg. [Verbindlicher SCORM-Plan](SCORM.md)

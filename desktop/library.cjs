@@ -1,10 +1,15 @@
-// Immutable publications. A receipt retires the exact bytes that an edit was
-// based on. Two computers can publish children of the same bytes independently.
+// Immutable publications share a material directory. Only a locally validated
+// successor or tombstone can supersede an earlier revision.
 const fs = require("node:fs/promises");
-const { join, basename, resolve, relative, sep } = require("node:path");
-const { createHash, randomUUID } = require("node:crypto");
-const hash = (data) => createHash("sha256").update(data).digest("hex");
-const isKey = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
+const {
+  join,
+  basename,
+  dirname,
+  resolve,
+  relative,
+  sep,
+} = require("node:path");
+const { randomUUID } = require("node:crypto");
 const missing = (e) => e.code === "ENOENT";
 async function optional(path) {
   try {
@@ -40,61 +45,17 @@ async function atomic(dir, name, data) {
     });
   }
 }
-function unpack(raw) {
-  const value = JSON.parse(raw);
-  if (
-    !value ||
-    typeof value.id !== "string" ||
-    !value.id ||
-    ![1, 2].includes(value.version)
-  )
-    throw Error("Unbekanntes Dateiformat");
-  const { library, revision, ...doc } = value;
-  const type = value.record === "folder" ? "folder" : "project";
-  const parent = revision?.parent;
-  if (parent != null && !isKey(parent))
-    throw Error("Ungültige Vorgängerrevision");
-  if (value.removed === true)
-    return { type, id: value.id, parent, removed: true };
-  if (type === "folder")
-    return {
-      type,
-      id: value.id,
-      parent,
-      value: { id: value.id, name: value.name, parent: value.parent },
-    };
-  return {
-    type,
-    id: doc.id,
-    parent,
-    value: {
-      doc,
-      folder: library?.folder ?? "",
-      favorite: library?.favorite ?? false,
-      touched: library?.touched ?? 0,
-    },
-  };
-}
-function encode(type, id, value, parent) {
-  let record =
-    value == null
-      ? { version: 2, id, removed: true }
-      : type === "folder"
-        ? { version: 2, ...value }
-        : {
-            ...value.doc,
-            library: {
-              folder: value.folder,
-              favorite: value.favorite,
-              touched: value.touched,
-            },
-          };
-  if (type === "folder") record.record = "folder";
-  return JSON.stringify({
-    ...record,
-    revision: { id: randomUUID(), parent: parent ?? null },
-  });
-}
+const {
+  hash,
+  isKey,
+  unpack,
+  encode,
+  edge,
+  parentIdentity,
+  validEdge,
+  related,
+  projectHeads,
+} = require("./revisions.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)
     .normalize("NFC")
@@ -111,20 +72,24 @@ const filename = (type, id, label = "") => {
   );
 };
 class LibraryStore {
-  constructor(root, local) {
+  constructor(root, local, verify) {
+    if (typeof verify !== "function") throw Error("Projektprüfung fehlt.");
+    this.verify = verify;
     this.root = resolve(root);
     this.local = resolve(local);
     this.bases = new Map();
     this.cache = new Map();
     this.signature = "";
   }
-  async scan() {
-    const receipts = new Set(),
-      retired = new Set(),
-      files = [],
+  async scan(publications = new Map()) {
+    const files = new Map(),
+      receipts = new Map(),
+      ambiguous = new Set(),
+      legacy = new Set(),
+      damaged = new Map(),
       issues = [],
+      inventory = new Map(),
       stamps = [],
-      previous = this.cache,
       cache = new Map();
     const walk = async (dir) => {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
@@ -142,87 +107,223 @@ class LibraryStore {
           continue;
         }
         if (!entry.isFile()) continue;
-        if (entry.name.endsWith(".retired") && isKey(entry.name.slice(0, -8))) {
-          receipts.add(entry.name.slice(0, -8));
-          retired.add(entry.name.slice(0, -8));
-          continue;
-        }
-        if (!/\.folio$|\.folder\.json$/i.test(entry.name)) continue;
+        const receipt = /^([a-f0-9]{64})\.retired$/.exec(entry.name);
+        if (!receipt && !/\.folio$|\.folder\.json$/i.test(entry.name)) continue;
         try {
           const st = await fs.stat(path, { bigint: true });
           const stamp = [st.ino, st.size, st.mtimeNs, st.ctimeNs].join("-");
           stamps.push(rel + " " + stamp);
-          if (st.blocks === 0n && st.size > 0n) {
+          if (!st.blocks && st.size > 0n) {
             issues.push(rel + " · lokal nicht verfügbar");
             continue;
           }
-          let f = previous.get(path);
+          if (receipt) {
+            const raw = await fs.readFile(path, "utf8");
+            inventory.set(rel, hash(raw));
+            if (!raw) legacy.add(receipt[1]);
+            else {
+              const r = JSON.parse(raw);
+              if (!validEdge(r) || r.key !== receipt[1])
+                throw Error("Ungültiger Revisionsbeleg.");
+              if (
+                ambiguous.has(r.key) ||
+                (receipts.has(r.key) &&
+                  JSON.stringify(edge(r)) !==
+                    JSON.stringify(edge(receipts.get(r.key))))
+              ) {
+                ambiguous.add(r.key);
+                receipts.delete(r.key);
+                throw Error("Widersprüchliche Revisionsbelege.");
+              }
+              receipts.set(r.key, r);
+            }
+            continue;
+          }
+          let f = this.cache.get(path);
           if (!f || f.stamp !== stamp) {
             const raw = await fs.readFile(path, "utf8");
-            f = { ...unpack(raw), raw, key: hash(raw), stamp, path };
+            const key = hash(raw),
+              published = publications.get(key);
+            f = { ...(published ?? unpack(raw)), raw, key, stamp, path };
+            if (!published && f.type === "project" && !f.removed)
+              await this.verify("project", f.value.doc);
           }
-          files.push(f);
+          files.set(f.key, f);
           cache.set(path, f);
-          if (f.parent) retired.add(f.parent);
+          inventory.set(rel, f.key);
         } catch (e) {
-          if (!missing(e)) issues.push(rel + " · " + e.message);
+          if (missing(e)) continue;
+          if (e.code === "ECANCELED") throw e;
+          issues.push(rel + " · " + e.message);
+          if (!e.code) damaged.set(rel, e.message);
         }
       }
     };
     await walk(this.root);
     this.cache = cache;
-    const groups = new Map();
-    for (const f of files) {
-      if (retired.has(f.key) || f.removed) continue;
-      const key = f.type + ":" + f.id,
-        group = groups.get(key) ?? new Map();
-      group.set(f.key, f);
-      groups.set(key, group);
+    const bindingFile = join(this.local, "Zweige", hash(this.root) + ".json");
+    const localBindings = await optional(bindingFile);
+    let saved = "[]",
+      pins = new Map();
+    const seed = await optional(join(this.root, ".folio-zweige.json"));
+    if (seed !== undefined) inventory.set(".folio-zweige.json", hash(seed));
+    for (const candidate of [localBindings, seed]) {
+      if (!candidate) continue;
+      try {
+        const rows = JSON.parse(candidate);
+        if (
+          !Array.isArray(rows) ||
+          rows.some(
+            (row) =>
+              !Array.isArray(row) ||
+              row.length !== 2 ||
+              typeof row[0] !== "string" ||
+              !/^(project|folder):.+/s.test(row[0]) ||
+              typeof row[1]?.token !== "string" ||
+              !row[1].token.startsWith(row[0].split(":")[0] + ":") ||
+              !isKey(row[1].key),
+          )
+        )
+          throw Error();
+        pins = new Map(rows);
+        if (pins.size !== rows.length) throw Error();
+        saved = candidate;
+        break;
+      } catch {
+        pins = new Map();
+        issues.push(
+          "Zweigzuordnung beschädigt. Die erreichbaren Projekte bleiben lesbar.",
+        );
+        await atomic(
+          join(this.local, "Zweige"),
+          hash(candidate) + ".defekt",
+          candidate,
+        );
+      }
     }
-    const entries = [],
-      folders = [],
-      bases = new Map();
-    for (const group of groups.values()) {
-      const sorted = [...group.values()].sort((a, b) =>
-        a.key.localeCompare(b.key),
+    // A provider may withdraw the last file before it supplies its successor.
+    // A verified local snapshot can bridge that gap, never a confirmed deletion.
+    const referenced = new Set(
+      [...receipts.values()].flatMap((r) => [r.parent, r.key]),
+    );
+    for (const [view, pin] of pins) {
+      if (!referenced.has(pin.key) || files.has(pin.key)) continue;
+      const raw = await optional(
+        join(
+          this.local,
+          "Sicherungen",
+          hash(this.root),
+          hash(view),
+          pin.key + ".json",
+        ),
       );
-      sorted.forEach((f, i) => {
-        const id = i ? hash(f.id + " " + f.key) : f.id;
-        let value = f.value;
-        if (i) {
-          issues.push(
-            "Bearbeitungskonflikt · " +
-              (value.doc?.name ?? value.name) +
-              " · beide Fassungen sind erhalten.",
-          );
-          value =
-            f.type === "folder"
-              ? { ...value, id, name: value.name + " – Konfliktfassung" }
-              : {
-                  ...value,
-                  doc: {
-                    ...value.doc,
-                    id,
-                    name: value.doc.name + " – Konfliktfassung",
-                  },
-                };
-        }
-        bases.set(f.type + ":" + id, f);
-        (f.type === "folder" ? folders : entries).push(value);
-      });
+      if (!raw || hash(raw) !== pin.key) continue;
+      const f = { ...unpack(raw), raw, key: pin.key };
+      if (f.type === "project" && !f.removed)
+        await this.verify("project", f.value.doc);
+      files.set(pin.key, f);
+      f.localFallback = true;
     }
+    // Only a locally validated payload or tombstone starts a traversal.
+    // Small scoped receipts can bridge missing intermediate payloads.
+    const retired = new Set(),
+      ancestry = new Map(),
+      gaps = new Map();
+    for (const f of files.values()) {
+      const parents = new Set();
+      let child = f;
+      while (child.parent && !parents.has(child.parent)) {
+        const p = files.get(child.parent) ?? receipts.get(child.parent);
+        if (!p) {
+          parents.add(child.parent);
+          if (child.parentScope?.proof) gaps.set(f.key, child.parent);
+          break;
+        }
+        if (!files.has(p.key) && !child.parentScope?.proof) break;
+        if (!related(child, p)) {
+          issues.push(
+            "Ungültiger Revisionsverweis · " +
+              (f.path ? basename(f.path) : f.id),
+          );
+          break;
+        }
+        parents.add(p.key);
+        retired.add(p.key);
+        child = p;
+      }
+      ancestry.set(f.key, parents);
+    }
+    for (const r of receipts.values()) {
+      if (!files.has(r.key) && !retired.has(r.key)) {
+        issues.push(
+          "Synchronisierung ausstehend · Nachfolgefassung " +
+            r.key.slice(0, 12),
+        );
+      }
+    }
+    for (const key of legacy)
+      if (files.has(key) && !retired.has(key)) {
+        issues.push(
+          "Alter Revisionsbeleg ohne verfügbaren Nachfolger · " +
+            key.slice(0, 12),
+        );
+      }
+
+    const groups = new Map();
+    for (const f of files.values()) {
+      if (retired.has(f.key)) {
+        if (f.path && cache.has(f.path))
+          cache.set(f.path, {
+            ...edge(f),
+            removed: f.removed,
+            legacy: f.legacy,
+            path: f.path,
+            stamp: f.stamp,
+          });
+        continue;
+      }
+      if (!f.removed && !f.value) {
+        const raw = await fs.readFile(f.path, "utf8");
+        if (hash(raw) !== f.key)
+          throw Error(
+            "Projekt während des Ladens geändert. Bitte erneut laden.",
+          );
+        Object.assign(f, unpack(raw), { raw });
+      }
+      if (f.localFallback)
+        issues.push(
+          "Lokale Projektsicherung verwendet · Originaldatei ausstehend · " +
+            (f.value?.doc?.name ?? f.id),
+        );
+      const token = f.type + ":" + f.id;
+      const group = groups.get(token) ?? [];
+      group.push(f);
+      groups.set(token, group);
+    }
+    const { bases, entries, folders } = projectHeads(
+      groups,
+      pins,
+      ancestry,
+      gaps,
+      issues,
+    );
+    const bindings = JSON.stringify([...pins]);
+    if (bindings !== saved || (localBindings && saved !== localBindings))
+      await atomic(join(this.local, "Zweige"), basename(bindingFile), bindings);
     return {
       entries,
       folders,
       issues,
       bases,
       receipts,
+      legacy,
+      damaged,
+      bindings,
+      inventory: [...inventory].sort(([a], [b]) =>
+        a < b ? -1 : a > b ? 1 : 0,
+      ),
       signature: hash(
-        JSON.stringify([
-          stamps.sort(),
-          [...retired].sort(),
-          issues.slice().sort(),
-        ]),
+        JSON.stringify([stamps.sort(), issues.slice().sort(), bindings]),
       ),
     };
   }
@@ -231,6 +332,7 @@ class LibraryStore {
     const result = await this.scan();
     this.bases = result.bases;
     this.signature = result.signature;
+    this.inventory = result.inventory;
     const sessionRaw = await optional(this.sessionPath());
     let session = {};
     try {
@@ -243,12 +345,55 @@ class LibraryStore {
         "Lokale Sitzung beschädigt. Die Projekte sind weiterhin verfügbar.",
       );
     }
+    this.liveDocKey = null;
+    this.legacyLiveDoc = null;
+    if (session.live && isKey(session.liveDocKey)) {
+      try {
+        const raw = await fs.readFile(
+          this.liveDocPath(session.liveDocKey),
+          "utf8",
+        );
+        if (hash(raw) !== session.liveDocKey) throw Error();
+        session.live.doc = JSON.parse(raw);
+        this.liveDocKey = session.liveDocKey;
+      } catch {
+        result.issues.push(
+          "Das Dokument der lokalen Sitzung ist beschädigt. Die vorbereiteten Projekte sind verfügbar.",
+        );
+        session.live = null;
+      }
+    } else this.legacyLiveDoc = session.live?.doc;
     this.recent = session.recent ?? {};
     for (const entry of result.entries)
       entry.touched = this.recent[entry.doc.id] ?? entry.touched;
     // Keep the original base of a resumed lesson, even if a remote edit arrived.
     if (session.live?.doc?.id && isKey(session.liveBase)) {
-      this.liveBase = { key: session.liveBase, id: session.live.doc.id };
+      const view = "project:" + session.live.doc.id;
+      let source = session.liveSource ?? result.receipts.get(session.liveBase);
+      if (!source) {
+        const original = [...this.cache.values()].find(
+          (f) => f.key === session.liveBase,
+        );
+        if (original) source = edge(original);
+        else {
+          const raw = await optional(
+            join(
+              this.local,
+              "Sicherungen",
+              hash(this.root),
+              hash(view),
+              session.liveBase + ".json",
+            ),
+          );
+          if (raw && hash(raw) === session.liveBase)
+            source = edge({ ...unpack(raw), key: session.liveBase });
+        }
+      }
+      this.liveBase = {
+        key: session.liveBase,
+        id: session.live.doc.id,
+        source,
+      };
     } else this.liveBase = null;
     return {
       version: 1,
@@ -258,6 +403,14 @@ class LibraryStore {
       active: session.active,
       live: session.live ?? null,
     };
+  }
+  liveDocPath(key) {
+    return join(
+      this.local,
+      "Sitzungsdokumente",
+      hash(this.root),
+      key + ".json",
+    );
   }
   sessionPath() {
     return join(this.local, "Sitzungen", hash(this.root) + ".json");
@@ -273,6 +426,8 @@ class LibraryStore {
       hash(type + ":" + id),
     );
     const record = join(dir, key + ".json");
+    if (!(await optional(join(dir, "projekt-id"))))
+      await atomic(dir, "projekt-id", id);
     if (
       !(await fs.stat(record).catch((e) => {
         if (!missing(e)) throw e;
@@ -286,9 +441,10 @@ class LibraryStore {
     dated.sort((a, b) => b[0] - a[0]);
     for (const [, f] of dated.slice(12)) await fs.unlink(join(dir, f));
   }
-  async save({ changes, active, live, recent }) {
+  async save({ changes, active, live, recent, reuseLiveDoc = false }) {
     await fs.access(this.root);
     this.recent = { ...this.recent, ...recent };
+    const publications = new Map();
     for (const { type, id, value } of changes) {
       if (
         !["project", "folder"].includes(type) ||
@@ -298,65 +454,115 @@ class LibraryStore {
         throw Error("Ungültiger Speichervorgang.");
       const token = type + ":" + id,
         base = this.bases.get(token);
+      if (!base && value === null) continue;
       const parent =
-        this.liveBase?.id === id && !live ? this.liveBase.key : base?.key;
-      const raw = encode(type, id, value, parent),
-        key = hash(raw);
+        type === "project" && this.liveBase?.id === id && !live
+          ? this.liveBase.key
+          : base?.key;
+      const source =
+        type === "project" && this.liveBase?.id === id && !live
+          ? this.liveBase.source
+          : base;
+      const raw = encode(
+        type,
+        source?.id ?? id,
+        value,
+        parent,
+        id,
+        source && parentIdentity(source),
+      );
+      const key = hash(raw),
+        next = { ...unpack(raw), key, raw };
+      if (next.type === "project" && !next.removed)
+        await this.verify("project", next.value.doc);
       if (base?.raw) await this.snapshot(type, id, base.key, base.raw);
       if (value) await this.snapshot(type, id, key, raw);
       const name = filename(type, id, value?.doc?.name ?? value?.name);
       await atomic(this.root, name, raw);
-      const path = join(this.root, name);
-      this.bases.set(token, { key, path, raw, id, parent });
+      next.path = join(this.root, name);
+      this.bases.set(token, next);
+      publications.set(key, next);
       if (parent) {
-        await atomic(join(this.root, "Revisionen"), parent + ".retired", "");
-        // Only collect files published by Folio. An ordinary imported file or
-        // a sync provider's conflicting copy remains available on disk.
-        if (
-          base?.path &&
+        const dir = join(this.root, "Revisionen");
+        await atomic(dir, key + ".retired", JSON.stringify(edge(next)));
+        // Keep the immediate predecessor. Compact only an older managed
+        // payload whose exact bytes have been captured; keep its scoped edge.
+        const ancestor =
+          base &&
           base.key === parent &&
-          /(?:^| -- )[a-f0-9]{12}-[a-f0-9-]{36}\.(folio|folder\.json)$/.test(
-            basename(base.path),
-          )
-        ) {
-          if (base.parent)
-            await atomic(
-              join(this.root, "Revisionen"),
-              base.parent + ".retired",
-              "",
-            );
-          // Move first, then inspect the captured inode. A simultaneous editor
-          // replacing the old path cannot have its new file unlinked by us.
+          base.parent &&
+          [...this.cache.values()].find(
+            (f) =>
+              f.key === base.parent &&
+              related(base, f) &&
+              /(?:^| -- )[a-f0-9]{12}-[a-f0-9-]{36}\.(folio|folder\.json)$/.test(
+                basename(f.path),
+              ),
+          );
+        if (ancestor) {
+          await atomic(
+            dir,
+            ancestor.key + ".retired",
+            JSON.stringify(edge(ancestor)),
+          );
           const captured = join(this.root, filename(type, id, "Revision"));
           try {
-            await fs.rename(base.path, captured);
-            const bytes = await fs.readFile(captured);
-            if (hash(bytes) === parent) await fs.unlink(captured);
+            await fs.rename(ancestor.path, captured);
+            if (hash(await fs.readFile(captured)) === ancestor.key)
+              await fs.unlink(captured);
           } catch (e) {
             if (!missing(e)) throw e;
           }
         }
       }
     }
+    const previousKey = this.liveDocKey;
+    let liveDocKey = null;
+    if (live) {
+      const doc = live.doc ?? (reuseLiveDoc && this.legacyLiveDoc);
+      if (doc) {
+        const data = JSON.stringify(doc);
+        liveDocKey = hash(data);
+        if (previousKey !== liveDocKey)
+          await atomic(
+            dirname(this.liveDocPath(liveDocKey)),
+            liveDocKey + ".json",
+            data,
+          );
+      } else if (reuseLiveDoc && previousKey) liveDocKey = previousKey;
+      else throw Error("Dokument für die Sitzung fehlt.");
+    }
     if (!live) this.liveBase = null;
     else if (!this.liveBase)
       this.liveBase = {
         id: live.doc.id,
         key: this.bases.get("project:" + live.doc.id)?.key,
+        source:
+          this.bases.get("project:" + live.doc.id) &&
+          edge(this.bases.get("project:" + live.doc.id)),
       };
     await atomic(
       join(this.local, "Sitzungen"),
       basename(this.sessionPath()),
       JSON.stringify({
         active,
-        live,
+        live: live ? { index: live.index, clocks: live.clocks } : null,
+        liveDocKey,
         recent: this.recent,
         liveBase: this.liveBase?.key,
+        liveSource: this.liveBase?.source,
       }),
     );
+    this.liveDocKey = liveDocKey;
+    this.legacyLiveDoc = null;
+    if (previousKey && previousKey !== liveDocKey)
+      await fs.unlink(this.liveDocPath(previousKey)).catch((e) => {
+        if (!missing(e)) throw e;
+      });
+    if (!changes.length) return;
     // Do not acknowledge concurrent external publications until the renderer
     // actually reloads them.
-    const state = await this.scan();
+    const state = await this.scan(publications);
     const visible = [...state.bases]
       .map(([k, v]) => k + " " + v.key)
       .sort()
@@ -387,7 +593,10 @@ class LibraryStore {
         try {
           const item = unpack(await fs.readFile(join(base, dir, f), "utf8"));
           if (item.value?.doc) {
-            out.push({ id: item.id, name: item.value.doc.name });
+            out.push({
+              id: (await optional(join(base, dir, "projekt-id"))) ?? item.id,
+              name: item.value.doc.name,
+            });
             break;
           }
         } catch {
@@ -429,44 +638,124 @@ class LibraryStore {
       "utf8",
     );
     if (hash(raw) !== key) throw Error("Die Sicherung ist beschädigt.");
-    return unpack(raw).value.doc;
+    const doc = unpack(raw).value.doc;
+    await this.verify("project", doc);
+    return { ...doc, id };
   }
-  async copyTo(parent) {
+  async copyTo(parent, { salvage = false, restore = false } = {}) {
     const resolved = await fs.realpath(parent),
       root = await fs.realpath(this.root);
     if (resolved === root || resolved.startsWith(root + sep))
       throw Error("Bitte einen Ort außerhalb der Bibliothek wählen.");
     const temp = await fs.mkdtemp(join(resolved, ".folio-sicherung-"));
-    const target = join(resolved, "Folio-Sicherung-" + randomUUID());
+    const target = join(
+      resolved,
+      (salvage ? "Folio-Bergung-" : "Folio-Sicherung-") + randomUUID(),
+    );
+    const stage = salvage ? join(temp, "Material") : temp;
     try {
       const before = await this.scan();
-      if (before.issues.some((i) => !i.startsWith("Bearbeitungskonflikt")))
-        throw Error(
-          "Vor der Gesamtsicherung alle Dateien lokal bereitstellen und Lesefehler beheben.",
+      if (restore) {
+        const manifest = await optional(
+          join(this.root, ".folio-sicherungsstand.json"),
         );
+        if (manifest !== undefined) {
+          const inventory = JSON.parse(manifest);
+          if (
+            inventory.version !== 1 ||
+            JSON.stringify(inventory.files) !== JSON.stringify(before.inventory)
+          )
+            throw Error(
+              "Sicherung unvollständig oder seit der Erstellung geändert. Dateibestand stimmt nicht mit dem Sicherungsverzeichnis überein.",
+            );
+        } else if (
+          (await optional(join(this.root, ".folio-zweige.json"))) !== undefined
+        ) {
+          throw Error("Das Verzeichnis der gesicherten Dateien fehlt.");
+        }
+      }
+      const incomplete = before.issues.filter(
+        (i) =>
+          !i.startsWith("Bearbeitungskonflikt") &&
+          !(
+            salvage &&
+            [...before.damaged.keys()].some((path) =>
+              i.startsWith(path + " · "),
+            )
+          ),
+      );
+      if (incomplete.length)
+        throw Error("Sicherung unvollständig · " + incomplete.join(" · "));
+      if (salvage && !before.damaged.size)
+        throw Error("Keine beschädigten Originale zur Bergung vorhanden.");
       for (const [path, f] of this.cache) {
         const rel = relative(this.root, path);
+        const data = await fs.readFile(path);
+        if (hash(data) !== f.key)
+          throw Error("Quelldatei während der Sicherung geändert.");
+        await atomic(join(stage, dirname(rel)), basename(path), data);
+      }
+      for (const [key, r] of before.receipts)
         await atomic(
-          join(temp, require("node:path").dirname(rel)),
-          basename(path),
-          f.raw,
+          join(stage, "Revisionen"),
+          key + ".retired",
+          JSON.stringify(r),
+        );
+      for (const key of before.legacy)
+        await atomic(join(stage, "Revisionen"), key + ".retired", "");
+      await atomic(stage, ".folio-zweige.json", before.bindings);
+      if (salvage) {
+        const inventory = [];
+        for (const [rel, error] of before.damaged) {
+          const data = await fs.readFile(join(this.root, rel)),
+            key = hash(data);
+          await atomic(join(temp, "Originale"), key + ".bin", data);
+          if (
+            hash(await fs.readFile(join(temp, "Originale", key + ".bin"))) !==
+            key
+          )
+            throw Error("Fehler beim Sichern des beschädigten Originals.");
+          inventory.push({ datei: rel, fehler: error, sha256: key });
+        }
+        await atomic(
+          temp,
+          "Bergungsbericht.json",
+          JSON.stringify(inventory, null, 2),
         );
       }
-      for (const key of before.receipts)
-        await atomic(join(temp, "Revisionen"), key + ".retired", "");
-      const copy = await new LibraryStore(temp, this.local).scan();
-      const keys = (s) =>
-        [...s.bases]
-          .map(([k, v]) => k + v.key)
-          .sort()
-          .join();
-      if (
-        keys(before) !== keys(copy) ||
-        (await this.scan()).signature !== before.signature
-      )
-        throw Error(
-          "Bibliothek während der Sicherung geändert. Bitte erneut sichern.",
+      // Restore into a fresh profile and run the actual workspace reader. A
+      // repair, a missing resource or any newly lost branch invalidates backup.
+      const isolated = await fs.mkdtemp(
+        join(require("node:os").tmpdir(), "folio-pruefprofil-"),
+      );
+      try {
+        const reader = new LibraryStore(stage, isolated, this.verify);
+        const workspace = await reader.open();
+        if (workspace.issues.some((i) => !i.startsWith("Bearbeitungskonflikt")))
+          throw Error(
+            "Fehler beim Wiederherstellen · " + workspace.issues.join(" · "),
+          );
+        await this.verify("workspace", workspace);
+        await atomic(
+          stage,
+          ".folio-sicherungsstand.json",
+          JSON.stringify({ version: 1, files: reader.inventory }),
         );
+        const keys = (bases) =>
+          [...bases]
+            .map(([k, v]) => k + " " + v.key)
+            .sort()
+            .join();
+        if (
+          keys(before.bases) !== keys(reader.bases) ||
+          (await this.scan()).signature !== before.signature
+        )
+          throw Error(
+            "Bibliothek während der Sicherung geändert. Bitte erneut sichern.",
+          );
+      } finally {
+        await fs.rm(isolated, { recursive: true, force: true });
+      }
       await fs.rename(temp, target);
       return target;
     } finally {

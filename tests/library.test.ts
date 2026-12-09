@@ -12,8 +12,8 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LibraryStore, atomic } from "../desktop/library.cjs";
-import { attachLibrary } from "../desktop/library-ipc.cjs";
+import { atomic } from "../desktop/library.cjs";
+import { LibraryStore, attachLibrary } from "./library-adapter";
 import { blank } from "../src/model";
 const entry = (name: string) => ({
   doc: blank(name),

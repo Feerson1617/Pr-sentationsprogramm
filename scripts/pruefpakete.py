@@ -41,7 +41,7 @@ for kind in args.pakete:
             shutil.copyfile(root/"docs/Browserstart.md",stage/"START.md")
         else:
             shutil.copytree(root/"evidence",stage/"Nachweise")
-            for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung"]:
+            for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung","SCORM"]:
                 shutil.copyfile(root/"docs"/(doc+".md"),stage/(doc+".md"))
         archive=Path(work)/(name+".zip")
         subprocess.run(["zip","-q","-r","-y","-9",str(archive),name],cwd=work,check=True)

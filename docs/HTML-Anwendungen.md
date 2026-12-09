@@ -34,3 +34,5 @@ Ausgehende Verbindungen werden standardmäßig beschränkt. Anwendungsbezogene F
 4. Bei mehreren gleichzeitig laufenden Instanzen CPU, RAM, GPU und Responsivität auf dem M1 messen. Speicherknappheit und abgebrochenen Import erproben. Temporäre Starts, alle drei Sitzungsabschlüsse, statischen PDF-Ersatz, Projektwiederherstellung und bewusst ausgelösten Neustart prüfen.
 
 Aquarium, Sinneslabor, MysteryBoard und Afrika 2040 sind weitere Anwendungsfälle derselben Schnittstelle. Für diese Entwicklungsrunde wird keine Kompatibilitätsaussage über eines dieser Projekte getroffen.
+
+Für jeden Integrationstest zusätzlich die Portabilität der lokalen Ressourcen, den Betrieb in einem verschachtelten LMS-Frame und die tatsächlich gewährten Fähigkeiten dokumentieren. Eine Anwendung kann im nativen Folio und im schulischen SCORM-Player unterschiedliche Freigaben erhalten. [SCORM-Pilot](SCORM.md)

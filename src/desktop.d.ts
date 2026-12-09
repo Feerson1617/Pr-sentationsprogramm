@@ -7,12 +7,19 @@ export interface Delta {
     value: Entry | Folder | null;
   }[];
   active: string;
-  live: Workspace["live"];
+  reuseLiveDoc?: boolean;
+  live: Workspace["live"] | Omit<NonNullable<Workspace["live"]>, "doc">;
 }
 declare global {
   interface Window {
     folioFlushForClose?: () => Promise<boolean>;
     folioDesktop?: {
+      onVerify(
+        callback: (
+          kind: "project" | "workspace",
+          value: unknown,
+        ) => Promise<void>,
+      ): void;
       saveProject(name: string, data: string): Promise<void>;
       savePDF(name: string, bytes?: Uint8Array): Promise<boolean>;
       printLayers(): Promise<Uint8Array>;
@@ -26,7 +33,7 @@ declare global {
       save(delta: Delta): Promise<void>;
       changed(): Promise<boolean>;
       manage(
-        action: "open" | "backup" | "restore",
+        action: "open" | "backup" | "salvage" | "restore",
       ): Promise<
         | string
         | { token: string; workspace: Workspace & { issues: string[] } }

@@ -1,12 +1,20 @@
 import { createStore, get, set } from "idb-keyval";
 import { type Doc, type Workspace, type Entry, blank } from "./model";
 import type { Delta } from "./desktop";
-import { readDoc, readWorkspace } from "./validation";
+import { readDoc, readWorkspace, verifiedDoc } from "./validation";
 export { cleanHTML, readDoc, cleanMedia } from "./validation";
 const store = createStore("folio-studio-v1", "workspace");
 let previous: Workspace | undefined;
 export let libraryPath = "";
 export const startupIssues: string[] = [];
+window.folioDesktop?.onVerify?.(async (kind, value) => {
+  if (kind === "project") await verifiedDoc(value);
+  else {
+    const issues: string[] = [];
+    await readWorkspace(value, issues);
+    if (issues.length) throw Error(issues.join(" · "));
+  }
+});
 async function example(): Promise<Workspace> {
   const response = await fetch("./examples/Licht-und-Schatten.folio");
   if (!response.ok)
@@ -138,7 +146,18 @@ export async function saveWorkspace(w: Workspace) {
   }
   diff("folder", previous?.folders ?? [], w.folders, (f) => f.id);
   diff("project", previous?.entries ?? [], w.entries, (e) => e.doc.id);
-  await native.save({ changes, recent, active: w.active, live: w.live });
+  const sameDocument = !!w.live && w.live.doc === previous?.live?.doc;
+  const live =
+    sameDocument && w.live
+      ? { index: w.live.index, clocks: w.live.clocks }
+      : w.live;
+  await native.save({
+    changes,
+    recent,
+    active: w.active,
+    live,
+    reuseLiveDoc: sameDocument,
+  });
   previous = w;
 }
 export function download(data: Blob, name: string) {

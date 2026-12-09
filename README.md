@@ -38,6 +38,7 @@ Unter **PDF** einzelne Seiten oder ein ganzes Dokument als neue Folien oder frei
 - [Funktionsumfang und nächste Entwicklungsschritte](docs/Entwicklungsstand.md)
 - [Dokumentenmodell, Sitzungszustand und Widget-Layout](docs/Architektur.md)
 - [Verbindlicher Integrationsplan für HTML-Anwendungen](docs/HTML-Anwendungen.md)
+- [Interaktiver SCORM-Export und Abnahme in itslearning](docs/SCORM.md)
 - [Machbarkeit der Mobilgeräteanbindung](docs/Mobilgeraete.md)
 - [Prüfbericht und offene Gerätetests](docs/Pruefbericht.md)
 - [Transportables Beispielprojekt](public/examples/Licht-und-Schatten.folio)

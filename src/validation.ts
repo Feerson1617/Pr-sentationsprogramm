@@ -121,17 +121,22 @@ export function cleanMedia(data: string) {
   return data;
 }
 export function readDoc(value: unknown): Doc {
-  const d = structuredClone(value) as Doc;
+  const source = value as Doc;
   check(
-    d &&
-      [1, 2].includes(d.version) &&
-      id(d.id) &&
-      text(d.name) &&
-      record(d.media) &&
-      Array.isArray(d.slides) &&
-      d.slides.length,
+    source &&
+      [1, 2].includes(source.version) &&
+      id(source.id) &&
+      text(source.name) &&
+      record(source.media) &&
+      Array.isArray(source.slides) &&
+      source.slides.length,
     "Unbekanntes oder beschädigtes Folio-Projekt.",
   );
+  const d = {
+    ...source,
+    media: { ...source.media },
+    slides: structuredClone(source.slides),
+  };
   // Chromium print and raster backends have finite coordinate precision.
   check(
     inRange(d.width, 1, 32767) && inRange(d.height, 1, 32767),
@@ -272,6 +277,9 @@ export function readDoc(value: unknown): Doc {
     slides: d.slides,
   };
 }
+// Keep only digests and page counts between transactions. Autosave frequently
+// sees the same large source PDF after an unrelated text or timer edit.
+const decodedResources = new Map<string, number>();
 export async function verifiedDoc(
   raw: unknown,
   verified = new Map<string, number>(),
@@ -279,6 +287,17 @@ export async function verifiedDoc(
   const d = readDoc(raw);
   for (const data of Object.values(d.media)) {
     if (verified.has(data)) continue;
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data)),
+    );
+    const key = Array.from(digest, (n) => n.toString(16).padStart(2, "0")).join(
+      "",
+    );
+    const cached = decodedResources.get(key);
+    if (cached !== undefined) {
+      verified.set(data, cached);
+      continue;
+    }
     let pages = 0;
     if (data.startsWith("data:image/")) {
       const img = new Image();
@@ -294,13 +313,18 @@ export async function verifiedDoc(
         atob(data.slice(data.indexOf(",") + 1)),
         (c) => c.charCodeAt(0),
       );
-      const pdf = await loadPDF(bytes);
+      const pdf = await loadPDF(bytes).catch(() => {
+        throw Error("Ein eingebettetes PDF lässt sich nicht öffnen.");
+      });
       try {
         pages = pdf.numPages;
       } finally {
         await pdf.destroy();
       }
     }
+    decodedResources.set(key, pages);
+    if (decodedResources.size > 256)
+      decodedResources.delete(decodedResources.keys().next().value!);
     verified.set(data, pages);
   }
   for (const sl of d.slides)

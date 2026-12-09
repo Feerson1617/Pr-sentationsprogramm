@@ -325,8 +325,20 @@ assert error<8,error`,
     .first()
     .click();
   const savedCopy = join(backup, (await readdir(backup))[0]);
-  const { LibraryStore } = await import("../desktop/library.cjs");
-  const w = await new LibraryStore(savedCopy, join(dir, "Kontrolle")).open();
+  const probe = join(dir, "Kontrolle");
+  await mkdir(probe);
+  await app.evaluate(
+    ({ dialog }, paths) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [paths.shift()],
+      });
+    },
+    [savedCopy, probe],
+  );
+  const { workspace: w } = await p.evaluate(() =>
+    window.folioDesktop.manage("restore"),
+  );
   assert.equal(
     w.entries.find((e) => e.doc.name === title).doc.slides.length,
     9,
