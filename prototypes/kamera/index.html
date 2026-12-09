@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Kameratest · Folio</title>
+    <style>
+      body {
+        font: 17px system-ui;
+        max-width: 760px;
+        margin: 2em auto;
+        padding: 1em;
+        background: #faf8f2;
+        color: #292e28;
+      }
+      button,
+      select {
+        font: inherit;
+        padding: 0.6em;
+        margin: 0.2em;
+      }
+      video,
+      canvas {
+        max-width: 100%;
+        max-height: 58vh;
+        background: #222;
+      }
+      output {
+        display: block;
+        margin: 0.7em 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Lokaler Kameratest</h1>
+    <p>
+      Kamera freigeben, ein Standbild einfrieren und die Übertragung beenden.
+      Das Standbild bleibt bis zum Schließen dieser Seite im Arbeitsspeicher.
+    </p>
+    <label
+      >Kamera
+      <select id="device">
+        <option value="">Systemauswahl</option>
+      </select></label
+    >
+    <div>
+      <button id="start">Kamera starten</button
+      ><button id="freeze" disabled>Bild einfrieren</button
+      ><button id="stop" disabled>Übertragung beenden</button
+      ><button id="save" disabled>Standbild speichern</button>
+    </div>
+    <output role="status"></output
+    ><video autoplay muted playsinline hidden></video><canvas hidden></canvas>
+    <script src="camera.js"></script>
+  </body>
+</html>

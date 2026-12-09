@@ -1,0 +1,45 @@
+{
+  "name": "folio-unterricht",
+  "productName": "Folio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lokales Präsentationsstudio für den Unterricht",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "start": "npm run build && electron .",
+    "test": "tsx --test tests/*.test.ts",
+    "test:ui": "node tests/browser.mjs",
+    "mac": "npm run build && node scripts/package-mac.mjs",
+    "predev": "node scripts/pdf-assets.mjs",
+    "prebuild": "node scripts/pdf-assets.mjs",
+    "prestart": "node node_modules/electron/install.js",
+    "test:desktop": "node tests/desktop.mjs",
+    "test:camera": "node tests/camera.mjs"
+  },
+  "dependencies": {
+    "@fontsource/dm-sans": "^5.3.1",
+    "@fontsource/dm-serif-display": "^5.3.1",
+    "dompurify": "^3.5.1",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.89.0",
+    "pdfjs-dist": "^5.7.284",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^42.11.18",
+    "playwright-core": "^1.65.2",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

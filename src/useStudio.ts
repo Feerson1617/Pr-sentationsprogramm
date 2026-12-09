@@ -1,0 +1,416 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  type Doc,
+  type Workspace,
+  type Slide,
+  type Item,
+  type Clock,
+  clockAction,
+  copyItems,
+  uid,
+  clone,
+  startLive,
+  endLive,
+  slide,
+} from "./model";
+import { saveWorkspace } from "./storage";
+import type { TimerOp } from "./SlideView";
+export function useStudio(initial: Workspace) {
+  const [w, setW] = useState(initial),
+    latest = useRef(w);
+  const [saved, status] = useState("Lokal gespeichert"),
+    saving = useRef(false),
+    pending = useRef(false);
+  const [editorIndex, setIndex] = useState(0),
+    [selected, selectIds] = useState<string[]>([]),
+    [editing, setEditingState] = useState<string | null>(null);
+  const [editorClocks, setEditorClocks] = useState<Record<string, Clock>>({}),
+    audio = useRef<AudioContext | null>(null);
+  const history = useRef<{ past: Doc[]; future: Doc[] }>({
+      past: [],
+      future: [],
+    }),
+    clipboard = useRef<Item[]>([]);
+  const live = w.live,
+    doc = live?.doc ?? w.entries.find((e) => e.doc.id === w.active)!.doc,
+    clocks = live?.clocks ?? editorClocks;
+  const index = Math.max(
+      0,
+      Math.min(doc.slides.length - 1, live?.index ?? editorIndex),
+    ),
+    s = doc.slides[index],
+    it = s.items.find((i) => selected.includes(i.id));
+  const [notice, setNotice] = useState("");
+  function report(e: unknown) {
+    setNotice(e instanceof Error ? e.message : String(e));
+  }
+  async function flush() {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      while (pending.current) {
+        pending.current = false;
+        const snapshot = latest.current;
+        await saveWorkspace(snapshot);
+      }
+      status("Lokal gespeichert");
+    } catch (e) {
+      pending.current = true;
+      status("Speichern fehlgeschlagen");
+      report(e);
+    } finally {
+      saving.current = false;
+    }
+  }
+  function update(fn: (w: Workspace) => Workspace) {
+    const next = fn(latest.current);
+    latest.current = next;
+    setW(next);
+    pending.current = true;
+    status("Speichert …");
+    void flush();
+  }
+  useEffect(() => {
+    const unload = (e: BeforeUnloadEvent) => {
+      if (pending.current || saving.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", unload);
+    return () => window.removeEventListener("beforeunload", unload);
+  }, []);
+
+  const textHistory = useRef<string | null>(null);
+  function setEditing(id: string | null) {
+    textHistory.current = null;
+    setEditingState(id);
+  }
+  function editText(id: string, html: string) {
+    const state = latest.current,
+      current =
+        state.live?.doc ??
+        state.entries.find((e) => e.doc.id === state.active)!.doc;
+    const target = current.slides.find((sl) => sl.id === s.id),
+      obj = target?.items.find((i) => i.id === id);
+    if (!obj || obj.locked || obj.html === html) return;
+    if (textHistory.current !== id) {
+      history.current.past = [...history.current.past.slice(-59), current];
+      history.current.future = [];
+      textHistory.current = id;
+    }
+    replace({
+      ...current,
+      slides: current.slides.map((sl) =>
+        sl === target
+          ? {
+              ...sl,
+              items: sl.items.map((i) => (i === obj ? { ...i, html } : i)),
+            }
+          : sl,
+      ),
+    });
+  }
+  function clear() {
+    selectIds([]);
+    setEditing(null);
+  }
+  function resetHistory() {
+    history.current = { past: [], future: [] };
+    clear();
+  }
+  function replace(d: Doc) {
+    update((state) =>
+      state.live
+        ? {
+            ...state,
+            live: {
+              ...state.live,
+              doc: d,
+              index: Math.min(state.live.index, d.slides.length - 1),
+            },
+          }
+        : {
+            ...state,
+            entries: state.entries.map((e) =>
+              e.doc.id === d.id ? { ...e, doc: d, touched: Date.now() } : e,
+            ),
+          },
+    );
+  }
+  function change(fn: (d: Doc) => void) {
+    const state = latest.current,
+      current =
+        state.live?.doc ??
+        state.entries.find((e) => e.doc.id === state.active)!.doc;
+    const d = clone(current);
+    fn(d);
+    history.current.past = [...history.current.past.slice(-59), current];
+    history.current.future = [];
+    replace(d);
+  }
+  function editSlide(fn: (slide: Slide) => void) {
+    change((d) => {
+      const target = d.slides.find((a) => a.id === s.id);
+      if (target) fn(target);
+    });
+  }
+  function undo(redo = false) {
+    const from = redo ? history.current.future : history.current.past,
+      to = redo ? history.current.past : history.current.future;
+    const d = from.pop();
+    if (d) {
+      to.push(doc);
+      replace(d);
+      clear();
+    }
+  }
+  function go(n: number) {
+    const state = latest.current;
+    const current =
+      state.live?.doc ??
+      state.entries.find((e) => e.doc.id === state.active)!.doc;
+    const target = Math.max(0, Math.min(current.slides.length - 1, n));
+    clear();
+    if (state.live)
+      update((w) => ({ ...w, live: { ...w.live!, index: target } }));
+    else setIndex(target);
+  }
+  function open(id: string) {
+    resetHistory();
+    setEditorClocks({});
+    setIndex(0);
+    update((w) => ({
+      ...w,
+      active: id,
+      entries: w.entries.map((e) =>
+        e.doc.id === id ? { ...e, touched: Date.now() } : e,
+      ),
+    }));
+  }
+  function begin() {
+    resetHistory();
+    update((w) => startLive(w, index));
+  }
+  function finish(action: "apply" | "discard" | "copy", name?: string) {
+    setIndex(index);
+    resetHistory();
+    setEditorClocks({});
+    update((w) => endLive(w, action, name));
+  }
+  function select(id: string, multi = false) {
+    const el = s.items.find((i) => i.id === id);
+    if (!el) return;
+    const ids = el.group
+      ? s.items.filter((i) => i.group === el.group).map((i) => i.id)
+      : [id];
+    selectIds((prev) =>
+      multi
+        ? prev.includes(id)
+          ? prev.filter((i) => !ids.includes(i))
+          : [...new Set([...prev, ...ids])]
+        : ids,
+    );
+  }
+  function patch(p: Partial<Item>) {
+    editSlide((s) =>
+      s.items.forEach((i) => {
+        if (selected.includes(i.id) && !i.locked) Object.assign(i, p);
+      }),
+    );
+  }
+  function action(a: string) {
+    const ids = new Set(selected),
+      arr = s.items.filter((i) => ids.has(i.id) && !i.locked);
+    if (a === "copy") {
+      clipboard.current = clone(s.items.filter((i) => ids.has(i.id)));
+      return;
+    }
+    if (a === "paste" || a === "duplicate") {
+      const els = copyItems(
+        a === "paste"
+          ? clipboard.current
+          : s.items.filter((i) => ids.has(i.id)),
+        24,
+      );
+      if (els.length) {
+        editSlide((s) => s.items.push(...els));
+        selectIds(els.map((i) => i.id));
+      }
+      return;
+    }
+    if (!it) return;
+    if (a === "lock") {
+      const locked = !it.locked;
+      editSlide((s) =>
+        s.items.forEach((i) => {
+          if (ids.has(i.id)) i.locked = locked;
+        }),
+      );
+      return;
+    }
+    if (!arr.length) return;
+    const movable = new Set(arr.map((i) => i.id));
+    editSlide((s) => {
+      const parts = s.items.filter((i) => movable.has(i.id)),
+        rest = s.items.filter((i) => !movable.has(i.id));
+      if (a === "delete") s.items = rest;
+      if (a === "front") s.items = [...rest, ...parts];
+      if (a === "back") s.items = [...parts, ...rest];
+      if (a === "group" && parts.length >= 2) {
+        const g = uid();
+        parts.forEach((i) => (i.group = g));
+      }
+      if (a === "ungroup") parts.forEach((i) => delete i.group);
+      if (["left", "center", "right"].includes(a)) {
+        const left =
+            parts.length === 1 ? 0 : Math.min(...parts.map((i) => i.x)),
+          right =
+            parts.length === 1
+              ? doc.width
+              : Math.max(...parts.map((i) => i.x + i.w));
+        parts.forEach(
+          (i) =>
+            (i.x =
+              a === "left"
+                ? left
+                : a === "right"
+                  ? right - i.w
+                  : (left + right - i.w) / 2),
+        );
+      }
+      if ((a === "distribute" || a === "distributeY") && parts.length >= 3) {
+        const k = a === "distribute" ? "x" : "y",
+          size = k === "x" ? "w" : "h";
+        parts.sort((p, q) => p[k] - q[k]);
+        let pos = parts[0][k];
+        const end = parts.at(-1)!;
+        const gap =
+          (end[k] +
+            end[size] -
+            pos -
+            parts.reduce((sum, i) => sum + i[size], 0)) /
+          (parts.length - 1);
+        parts.forEach((i) => {
+          i[k] = pos;
+          pos += i[size] + gap;
+        });
+      }
+    });
+    if (a === "delete") clear();
+  }
+  function move(dx: number, dy: number, id?: string) {
+    const ids = id && !selected.includes(id) ? [id] : selected;
+    editSlide((s) =>
+      s.items.forEach((i) => {
+        if (ids.includes(i.id) && !i.locked) {
+          i.x += dx;
+          i.y += dy;
+        }
+      }),
+    );
+  }
+  function newSlide(duplicate = false) {
+    const v = duplicate
+      ? {
+          ...clone(s),
+          id: uid(),
+          name: s.name + " – Kopie",
+          items: copyItems(s.items),
+        }
+      : slide();
+    change((d) => d.slides.splice(index + 1, 0, v));
+    go(index + 1);
+  }
+  function timer(id: string, op: TimerOp, delta?: number) {
+    const obj = doc.slides.flatMap((s) => s.items).find((i) => i.id === id);
+    if (!obj) return;
+    if (obj.sound) {
+      audio.current ??= new AudioContext();
+      void audio.current.resume();
+    }
+    const run = (c: Record<string, Clock>) => ({
+      ...c,
+      [id]: clockAction(c[id], obj.seconds ?? 300, Date.now(), op, delta),
+    });
+    if (live)
+      update((w) => ({
+        ...w,
+        live: { ...w.live!, clocks: run(w.live!.clocks) },
+      }));
+    else setEditorClocks(run);
+  }
+  useEffect(() => {
+    const ends = Object.entries(clocks).filter(([, c]) => c.end != null);
+    if (!ends.length) return;
+    const timeout = setTimeout(
+      () => {
+        const now = Date.now(),
+          due = ends.filter(([, c]) => c.end! <= now);
+        const next = { ...clocks };
+        for (const [id] of due) {
+          next[id] = { left: 0, end: null, finished: true };
+          if (
+            audio.current &&
+            doc.slides.some((s) => s.items.some((i) => i.id === id && i.sound))
+          ) {
+            const ctx = audio.current,
+              o = ctx.createOscillator(),
+              gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.08, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(
+              0.001,
+              ctx.currentTime + 0.4,
+            );
+            o.connect(gain);
+            gain.connect(ctx.destination);
+            o.start();
+            o.stop(ctx.currentTime + 0.4);
+          }
+        }
+        if (live)
+          update((w) =>
+            w.live ? { ...w, live: { ...w.live, clocks: next } } : w,
+          );
+        else setEditorClocks(next);
+      },
+      Math.max(1, Math.min(...ends.map(([, c]) => c.end!)) - Date.now() + 1),
+    );
+    return () => clearTimeout(timeout);
+  }, [clocks, doc, !!live]);
+  return {
+    w,
+    live,
+    doc,
+    clocks,
+    index,
+    s,
+    it,
+    selected,
+    selectIds,
+    editing,
+    setEditing,
+    editText,
+    saved,
+    flush,
+    notice,
+    report,
+    setNotice,
+    update,
+    clear,
+    change,
+    editSlide,
+    undo,
+    history,
+    go,
+    open,
+    begin,
+    finish,
+    select,
+    patch,
+    action,
+    move,
+    newSlide,
+    timer,
+  };
+}

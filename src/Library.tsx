@@ -1,0 +1,364 @@
+import { useState } from "react";
+import {
+  FolderOpen,
+  FolderPlus,
+  FilePlus2,
+  Star,
+  Search,
+  Upload,
+  ChevronRight,
+  Home,
+  MoreHorizontal,
+  FileDown,
+  Clock3,
+} from "lucide-react";
+import {
+  type Doc,
+  type Workspace,
+  type Folder,
+  uid,
+  clone,
+  blank,
+  descendants,
+  duplicateFolder,
+} from "./model";
+import { FittedSlide } from "./SlideView";
+import { type Ask, Modal, IconButton } from "./ui";
+import { readDoc, exportProject } from "./storage";
+interface Props {
+  w: Workspace;
+  update: (fn: (w: Workspace) => Workspace) => void;
+  close: () => void;
+  open: (id: string) => void;
+  ask: Ask;
+  pdf: (d: Doc) => void;
+  error: (e: unknown) => void;
+}
+export function Library({ w, update, close, open, ask, pdf, error }: Props) {
+  const [folder, location] = useState(""),
+    [search, setSearch] = useState(""),
+    [view, setView] = useState<"all" | "star" | "recent">("all"),
+    [menu, setMenu] = useState("");
+  const current = w.folders.find((f) => f.id === folder);
+  const pathName = (f: Folder): string => {
+    const parent = w.folders.find((p) => p.id === f.parent);
+    return (parent ? pathName(parent) + " / " : "") + f.name;
+  };
+  const name = async (title: string, initial = "") =>
+    (
+      await ask(title, "Speichern", [{ name: "name", label: "Name", initial }])
+    )?.name.trim();
+  const enter = (f: string) => {
+    location(f);
+    setView("all");
+    setSearch("");
+    setMenu("");
+  };
+  async function target(exclude?: string) {
+    const blocked = exclude ? descendants(w.folders, exclude) : new Set();
+    return (
+      await ask("Verschieben", "Verschieben", [
+        {
+          name: "folder",
+          label: "Zielordner",
+          initial: folder || "root",
+          options: [
+            { label: "Materialbibliothek", value: "root" },
+            ...w.folders
+              .filter((f) => !blocked.has(f.id))
+              .map((f) => ({ value: f.id, label: pathName(f) })),
+          ],
+        },
+      ])
+    )?.folder;
+  }
+  const insert = (d: Doc) =>
+    update((s) => ({
+      ...s,
+      entries: [
+        ...s.entries,
+        { doc: d, folder, favorite: false, touched: Date.now() },
+      ],
+    }));
+  async function action(d: Doc, a: string) {
+    setMenu("");
+    if (a === "copy") {
+      const n = await name("Präsentation duplizieren", d.name + " – Kopie");
+      if (n) insert({ ...clone(d), id: uid(), name: n });
+    }
+    if (a === "rename") {
+      const n = await name("Präsentation umbenennen", d.name);
+      if (n)
+        update((s) => ({
+          ...s,
+          entries: s.entries.map((e) =>
+            e.doc.id === d.id ? { ...e, doc: { ...e.doc, name: n } } : e,
+          ),
+        }));
+    }
+    if (a === "move") {
+      const f = await target();
+      if (f)
+        update((s) => ({
+          ...s,
+          entries: s.entries.map((e) =>
+            e.doc.id === d.id ? { ...e, folder: f === "root" ? "" : f } : e,
+          ),
+        }));
+    }
+    if (
+      a === "delete" &&
+      (await ask("Präsentation löschen?", "Löschen", [], d.name))
+    ) {
+      update((s) => {
+        let entries = s.entries.filter((e) => e.doc.id !== d.id);
+        if (!entries.length)
+          entries = [
+            { doc: blank(), folder: "", favorite: false, touched: Date.now() },
+          ];
+        return {
+          ...s,
+          entries,
+          active: s.active === d.id ? entries[0].doc.id : s.active,
+        };
+      });
+    }
+  }
+  async function folderAction(a: string) {
+    if (!current) return;
+    if (a === "copy") {
+      const n = await name("Ordner duplizieren", current.name + " – Kopie");
+      if (n) update((s) => duplicateFolder(s, folder, n));
+    }
+    if (a === "rename") {
+      const n = await name("Ordner umbenennen", current.name);
+      if (n)
+        update((s) => ({
+          ...s,
+          folders: s.folders.map((f) =>
+            f.id === folder ? { ...f, name: n } : f,
+          ),
+        }));
+    }
+    if (a === "move") {
+      const p = await target(folder);
+      if (p)
+        update((s) => ({
+          ...s,
+          folders: s.folders.map((f) =>
+            f.id === folder ? { ...f, parent: p === "root" ? "" : p } : f,
+          ),
+        }));
+    }
+    if (
+      a === "delete" &&
+      (await ask(
+        "Ordner auflösen?",
+        "Ordner auflösen",
+        [],
+        "Präsentationen und Unterordner werden in den übergeordneten Ordner verschoben.",
+      ))
+    ) {
+      update((s) => ({
+        ...s,
+        folders: s.folders
+          .filter((f) => f.id !== folder)
+          .map((f) =>
+            f.parent === folder ? { ...f, parent: current.parent } : f,
+          ),
+        entries: s.entries.map((e) =>
+          e.folder === folder ? { ...e, folder: current.parent } : e,
+        ),
+      }));
+      enter(current.parent);
+    }
+  }
+  const entries = w.entries
+    .filter(
+      (e) =>
+        e.doc.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) &&
+        (view === "star"
+          ? e.favorite
+          : view === "recent" || !!search || e.folder === folder),
+    )
+    .sort((a, b) =>
+      view === "recent"
+        ? b.touched - a.touched
+        : a.doc.name.localeCompare(b.doc.name),
+    );
+  return (
+    <Modal title="Materialbibliothek" close={close} wide>
+      <div className="library-tools">
+        <label className="search">
+          <Search />
+          <input
+            placeholder="Präsentationen suchen"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <button
+          onClick={async () => {
+            const n = await name("Neuer Ordner");
+            if (n)
+              update((s) => ({
+                ...s,
+                folders: [...s.folders, { id: uid(), name: n, parent: folder }],
+              }));
+          }}
+        >
+          <FolderPlus />
+          Ordner
+        </button>
+        <label className="button">
+          <Upload />
+          Importieren
+          <input
+            type="file"
+            hidden
+            accept=".folio,application/json"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              try {
+                const d = readDoc(JSON.parse(await f.text()));
+                insert({ ...d, id: uid() });
+              } catch (err) {
+                error(err);
+              }
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <button
+          className="primary"
+          onClick={async () => {
+            const n = await name("Neue Präsentation", "Neue Präsentation");
+            if (n) {
+              const d = blank(n);
+              insert(d);
+              open(d.id);
+            }
+          }}
+        >
+          <FilePlus2 />
+          Neu
+        </button>
+      </div>
+      <div className="lib-tabs">
+        {[
+          ["all", "Alle", Home],
+          ["star", "Favoriten", Star],
+          ["recent", "Zuletzt geöffnet", Clock3],
+        ].map(([v, l, I]) => {
+          const Icon = I as typeof Star;
+          return (
+            <button
+              key={String(v)}
+              className={v === view ? "chosen" : ""}
+              onClick={() => setView(v as typeof view)}
+            >
+              <Icon />
+              {String(l)}
+            </button>
+          );
+        })}
+      </div>
+      {view === "all" && !search && (
+        <>
+          <div className="folder-path">
+            <button onClick={() => enter(current?.parent ?? "")}>
+              <FolderOpen />
+              {current ? pathName(current) : "Alle Materialien"}
+            </button>
+            {current && (
+              <select
+                aria-label="Ordneraktionen"
+                value=""
+                onChange={(e) => folderAction(e.target.value)}
+              >
+                <option value="">Ordner verwalten</option>
+                <option value="copy">Duplizieren</option>
+                <option value="rename">Umbenennen</option>
+                <option value="move">Verschieben</option>
+                <option value="delete">Auflösen</option>
+              </select>
+            )}
+          </div>
+          <div className="folder-list">
+            {w.folders
+              .filter((f) => f.parent === folder)
+              .map((f) => (
+                <button key={f.id} onClick={() => enter(f.id)}>
+                  <FolderOpen />
+                  {f.name}
+                  <ChevronRight />
+                </button>
+              ))}
+          </div>
+        </>
+      )}
+      <div className="library-list">
+        {entries.map((e) => (
+          <article key={e.doc.id}>
+            <button
+              className="lib-preview"
+              onClick={() => open(e.doc.id)}
+              aria-label={e.doc.name + " öffnen"}
+            >
+              <FittedSlide doc={e.doc} slide={e.doc.slides[0]} />
+            </button>
+            <div className="lib-name">
+              <button onClick={() => open(e.doc.id)}>{e.doc.name}</button>
+              <small>
+                {e.doc.slides.length} Folien ·{" "}
+                {new Date(e.touched).toLocaleDateString("de-DE")}
+              </small>
+            </div>
+            <IconButton
+              title="Favorit"
+              active={e.favorite}
+              onClick={() =>
+                update((s) => ({
+                  ...s,
+                  entries: s.entries.map((a) =>
+                    a.doc.id === e.doc.id ? { ...a, favorite: !a.favorite } : a,
+                  ),
+                }))
+              }
+            >
+              <Star />
+            </IconButton>
+            <IconButton title="Als PDF exportieren" onClick={() => pdf(e.doc)}>
+              <FileDown />
+            </IconButton>
+            <IconButton
+              title="Projektaktionen"
+              onClick={() => setMenu(menu === e.doc.id ? "" : e.doc.id)}
+            >
+              <MoreHorizontal />
+            </IconButton>
+            {menu === e.doc.id && (
+              <div className="lib-actions">
+                <button onClick={() => action(e.doc, "rename")}>
+                  Umbenennen
+                </button>
+                <button onClick={() => action(e.doc, "copy")}>
+                  Duplizieren
+                </button>
+                <button onClick={() => action(e.doc, "move")}>
+                  Verschieben
+                </button>
+                <button onClick={() => exportProject(e.doc)}>
+                  Projekt exportieren
+                </button>
+                <button onClick={() => action(e.doc, "delete")}>Löschen</button>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+      {!entries.length && <p>Keine Präsentationen in dieser Auswahl.</p>}
+    </Modal>
+  );
+}

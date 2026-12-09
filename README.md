@@ -1,1 +1,48 @@
-# Pr-sentationsprogramm
+# Folio
+
+Folio ist ein lokales Präsentationsstudio für den Unterricht. Beim ersten Start öffnet sich die fünfseitige Beispielpräsentation **Licht und Schatten**. Alle Bilder, Schriften für das Beispiel und PDF-Werkzeuge sind im App-Paket enthalten.
+
+## Start auf dem Mac
+
+Das Entwicklungs-ZIP enthält unter `macOS/Folio.app` die für Apple Silicon gebaute App. ZIP entpacken und die App öffnen. Die Entwicklungsfassung ist ad hoc signiert. Für die Verteilung mit Apples Freigabe über Gatekeeper steht die Developer-ID-Signierung und Notarisierung noch aus.
+
+Für den Start aus dem Quellcode werden Node.js ab 22.12 und npm benötigt. Im Projektverzeichnis ausführen:
+
+```sh
+npm ci
+npm start
+```
+
+Der erste Aufruf lädt die Entwicklungsabhängigkeiten und die passende Electron-Laufzeit. Spätere Desktopstarts mit vorhandenem Build sind offline über `npx --no-install electron .` möglich. Für die Entwicklung im Browser startet `npm run dev` den lokalen Server. Browser und Desktop führen eigene lokale Bibliotheken. Eine neue Apple-Silicon-App entsteht mit `npm run mac` unter `release/Folio-darwin-arm64/`.
+
+## Eine Unterrichtsstunde durchführen
+
+1. Im **Editor** eine Folie links auswählen. Über die Werkzeugleiste Text, Formen, Bilder oder einen Countdown hinzufügen. Ein Doppelklick bearbeitet Text auf der Folie. Die Eigenschaften rechts ändern Gestaltung und Position. Über **Materialbibliothek → Neu** eine eigene Präsentation anlegen.
+2. **Live präsentieren** startet die **Live-Präsentation** mit einer eigenen Arbeitskopie. Pfeiltasten wechseln die Folie. Das Werkzeug-Symbol am unteren Rand oder die Taste **T** blendet die Leiste ein und aus. Elemente lassen sich auch bei verborgener Leiste direkt verschieben oder per Doppelklick bearbeiten. Mit dem Schloss in den Eigenschaften die Gestaltung einzelner Elemente schützen.
+3. Den Countdown am Griff unten rechts breitziehen. Sobald beide Zeitspalten genügend Platz haben, stehen über und unter Minuten und Sekunden eigene Tasten. Tippen ändert die Restzeit um eine Minute oder Sekunde. Gedrückthalten wiederholt den Schritt. Start, Pause und Zurücksetzen sitzen am Ring. Bei kleinem Widget öffnet Tippen auf die Zeit eine vergrößerte Bedienfläche.
+4. Über das Monitor-Symbol das zusätzliche Referentenfenster öffnen und auf den gewünschten Bildschirm ziehen. Aktuelle Folie, Vorschau, Notizen und Navigation gehören zur laufenden Sitzung.
+5. Über den Ausgang unten oder **Esc** beenden. **Übernehmen** aktualisiert das Original. **Verwerfen** öffnet den vorbereiteten Stand. **Als Unterrichtsfassung speichern** legt eine eigenständige Präsentation an. Bei Systemvollbild kann der erste Druck auf Esc zunächst das Vollbild verlassen.
+
+## Dateien und PDF
+
+Die Anwendung speichert im lokalen App-Profil, die Browserfassung im Speicher des verwendeten Browserprofils. Das Statusfeld oben zeigt an, wann der Schreibvorgang abgeschlossen ist. Eine unterbrochene Live-Sitzung wird beim nächsten Start wieder geöffnet. Für ein unabhängiges Backup oder einen Gerätewechsel ein **Projekt exportieren**. Die Datei mit Endung `.folio` enthält auch die Bilddaten.
+
+**Mehr → PDF importieren** öffnet die Seitenauswahl. Ein leerer Bereich übernimmt das gesamte PDF. Eingaben wie `1, 3-5` wählen einzelne Seiten. Importierte Seiten können neue Folien oder frei platzierbare Bildobjekte werden. **PDF exportieren** steht sowohl im Editor als auch direkt an jeder Präsentation in der Bibliothek zur Verfügung. In der Browserfassung im Druckdialog „Als PDF speichern“ wählen.
+
+## Dokumentation und Prüfungen
+
+- [Funktionsumfang und nächste Entwicklungsschritte](docs/Entwicklungsstand.md)
+- [Dokumentenmodell, Sitzungszustand und Widget-Layout](docs/Architektur.md)
+- [Machbarkeit der Mobilgeräteanbindung](docs/Mobilgeraete.md)
+- [Prüfbericht und offene Gerätetests](docs/Pruefbericht.md)
+- [Transportables Beispielprojekt](public/examples/Licht-und-Schatten.folio)
+
+```sh
+npm test
+npm run build
+npm run test:ui
+npm run test:desktop
+npm run test:camera
+```
+
+Die Browserprüfung verwendet Chromium und FFmpeg und schreibt PDFs, Laufzeitbilder und eine Bildschirmaufnahme nach `evidence/`. Unter Linux wird Chromium unter `/usr/bin/chromium` gesucht. Auf anderen Systemen `CHROMIUM_PATH` auf die lokale ausführbare Chrome- oder Chromium-Datei setzen. Für den Desktoptest muss eine Electron-Laufzeit installiert sein (`npx --no-install install-electron` oder `ELECTRON_PATH`). Der Desktoptest verwendet ein isoliertes Testprofil.
