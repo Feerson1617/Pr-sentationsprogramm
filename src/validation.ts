@@ -1,0 +1,429 @@
+import DOMPurify from "dompurify";
+import type { Doc, Workspace, Folder, Entry, Live } from "./model";
+export const cleanHTML = (html: string) =>
+  DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: [
+      "b",
+      "strong",
+      "i",
+      "em",
+      "u",
+      "s",
+      "br",
+      "p",
+      "div",
+      "ul",
+      "ol",
+      "li",
+      "span",
+      "font",
+    ],
+    ALLOWED_ATTR: ["color", "face", "size"],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false,
+  });
+const record = (x: unknown) =>
+  x !== null && typeof x === "object" && !Array.isArray(x);
+const text = (x: unknown) => typeof x === "string";
+const id = (x: unknown): x is string =>
+  typeof x === "string" &&
+  x.trim() !== "" &&
+  !["__proto__", "prototype", "constructor"].includes(x);
+const inRange = (n: unknown, min: number, max: number) =>
+  typeof n === "number" && Number.isFinite(n) && n >= min && n <= max;
+const check = (value: unknown, message: string) => {
+  if (!value) throw Error(message);
+};
+const color = (s: unknown) =>
+  typeof s === "string" &&
+  /^(#[\da-f]{3,8}|transparent|[a-z]+|rgba?\([\d.,%\s]+\))$/i.test(s) &&
+  CSS.supports("color", s);
+const allowed = (s: unknown, values: string[]) =>
+  s == null || values.includes(String(s));
+const optionalRange = (n: unknown, min: number, max: number) =>
+  n === undefined || inRange(n, min, max);
+// SVG is drawn as an image. Strip active content and external references before
+// saving it as well, so portable files cannot transport active markup.
+export function cleanMedia(data: string) {
+  const prefix =
+    /^data:(image\/(?:png|jpeg|webp|svg\+xml)|application\/pdf);base64,/.exec(
+      data,
+    );
+  check(prefix, "Unbekannter Medientyp.");
+  const content = data.slice(prefix![0].length);
+  check(
+    content.length > 0 &&
+      content.length % 4 === 0 &&
+      !/[^A-Za-z0-9+/=]/.test(content) &&
+      (!content.includes("=") ||
+        /^={1,2}$/.test(content.slice(content.indexOf("=")))),
+    "Ungültige Base64-Mediendaten.",
+  );
+  const head = atob(content.slice(0, 20));
+  const mime = prefix![1];
+  if (mime === "image/svg+xml") {
+    const xml = new TextDecoder().decode(
+      Uint8Array.from(atob(content), (c) => c.charCodeAt(0)),
+    );
+    const document = new DOMParser().parseFromString(xml, "image/svg+xml");
+    check(
+      document.documentElement.localName === "svg" &&
+        !document.querySelector("parsererror"),
+      "Beschädigte SVG-Grafik.",
+    );
+    const safe = DOMPurify.sanitize(xml, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: [
+        "style",
+        "image",
+        "foreignObject",
+        "a",
+        "animate",
+        "animateTransform",
+        "set",
+      ],
+      FORBID_ATTR: ["style"],
+      RETURN_DOM_FRAGMENT: true,
+    });
+    const svg = safe?.querySelector("svg");
+    check(svg, "Ungültige SVG-Grafik.");
+    for (const node of [svg!, ...svg!.querySelectorAll("*")])
+      for (const attr of [...node.attributes]) {
+        if (
+          ["href", "xlink:href"].includes(attr.name) &&
+          !/^#[\w.-]+$/.test(attr.value)
+        )
+          node.removeAttribute(attr.name);
+        if (
+          /url\s*\(/i.test(attr.value) &&
+          !/^url\(#[\w.-]+\)$/i.test(attr.value)
+        )
+          node.removeAttribute(attr.name);
+      }
+    const bytes = new TextEncoder().encode(
+      new XMLSerializer().serializeToString(svg!),
+    );
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 8192)
+      binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return prefix![0] + btoa(binary);
+  }
+  check(
+    mime === "image/png"
+      ? head.startsWith("\x89PNG\r\n\x1a\n")
+      : mime === "image/jpeg"
+        ? head.startsWith("\xff\xd8\xff")
+        : mime === "image/webp"
+          ? head.startsWith("RIFF") && head.slice(8, 12) === "WEBP"
+          : head.startsWith("%PDF-"),
+    "Ressource und Dateityp stimmen nicht überein.",
+  );
+  return data;
+}
+export function readDoc(value: unknown): Doc {
+  const d = structuredClone(value) as Doc;
+  check(
+    d &&
+      [1, 2].includes(d.version) &&
+      id(d.id) &&
+      text(d.name) &&
+      record(d.media) &&
+      Array.isArray(d.slides) &&
+      d.slides.length,
+    "Unbekanntes oder beschädigtes Folio-Projekt.",
+  );
+  // Chromium print and raster backends have finite coordinate precision.
+  check(
+    inRange(d.width, 1, 32767) && inRange(d.height, 1, 32767),
+    "Folienmaße liegen außerhalb des darstellbaren Bereichs.",
+  );
+  const ids = new Set<string>([d.id]),
+    positions = new Map<string, string[]>(),
+    globals = new Set<string>(),
+    groups = new Map<string, Set<string>>();
+  const unique = (s: string) => {
+    check(id(s) && !ids.has(s), "Ungültige oder doppelte Objekt-ID.");
+    ids.add(s);
+  };
+  for (const [key, data] of Object.entries(d.media)) {
+    unique(key);
+    check(text(data), "Ungültige Ressource.");
+    d.media[key] = cleanMedia(data);
+  }
+  const image = (s: string) =>
+    id(s) && Object.hasOwn(d.media, s) && d.media[s].startsWith("data:image/");
+  for (const s of d.slides) {
+    unique(s.id);
+    check(
+      text(s.name) && text(s.notes) && color(s.bg) && Array.isArray(s.items),
+      "Ungültige Folie.",
+    );
+    if (s.bgAsset !== undefined)
+      check(image(s.bgAsset), "Das Hintergrundbild fehlt.");
+    for (const it of s.items) {
+      unique(it.id);
+      check(
+        ["text", "image", "shape", "timer"].includes(it.kind),
+        "Unbekannter Elementtyp.",
+      );
+      check(
+        [it.x, it.y, it.rotation].every((n) => inRange(n, -1e6, 1e6)) &&
+          [it.w, it.h].every((n) => inRange(n, 0.01, 1e6)) &&
+          inRange(it.opacity, 0, 1),
+        "Ungültige Objektgeometrie oder Deckkraft.",
+      );
+      check(
+        typeof it.locked === "boolean" &&
+          typeof it.hidden === "boolean" &&
+          color(it.color) &&
+          color(it.fill),
+        "Ungültige Elementeigenschaften.",
+      );
+      if (it.group !== undefined) {
+        check(id(it.group), "Ungültige Gruppe.");
+        const owners = groups.get(it.group) ?? new Set<string>();
+        if (!it.global) owners.add(s.id);
+        groups.set(it.group, owners);
+      }
+      if (it.global !== undefined)
+        check(typeof it.global === "boolean", "Ungültige Folienzuordnung.");
+      if (it.global) globals.add(it.id);
+      if (it.kind === "image") {
+        check(
+          image(it.asset!) &&
+            allowed(it.fit, ["contain", "cover", "fill"]) &&
+            [it.cropX, it.cropY].every((n) => optionalRange(n, 0, 100)),
+          "Ungültiges Bild oder fehlende Ressource.",
+        );
+        check(
+          it.pdfAsset !== undefined || it.pdfPage === undefined,
+          "PDF-Seite ohne Quelle.",
+        );
+        if (it.pdfAsset !== undefined)
+          check(
+            Object.hasOwn(d.media, it.pdfAsset) &&
+              d.media[it.pdfAsset].startsWith("data:application/pdf;") &&
+              Number.isSafeInteger(it.pdfPage) &&
+              it.pdfPage! >= 1,
+            "Fehlende PDF-Seite.",
+          );
+      } else if (it.kind === "text") {
+        check(
+          text(it.html) &&
+            text(it.font) &&
+            optionalRange(it.size, 1, 4096) &&
+            optionalRange(it.weight, 1, 1000) &&
+            optionalRange(it.leading, 0.1, 10) &&
+            allowed(it.align, ["left", "right", "center"]),
+          "Ungültige Texteigenschaften.",
+        );
+        it.html = cleanHTML(it.html!);
+      } else if (it.kind === "timer") {
+        check(
+          inRange(it.seconds, 1, 86400) &&
+            Number.isInteger(it.seconds) &&
+            (it.sound === undefined || typeof it.sound === "boolean"),
+          "Ungültige Timerdauer.",
+        );
+      } else
+        check(
+          allowed(it.shape, [
+            "rect",
+            "round",
+            "ellipse",
+            "triangle",
+            "line",
+            "arrow",
+          ]) &&
+            optionalRange(it.strokeWidth, 0, 4096) &&
+            (it.stroke === undefined || color(it.stroke)),
+          "Ungültige Form.",
+        );
+    }
+    positions.set(
+      s.id,
+      s.items.map((it) => it.id),
+    );
+  }
+  for (const [group, owners] of groups)
+    check(
+      !ids.has(group) && owners.size <= 1,
+      "Ungültige folienübergreifende Gruppe oder ID-Kollision.",
+    );
+  for (const s of d.slides)
+    if (s.order !== undefined) {
+      const visible = new Set([...positions.get(s.id)!, ...globals]);
+      check(
+        Array.isArray(s.order) &&
+          s.order.every((i) => visible.has(i)) &&
+          new Set(s.order).size === s.order.length,
+        "Ungültiger Ebenenverweis.",
+      );
+    }
+  // Drop envelope fields supplied by an external library. A new publication
+  // always gets its revision from the storage adapter.
+  return {
+    version: 2,
+    id: d.id,
+    name: d.name,
+    width: d.width,
+    height: d.height,
+    media: d.media,
+    slides: d.slides,
+  };
+}
+export async function verifiedDoc(
+  raw: unknown,
+  verified = new Map<string, number>(),
+) {
+  const d = readDoc(raw);
+  for (const data of Object.values(d.media)) {
+    if (verified.has(data)) continue;
+    let pages = 0;
+    if (data.startsWith("data:image/")) {
+      const img = new Image();
+      img.src = data;
+      try {
+        await img.decode();
+      } catch {
+        throw Error("Ein eingebettetes Bild lässt sich nicht decodieren.");
+      }
+    } else {
+      const { loadPDF } = await import("./pdf");
+      const bytes = Uint8Array.from(
+        atob(data.slice(data.indexOf(",") + 1)),
+        (c) => c.charCodeAt(0),
+      );
+      const pdf = await loadPDF(bytes);
+      try {
+        pages = pdf.numPages;
+      } finally {
+        await pdf.destroy();
+      }
+    }
+    verified.set(data, pages);
+  }
+  for (const sl of d.slides)
+    for (const obj of sl.items)
+      if (obj.pdfAsset)
+        check(
+          obj.pdfPage! <= verified.get(d.media[obj.pdfAsset])!,
+          "PDF-Seitennummer außerhalb der Quelldatei.",
+        );
+  return d;
+}
+export async function readWorkspace(
+  input: unknown,
+  issues: string[],
+): Promise<Workspace> {
+  const verified = new Map<string, number>();
+
+  const w = input as Workspace;
+  check(
+    w?.version === 1 && Array.isArray(w.entries) && Array.isArray(w.folders),
+    "Bibliotheksmetadaten sind unvollständig.",
+  );
+  const folders: Folder[] = [],
+    entries: Entry[] = [],
+    folderIds = new Set<string>(),
+    docIds = new Set<string>();
+  for (const f of w.folders) {
+    if (
+      f &&
+      id(f.id) &&
+      !folderIds.has(f.id) &&
+      text(f.name) &&
+      text(f.parent)
+    ) {
+      folders.push({ ...f });
+      folderIds.add(f.id);
+    } else issues.push("Ungültiger oder doppelter Ordner übergangen.");
+  }
+  const parents = new Map(folders.map((f) => [f.id, f]));
+  const done = new Set<string>();
+  for (const f of folders) {
+    const seen = new Set<string>();
+    let cursor = f;
+    while (cursor.parent && !done.has(cursor.id)) {
+      seen.add(cursor.id);
+      const next = parents.get(cursor.parent);
+      if (!next || seen.has(next.id)) {
+        issues.push("Ordnerstruktur repariert · " + cursor.name);
+        cursor.parent = "";
+        break;
+      }
+      cursor = next;
+    }
+    for (const k of seen) done.add(k);
+  }
+  for (const e of w.entries) {
+    try {
+      const doc = await verifiedDoc(e.doc, verified);
+      check(!docIds.has(doc.id), "Doppelte Projekt-ID.");
+      docIds.add(doc.id);
+      if (e.folder && !folderIds.has(e.folder))
+        issues.push(
+          doc.name + " · Ordner fehlt. Projekt im Hauptordner verfügbar.",
+        );
+      entries.push({
+        doc,
+        folder: folderIds.has(e.folder) ? e.folder : "",
+        favorite: e.favorite === true,
+        touched: inRange(e.touched, 0, 8640000000000000) ? e.touched : 0,
+      });
+    } catch (err) {
+      issues.push((e?.doc?.name ?? "Unlesbares Projekt") + " · " + String(err));
+    }
+  }
+  let live: Live | null = null;
+  if (w.live)
+    try {
+      const doc = await verifiedDoc(w.live.doc, verified);
+      check(
+        inRange(w.live.index, 0, doc.slides.length - 1) &&
+          Number.isInteger(w.live.index) &&
+          record(w.live.clocks),
+        "Ungültige Sitzung.",
+      );
+      const timers = new Set(
+        doc.slides.flatMap((s) =>
+          s.items.filter((it) => it.kind === "timer").map((it) => it.id),
+        ),
+      );
+      const clocks = Object.fromEntries(
+        Object.entries(w.live.clocks).filter(
+          ([id, c]) =>
+            timers.has(id) &&
+            c &&
+            inRange(c.left, 0, 86400000) &&
+            (c.end === null || inRange(c.end, 0, 8640000000000000)) &&
+            typeof c.finished === "boolean" &&
+            optionalRange(c.span, 0, 86400000),
+        ),
+      );
+      if (!docIds.has(doc.id)) {
+        doc.name += " – Sitzungswiederherstellung";
+        issues.push(
+          "Das Original der lokalen Live-Sitzung fehlt. Eine Arbeitskopie steht zur Wiederherstellung bereit.",
+        );
+        entries.push({
+          doc: structuredClone(doc),
+          folder: "",
+          favorite: false,
+          touched: Date.now(),
+        });
+      }
+      live = { doc, index: w.live.index, clocks };
+    } catch (err) {
+      issues.push("Lokale Live-Sitzung · " + String(err));
+    }
+  return {
+    version: 1,
+    folders,
+    entries,
+    active:
+      live?.doc.id ??
+      (docIds.has(w.active) ? w.active : (entries[0]?.doc.id ?? "")),
+    live,
+  };
+}

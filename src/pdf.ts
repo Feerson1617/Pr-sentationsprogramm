@@ -2,10 +2,13 @@ import type { Doc, Item, Slide } from "./model";
 import { item, slide, slideNumbers, uid } from "./model";
 import workerURL from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 export async function openPDF(file: File) {
+  return loadPDF(new Uint8Array(await file.arrayBuffer()));
+}
+export async function loadPDF(bytes: Uint8Array) {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = workerURL;
   return await pdfjs.getDocument({
-    data: new Uint8Array(await file.arrayBuffer()),
+    data: bytes,
     cMapUrl: new URL("./pdfjs/cmaps/", document.baseURI).href,
     cMapPacked: true,
     standardFontDataUrl: new URL("./pdfjs/standard_fonts/", document.baseURI)
@@ -24,6 +27,17 @@ export async function importPages(
     media: Record<string, string> = {},
     slides: Slide[] = [],
     items: Item[] = [];
+  const { dataUrl } = await import("./storage");
+  const source = await dataUrl(
+    new Blob([new Uint8Array(await pdf.getData())], {
+      type: "application/pdf",
+    }),
+  );
+  const existing = Object.entries(doc.media).find(
+    ([, data]) => data === source,
+  )?.[0];
+  const pdfAsset = existing ?? uid();
+  if (!existing) media[pdfAsset] = source;
   for (const n of pages) {
     const page = await pdf.getPage(n + 1);
     const original = page.getViewport({ scale: 1 });
@@ -45,6 +59,8 @@ export async function importPages(
       h = original.height * scale;
     const it = item("image", {
       asset: id,
+      pdfAsset,
+      pdfPage: n + 1,
       w,
       h,
       x: (doc.width - w) / 2,

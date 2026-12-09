@@ -52,6 +52,7 @@ import { dataUrl, exportProject, cleanHTML } from "./storage";
 import { SlideSurface } from "./SlideView";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
+import { cleanMedia, startupIssues } from "./storage";
 import { Library } from "./Library";
 import {
   Modal,
@@ -63,12 +64,6 @@ import {
 } from "./ui";
 import { Presenter } from "./Presenter";
 import { printReady, openPDF, importPages } from "./pdf";
-declare global {
-  interface Window {
-    folioDesktop?: { savePDF: (name: string) => Promise<boolean> };
-  }
-}
-
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -113,6 +108,29 @@ export function App({ initial }: { initial: Workspace }) {
     pdfFile = useRef<HTMLInputElement>(null),
     printRoot = useRef<HTMLDivElement>(null);
   const liveMode = !!live;
+  const [external, setExternal] = useState(false);
+  useEffect(() => {
+    if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
+    const api = window.folioDesktop;
+    if (!api?.changed) return;
+    let active = true;
+    async function check() {
+      try {
+        const changed = await api!.changed();
+        if (active) setExternal(changed);
+      } catch (e) {
+        if (active) report(e);
+      }
+    }
+    const timer = setInterval(check, 5000);
+    window.addEventListener("focus", check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, []);
+
   const [tablet, setTablet] = useState(window.innerWidth < 1040);
   useEffect(() => {
     const m = matchMedia("(max-width: 1039px)");
@@ -123,12 +141,23 @@ export function App({ initial }: { initial: Workspace }) {
   const showProps = liveMode ? tools : (props ?? !tablet);
   const [context, setContext] = useState<{
     type: "item" | "slide";
+    hits: string[];
     x: number;
     y: number;
   } | null>(null);
   function openContext(type: "item" | "slide", x: number, y: number) {
     setMenu("");
-    setContext({ type, x, y });
+    const hits = [
+      ...new Set(
+        document
+          .elementsFromPoint(x, y)
+          .map(
+            (el) => el.closest<HTMLElement>(".paper [data-item]")?.dataset.item,
+          )
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    setContext({ type, x, y, hits });
   }
   function contextAction(a: string) {
     action(a);
@@ -233,7 +262,7 @@ export function App({ initial }: { initial: Workspace }) {
           )
         )
           throw Error("Bitte PNG, JPG, WebP oder SVG auswählen.");
-        const src = await dataUrl(file),
+        const src = cleanMedia(await dataUrl(file)),
           img = new Image();
         img.src = src;
         await img.decode();
@@ -329,15 +358,46 @@ export function App({ initial }: { initial: Workspace }) {
     if (!r) return;
     try {
       const pages = slideNumbers(r.pages, d.slides.length);
-      setPrint({ doc: d, pages });
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve()),
-      );
-      if (!printRoot.current)
-        throw Error("Druckansicht konnte nicht aufgebaut werden.");
-      await printReady(printRoot.current);
-      if (window.folioDesktop) await window.folioDesktop.savePDF(d.name);
-      else window.print();
+      async function render(document: Doc, indices: number[]) {
+        setPrint({ doc: document, pages: indices });
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        if (!printRoot.current)
+          throw Error("Druckansicht konnte nicht aufgebaut werden.");
+        await printReady(printRoot.current);
+      }
+      const api = window.folioDesktop;
+      if (
+        api?.printLayers &&
+        d.slides.some((sl) => sl.items.some((it) => it.pdfAsset))
+      ) {
+        let bytes: Uint8Array | undefined;
+        try {
+          const { planPrint, compose } = await import("./pdf-compose");
+          const plan = planPrint(d, pages);
+          // Each DOM slice contains the resolved stack, including inherited items.
+          const slices = plan.slices.map((sl) => ({
+            ...sl,
+            items: sl.items.map((it) => ({ ...it, global: false })),
+          }));
+          await render(
+            { ...d, slides: slices },
+            slices.map((_, i) => i),
+          );
+          bytes = await compose(d, plan, await api.printLayers());
+        } catch {
+          await render(d, pages);
+          report(
+            "Diese PDF-Auswahl verwendet für importierte Seiten die hochauflösende Vorschau.",
+          );
+        }
+        await api.savePDF(d.name, bytes);
+      } else {
+        await render(d, pages);
+        if (api) await api.savePDF(d.name);
+        else window.print();
+      }
     } catch (e) {
       report(e);
     } finally {
@@ -517,7 +577,7 @@ export function App({ initial }: { initial: Workspace }) {
       </button>
       <button
         onClick={() => {
-          exportProject(doc);
+          void exportProject(doc).catch(report);
           setMenu("");
         }}
       >
@@ -632,6 +692,16 @@ export function App({ initial }: { initial: Workspace }) {
               <FolderOpen />
               Materialbibliothek
             </button>
+            {external && (
+              <button
+                className="sync-notice"
+                onClick={async () => {
+                  if (await st.flush()) window.location.reload();
+                }}
+              >
+                Dateiänderungen laden
+              </button>
+            )}
             <ChevronRight className="crumb-sep" />
             <button
               className="crumb-doc"
@@ -867,6 +937,34 @@ export function App({ initial }: { initial: Workspace }) {
               ? slideMenu
               : it && (
                   <>
+                    {context.hits.length > 1 && (
+                      <details>
+                        <summary>Element hier auswählen</summary>
+                        {context.hits.map((id, n) => {
+                          const obj = st.stack.find((i) => i.id === id);
+                          if (!obj) return null;
+                          const label =
+                            obj.kind === "text"
+                              ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
+                              : {
+                                  shape: "Form",
+                                  timer: "Countdown",
+                                  image: obj.pdfAsset ? "PDF-Seite" : "Bild",
+                                }[obj.kind];
+                          return (
+                            <button
+                              key={id}
+                              onClick={() => {
+                                st.select(id);
+                                setContext(null);
+                              }}
+                            >
+                              {n + 1} · {label}
+                            </button>
+                          );
+                        })}
+                      </details>
+                    )}
                     <LayerButtons locked={it.locked} act={contextAction} />
                     <button onClick={() => contextAction("lock")}>
                       {it.locked ? "Entsperren" : "Fixieren"}
@@ -989,6 +1087,8 @@ export function App({ initial }: { initial: Workspace }) {
         />
         {library && !liveMode && (
           <Library
+            external={external}
+            flush={st.flush}
             w={w}
             update={st.update}
             close={() => setLibrary(false)}

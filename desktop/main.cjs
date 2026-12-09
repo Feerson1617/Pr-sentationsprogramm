@@ -10,7 +10,8 @@ const {
 } = require("electron");
 const { join, resolve, sep, extname } = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { writeFile } = require("node:fs/promises");
+const { atomic } = require("./library.cjs");
+const { dirname, basename } = require("node:path");
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "folio",
@@ -95,23 +96,57 @@ if (!app.requestSingleInstanceLock()) {
         { role: "windowMenu" },
       ]),
     );
-    ipcMain.handle("save-pdf", async (e, name) => {
-      if (
-        e.sender !== main?.webContents ||
-        e.senderFrame.url !== "folio://studio/index.html"
-      )
-        throw Error("Unbekannte Ansicht.");
+    const handle = (channel, fn) =>
+      ipcMain.handle(channel, async (e, ...args) => {
+        if (
+          e.sender !== main?.webContents ||
+          e.senderFrame.url !== "folio://studio/index.html"
+        )
+          throw Error("Unbekannte Ansicht.");
+        return fn(...args);
+      });
+    require("./library-ipc.cjs").attachLibrary({
+      app,
+      dialog,
+      handle,
+      window: () => main,
+    });
+    const printOptions = {
+      printBackground: true,
+      preferCSSPageSize: true,
+      displayHeaderFooter: false,
+    };
+    handle("print-layers", async () => {
+      const color = main.getBackgroundColor();
+      main.setBackgroundColor("#00000000");
+      try {
+        return await main.webContents.printToPDF({
+          ...printOptions,
+          printBackground: false,
+        });
+      } finally {
+        main.setBackgroundColor(color);
+      }
+    });
+    handle("save-project", async (name, data) => {
+      const result = await dialog.showSaveDialog(main, {
+        defaultPath: String(name).replace(/[/\\:]/g, "-") + ".folio",
+        filters: [{ name: "Folio-Projekt", extensions: ["folio"] }],
+      });
+      if (!result.canceled && result.filePath)
+        await atomic(dirname(result.filePath), basename(result.filePath), data);
+    });
+    handle("save-pdf", async (name, composed) => {
       const { canceled, filePath } = await dialog.showSaveDialog(main, {
         defaultPath: String(name).replace(/[/\\:]/g, "-") + ".pdf",
         filters: [{ name: "PDF", extensions: ["pdf"] }],
       });
       if (canceled || !filePath) return false;
-      const bytes = await main.webContents.printToPDF({
-        printBackground: true,
-        preferCSSPageSize: true,
-        displayHeaderFooter: false,
-      });
-      await writeFile(extname(filePath) ? filePath : filePath + ".pdf", bytes);
+      const bytes = composed
+        ? Buffer.from(composed)
+        : await main.webContents.printToPDF(printOptions);
+      const target = extname(filePath) ? filePath : filePath + ".pdf";
+      await atomic(dirname(target), basename(target), bytes);
       return true;
     });
     create();

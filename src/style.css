@@ -1023,7 +1023,7 @@ fieldset {
     height: auto !important;
     overflow: visible !important;
     margin: 0 !important;
-    background: white !important;
+    background: transparent !important;
   }
   .studio,
   dialog,
@@ -1463,4 +1463,36 @@ fieldset {
 .menu-toggle {
   margin: 2px 6px 6px;
   padding: 4px 0;
+}
+.storage-options {
+  margin: 0.5rem 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.storage-options summary {
+  cursor: pointer;
+}
+.storage-options small {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 0.5rem 0;
+}
+.storage-options div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.sync-notice {
+  font-size: 0.8rem;
+  color: var(--ink);
+  background: var(--selection, #e5ede6);
+  padding: 0.35rem 0.5rem;
+}
+.context-menu details {
+  max-height: 38vh;
+  overflow-y: auto;
+}
+.context-menu summary {
+  cursor: pointer;
+  padding: 7px 10px;
 }

@@ -14,6 +14,17 @@ for (const pkg of [
   "lucide-react",
   "idb-keyval",
   "pdfjs-dist",
+  "pdf-lib",
+  "@pdf-lib/standard-fonts",
+  "@pdf-lib/upng",
+  "pako",
+  "tslib",
+  "@fontsource/atkinson-hyperlegible",
+  "@fontsource/source-serif-4",
+  "@fontsource/barlow-condensed",
+  "@fontsource/ibm-plex-mono",
+  "@fontsource/nunito",
+  "@fontsource/stix-two-text",
 ]) {
   const source = "node_modules/" + pkg;
   const dest = "public/legal/" + pkg;

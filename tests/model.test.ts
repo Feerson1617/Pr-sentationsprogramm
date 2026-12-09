@@ -163,3 +163,14 @@ test("Auch folienübergreifende Widgets nehmen am normalen Stapel teil", () => {
   );
   assert.equal(next.items.length, 1);
 });
+test("Fortschrittsring verteilt eine spontane Zeitkorrektur über die Gesamtdauer", () => {
+  const start = clockAction(undefined, 120, 0, "toggle");
+  const longer = clockAction(start, 120, 60000, "adjust", 60);
+  assert.equal(remaining(longer, 120, 60000) / longer.span!, 2 / 3);
+  const shorter = clockAction(longer, 120, 60000, "adjust", -80);
+  assert.equal(remaining(shorter, 120, 60000) / shorter.span!, 0.4);
+  const paused = clockAction(shorter, 120, 61000, "toggle");
+  assert.equal(paused.span, shorter.span);
+  assert.equal(clockAction(paused, 120, 62000, "reset").left, 120000);
+  assert.equal(clockAction(start, 120, 130000, "adjust", 12).span, 12000);
+});

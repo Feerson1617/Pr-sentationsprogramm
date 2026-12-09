@@ -7,6 +7,7 @@ const profile = await mkdtemp(join(tmpdir(), "folio-electron-test-"));
 await mkdir("evidence", { recursive: true });
 const app = await _electron.launch({
   executablePath: process.env.ELECTRON_PATH,
+  env: { ...process.env, FOLIO_TEST_DOCUMENTS: join(profile, "Dokumente") },
   args: [
     "--user-data-dir=" + profile,
     ...(process.env.FOLIO_CONTAINER_TEST === "1"

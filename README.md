@@ -27,12 +27,14 @@ Der Folienstreifen und die Seitenleiste lassen sich vollständig einklappen. Ihr
 
 ## Dateien und PDF
 
-Die Anwendung speichert im lokalen App-Profil, die Browserfassung im Speicher des verwendeten Browserprofils. Der Speicherindikator oben meldet den lokalen Schreibstatus. Eine unterbrochene Live-Sitzung wird beim nächsten Start wieder geöffnet. Für ein unabhängiges Backup oder einen Gerätewechsel ein **Projekt exportieren**. Die Datei mit Endung `.folio` enthält auch die Bilddaten.
+Die Desktopfassung speichert eigenständige Präsentationsdateien im gewählten Materialordner. Beim ersten Start übernimmt sie bestehende IndexedDB-Daten nach einer unabhängigen Sicherung. Unter **Materialbibliothek → Bibliotheksordner und Sicherungen** lassen sich der Ordner wechseln und eine gesamte Sammlung sichern oder wiederherstellen. Der Ordner kann auf der lokalen Platte oder in iCloud Drive liegen. Der Speicherindikator meldet den lokalen Schreibstatus. Die Browserfassung verwendet weiterhin die Bibliothek ihres Browserprofils. [Anleitung zu Speicherung, Migration und Gerätewechsel](docs/Speicherung.md)
 
-**PDF** in der rechten Seitenleiste öffnet die Seitenauswahl. Ein leerer Bereich übernimmt das gesamte PDF. Eingaben wie `1, 3-5` wählen einzelne Seiten. Importierte Seiten können neue Folien oder frei platzierbare Bildobjekte werden. **PDF exportieren** steht im Menü **Mehr** oben rechts und direkt an jeder Präsentation in der Bibliothek zur Verfügung. In der Browserfassung im Druckdialog „Als PDF speichern“ wählen.
+Unter **PDF** einzelne Seiten oder ein ganzes Dokument als neue Folien oder frei platzierbare Elemente einfügen. Beim erneuten Export kann Electron Originalseiten und Folio-Inhalte in ihrer Ebenenreihenfolge zusammensetzen. **PDF exportieren** steht auch direkt an der Präsentation in der Bibliothek zur Verfügung. Im Browser den Chromium-Druckdialog verwenden. [Schriften, PDF-Qualität und Ersatzdarstellung](docs/Schriften-und-PDF.md)
 
 ## Dokumentation und Prüfungen
 
+- [Soll-Ist-Matrix aller Entwicklungsaufträge](docs/Soll-Ist-Matrix.md)
+- [Start des eigenständigen Browserprüfpakets](docs/Browserstart.md)
 - [Funktionsumfang und nächste Entwicklungsschritte](docs/Entwicklungsstand.md)
 - [Dokumentenmodell, Sitzungszustand und Widget-Layout](docs/Architektur.md)
 - [Verbindlicher Integrationsplan für HTML-Anwendungen](docs/HTML-Anwendungen.md)
@@ -47,6 +49,9 @@ npm run test:ui
 npm run test:layout
 npm run test:desktop
 npm run test:camera
+npm run test:validation
+npm run test:timers
+npm run test:roundtrip
 ```
 
 Die Browserprüfung verwendet Chromium und FFmpeg und schreibt PDFs, Laufzeitbilder und eine Bildschirmaufnahme nach `evidence/`. Unter Linux wird Chromium unter `/usr/bin/chromium` gesucht. Auf anderen Systemen `CHROMIUM_PATH` auf die lokale ausführbare Chrome- oder Chromium-Datei setzen. Für den Desktoptest muss eine Electron-Laufzeit installiert sein (`npx --no-install install-electron` oder `ELECTRON_PATH`). Der Desktoptest verwendet ein isoliertes Testprofil.

@@ -1,47 +1,38 @@
-# Prüfbericht zur Entwicklungsfassung
+# Prüfbericht zu Folio 0.2.0
 
-## Nutzbare Folienfläche
+Ausgangspunkt war der auf GitHub bestätigte Stand `c299ecb2333b3666676046859873e974ddccb982`. Die vollständige Kennung der geprüften Lieferfassung steht in jedem ZIP in `COMMIT.txt`. Die Programme liefen auf einem Linux-x86-64-System mit Chromium und Electron. Native Dateidialoge bekamen im automatisierten Test ein temporäres Zielverzeichnis. Alle Prüfmaterialien wurden dort neu angelegt. Die beigefügten Bilder und Videos stammen aus laufenden Programmfenstern.
 
-Gemessen wurde die tatsächlich gezeichnete Folie über ihr DOM-Rechteck, jeweils mit demselben Beispielprojekt, Chromium und automatischer Einpassung. Die Vergleichsbasis ist der Commit `3f6bd40` mit linkem Folienstreifen, Titelbereich und schwebender Werkzeugleiste. Die Kennung der geprüften Lieferfassung steht in `COMMIT.txt` beider ZIP-Pakete.
-
-| Fenster in CSS-Pixeln | Folie vorher | Folie überarbeitet | Gewinn an Fläche |
-| --- | ---: | ---: | ---: |
-| 1440 × 900 | 901 × 507 | 1186 × 667 | 73 % |
-| 1280 × 800 | 801 × 451 | 1030 × 579 | 65 % |
-| 1024 × 768 | 824 × 464 | 998 × 561 | 47 % |
-| 820 × 620 | 613 × 345 | 800 × 450 | 70 % |
-
-Die Zuwächse sind aus ungerundeten Flächen berechnet. Bei den beiden großen Fenstern war die rechte Leiste in beiden Fassungen geöffnet. Die beiden kleineren Fenster wurden jeweils mit der voreingestellten eingeklappten rechten Leiste geprüft. Die Zeichnung bleibt proportional. Bei 1440 × 900 waren der untere Folienstreifen 76 Pixel hoch und die rechte Seitenleiste 218 Pixel breit. Beim Einklappen und Wiederöffnen kehrte die Folie auf ihre vorherigen Maße zurück.
-
-Die vier Vorher-/Nachher-Paare sind echte Laufzeitaufnahmen. Die beiden größeren Fenster repräsentieren typische logische Arbeitsgrößen eines 13-Zoll-Notebooks. Display-Skalierung und Touch-Präzision am physischen Gerät stehen zur Abnahme aus.
-
-## Durchgeführte Prüfungen
-
-| Prüfung | Beobachtung |
+| Prüfung | Beobachtung und Nachweis |
 | --- | --- |
-| Build und Kernmodell | TypeScript und Vite erfolgreich. 13 Modelltests bestanden. Geprüft wurden Sitzungstrennung, drei Abschlussentscheidungen, Zeitkorrekturen und Ablauf bei null, Gruppenidentitäten, Ebenenschritte, folienübergreifende Widgets, Ordner und PDF-Seitenwahl. |
-| Editor und Bibliothek | Echte Chromium-Bedienung für Textformatierung, Fixieren, Gruppen, Duplikat, Undo/Redo, Projektdatei-Rundlauf mit Bilddaten, abgewiesene Fremdversion, Ordner, Suche, Favoriten und erneutes Öffnen. |
-| Layout und Ebenen | Ziehen von Miniaturen, Duplizieren und Löschen im Kontextmenü, automatisches Scrollen bei 26 Folien, Ein-/Ausklappen, vertikales Scrollen der Eigenschaften, Hintergrundbild und Farbauswahl. Alle vier Ebenenaktionen am Element geprüft. Auswahlwechsel hielt die Foliengröße stabil. |
-| Live und Countdown | Spontane Folie und Text, Werkzeugwechsel, Start und Resize während des Laufens, Rückkehr zur runden Ansicht, Wiederaufweiten, direkte Minuten-/Sekundenanpassung und Haltewiederholung mit simulierten Touch-Ereignissen. Die Endzeit blieb bei Folienwechsel und Neuladen erhalten. Nach Loslassen blieb die Zeitkorrektur stehen. Die vier Tasten wurden in ihrer tatsächlichen Bildschirmgröße gemessen. |
-| PDF | Bibliotheksexport mit fünf Seiten, Seiten 1 und 3 erneut als Folien importiert und mit Text überlagert. Ein nativer Electron-Export der Auswahl 2 und 4 ergab zwei 16:9-Seiten mit der erwarteten Reihenfolge und extrahierbarem Text. Zusätzlich zwei 4:3-Seiten exportiert und gerastert. Die Pixel in der Überlappungszone hatten auf Seite 1 die erwartete rote und auf Seite 2 die erwartete blaue Farbe. |
-| Desktop und zweites Fenster | Das gepackte `app.asar` lief mit der Linux-Ausgabe derselben Electron-Version. Lokales App-Protokoll, Beispielmedien, nativer PDF-Pfad, Fensteröffnung und synchrone Navigation über die Referentenansicht erfolgreich. Der Test setzte das Ziel des Dateidialogs automatisch. |
-| Offline und Leistung | Präsentation im Browser bei abgeschaltetem Netzwerk fortgesetzt und eingebettete Bilder decodiert. Lokale Stichprobe mit 50 Folien und 16 geprüften Wechseln. Messbedingungen und Zeiten stehen in `Performance.txt`. |
-| Kameraprototyp | Mit synthetischer Chromium-Videoquelle Kamera geöffnet, Frame eingefroren und alle Tracks getrennt. Das Standbild blieb pixelgleich. |
-| Apple-Silicon-Paket | Offizielles Electron-Archiv gegen die Prüfsumme der installierten Electron-Version geprüft, ARM64-Bundle gebaut und ad hoc signiert. Bei 15 Mach-O-Dateien stimmten die Hashes aller 53.237 signierten Code-Seiten. Hauptprogramm, Info.plist, Ressourcenverzeichnis und versiegeltes Anwendungsarchiv wurden geprüft. |
+| Upgrade aus der Vorgängerversion | Tatsächliche Electron-Fassung von `c299ecb2` im isolierten Profil gestartet. Beispiel über die Oberfläche umbenannt, einen beschädigten Eintrag hinzugefügt, geschlossen und in Folio 0.2.0 geöffnet. Unveränderten IndexedDB-Ausgangsstand und gespeicherte Rohsicherung vollständig verglichen. Fünf Folien und Bild erhalten, fehlerhafter Eintrag gemeldet. Zweiter Start ohne erneute Migration. `Migration.txt` |
+| Kern und Dateisystem | 22 automatisierte Tests einschließlich Migration mit 1 bzw. 180 Projekten, zwölf rotierenden Sicherungen, Rücklesen, gesperrtem Speicherziel, simuliertem ENOSPC, unvollständiger temporärer Datei, beschädigter Sitzung, verschobener Datei und iCloud-Platzhalter. Getrennte lokale Verzeichnisse wurden unabhängig bearbeitet und anschließend zusammengeführt. Beide Revisionen blieben erhalten. Wiederaufnahme einer Live-Sitzung bei inzwischen verändertem Original geprüft. `Kerntests.txt` |
+| Validierung | 16 fehlerhafte Projektimporte über den echten Dateieingang abgewiesen. Bereinigtes HTML und SVG nach dem Neustart im gespeicherten Projekt kontrolliert. Beschädigtes Einzelprojekt, zyklische Ordner, fehlende Eltern und ungültige Zuordnungen zusammen mit gesunden Projekten geöffnet. `Validierung.txt` |
+| Unterricht | „Wasser untersuchen“ und „Wetterkarten lesen“ über die grafische Oberfläche erstellt. Textabschnitt per Tastatur gewählt und über die Symbolleiste fett formatiert. SVG importiert und zugeschnitten, PDF als Element und als Folie eingesetzt, Form und Timer ergänzt. Verdecktes Objekt über das Kontextmenü ausgewählt. Ausblenden, Einblenden, Kopieren, Einfügen, Rückgängig und Positionseingabe bedient. Nach echtem Prozessneustart blieben Formatierung und neun Folien erhalten. Zehnseitige Unterrichtsfassung gesondert gespeichert. `Unterrichtstest.txt`, `Unterricht-erstellen.webm` |
+| Bibliothekstransfer | Ein Projekt über den nativen Speicherdialog exportiert, in einen zweiten Ordner gewechselt, Datei über die Bibliothek importiert und wieder geöffnet. Unabhängige Gesamtsicherung erstellt, über die Oberfläche in einen weiteren Ordner wiederhergestellt und Unterrichtsfassung geöffnet. `Unterricht-bis-Wiederherstellung.webm`, `Beispielbibliothek/`, `Wasser-untersuchen.folio` |
+| PDF mit Ebenen | Zwei Quellseiten mit unterschiedlichen Seitenformaten, Text und Vektorflächen, eine mit 90° Seitendrehung. Nach erneutem Druck Text beider Quellseiten und der Folio-Überlagerung mit Poppler extrahiert. Beim Bildvergleich von Editor und gerastertem Export betrug die mittlere Abweichung rund 2,1 von 255 Kanalstufen einschließlich der im Editor sichtbaren Timertasten. Ein separater 4:3-Test verglich gezielt die Farben überlagerter Formen nach einem Ebenenwechsel. `Unterricht-Vektor.pdf`, `Vektor-Vergleich.png`, `Ebenen-4zu3.pdf` |
+| Reales Canva-PDF | „Présentation RH“, 11 Seiten, 7.923.556 Bytes, PDF-Metadaten für Creator und Producer jeweils Canva. Seiten 1 und 3 ausgewählt und direkt aus der Bibliothek gedruckt. Originaltext im Export gefunden. SHA-256 der Quelle `6b33f6f7756a65b5e9a99b7e7b996d9b7419b46e593e68e64c8d48409a978bc6`. Git-Blob `fb39d5c24598cc3b4b4442795e01d68fdbdd2026`. [Quelle](https://github.com/NassimEH/Presentation-Femmes-Entreprise) |
+| Typografie | Alle acht Familien in Chromium aus lokalen Dateien geladen, darunter reguläre und fette Darstellung mit Umlauten, ß, µ und ±². Griechischen Schriftsatz für STIX geladen. Bestehende Georgia-Auswahl durch Import und Wiederöffnen erhalten. Echter plattformübergreifender Pixelvergleich steht aus. |
+| Live und Countdown | Alle drei Abschlussentscheidungen, Referentenfenster, neue Folien, Echtzeit-Resize, wiederholte Touch-Schritte, mindestens 44 CSS-Pixel große Plus-/Minus-Tasten beim aufgeklappten Layout, Ein-/Ausblenden und Sitzung nach Neuladen geprüft. Zwei laufende globale Timer auf eine andere Folie mitgenommen und hinter einem zweiten Browsertab über den Nullpunkt gewartet. Eine Uhr beendet, andere fortgesetzt und zurückgesetzt. `Oberflaechentests.txt`, `Mehrere-Timer.txt`, `Live-Countdown.webm` |
+| Desktop und Paket | Das macOS-Anwendungsarchiv `app.asar` mit der versionsgleichen Linux-Electron-Laufzeit gestartet. Lokales Protokoll, PDF-Datei und echtes zweites Fenster geprüft. Apple-Silicon-Bundle für macOS ab 12 laut Manifest, ad hoc signiert. SHA-256-Prüfung aller 53.237 signierten Code-Seiten in 15 ARM64-Dateien, Info.plist, Ressourcenverzeichnis und app.asar. `Electron-Test.txt`, `macOS-Bundle.txt` |
+| Offline und Kamera | Der entpackte Browserbuild wird mit Python in einem eigenen Linux-Netzwerkraum mit ausschließlich Loopback geprüft. Der Prüfablauf kontrolliert alle Build-Prüfsummen, lokale Schriften, PDF-Worker und WASM. Ergebnis und Commit stehen unter `Offline-Paket.txt`. Der bestehende Kameraprototyp erhielt separat einen synthetischen Videostream. Standbild nach Trennung pixelgleich. `Kameratest.txt` |
 
-## Nachweise im Sichtprüfungspaket
+## Folienfläche
 
-- `Vorher-*.png`, `Nachher-*.png` und die zugehörigen JSON-Dateien enthalten die unteren und oberen Vergleichswerte.
-- `Editor-und-Ebenen.webm` zeigt die neue Bedienfläche und das Anordnen. `Live-Countdown.webm` zeigt den Layoutwechsel und die Zeitbedienung. `Unterrichtsfassung.webm` zeigt das Speichern als eigene Fassung.
-- Die nummerierten Screenshots zeigen Editor, Bibliothek, Live-Ansicht, breiten Countdown, kleines Fenster, Referentenansicht, Ebenensteuerung und dunkle Systemdarstellung.
-- `Beispiel-Licht-und-Schatten.pdf`, `Desktop-Auswahl.pdf` und `Ebenen-4zu3.pdf` sind Ausgaben der laufenden Anwendung. Die Textprotokolle dokumentieren die jeweiligen Prüfläufe.
+Die Folie wurde bei automatischer Einpassung in CSS-Pixeln gemessen. Die Spalte für `c299ecb2` stammt aus dem damaligen Sichtprüfungspaket. „Nachher“ enthält aktuelle Laufzeitaufnahmen. Die Figur „Licht und Schatten“ bleibt vollständig sichtbar. Die beiden kleineren Fenster öffnen die rechte Leiste eingeklappt. Auf dem großen Desktop misst sie 218 Pixel, der Filmstreifen 76 Pixel. Dark Mode verändert die Oberfläche und erhält die Farben der Folie.
 
-## Bekannte Grenzen und reale Abnahme
+| Fenster | c299ecb2 | Folio 0.2.0 |
+| --- | --- | --- |
+| 1440 × 900 | 1186 × 667 | 1186 × 667 |
+| 1280 × 800 | 1030 × 579 | 1030 × 579 |
+| 1024 × 768 | 998 × 561 | 998 × 561 |
+| 820 × 620 | 800 × 450 | 800 × 450 |
 
-Die Cloud-Maschine läuft unter Linux x86-64. Der Start des ARM64-Bundles auf macOS, Gatekeeper, physischer Beamer, Zwei-Monitor-Vollbild, akustisches Signal im Klassenraum, macOS-Ruhezustand und echte Smartboard-Haltegesten benötigen einen Gerätetest. Die App hat eine Ad-hoc-Signatur. Eine Developer-ID-Signatur und Notarisierung für die allgemeine Weitergabe stehen aus. Der Linux-Cross-Build unterstützt den macOS-spezifischen zusätzlichen ASAR-Integritätsdigest im Framework nicht. Das allgemeine CMS-Prüfkommando von rcodesign meldete für die Ad-hoc-Signatur einen fehlenden CMS-Inhalt. Die oben beschriebenen SHA-256-Prüfungen wurden separat durchgeführt.
+## Nachstellen
 
-Der Sitzungs-Wiederanlauf wurde mit Neuladen getestet. Ein plötzlicher Stromverlust mitten im Schreibvorgang und die Wiederherstellung einer beschädigten realen Bibliothek wurden nicht nachgestellt. Timer verwenden absolute Wanduhrzeit. Eine manuelle Änderung der Systemzeit während des Unterrichts kann die Restzeit verändern.
+Nach `npm ci` und `npm run build` die Tests aus der README ausführen. Für Electron unter Linux ist eine grafische Sitzung erforderlich. `ELECTRON_PATH` kann die Electron-Binärdatei vorgeben. Die Option `FOLIO_CONTAINER_TEST=1` ist für den isolierten Testcontainer bestimmt. Für die PDF-Pixelprüfung werden Poppler, Python und Pillow benötigt, für die Videos FFmpeg. Mit `FOLIO_CANVA_PDF` auf die oben identifizierte Quelldatei erweitert sich `npm run test:roundtrip` um den Canva-Rundlauf. Für `npm run test:migration` verweist `FOLIO_LEGACY_APP` auf einen separat gebauten Checkout von `c299ecb2`. Der Start des ausgelieferten Browsers ist in `START.md` des Browserpakets beschrieben.
 
-Importierte PDF-Seiten sind eingebettete Rasterbilder. Editierbarer Text und Vektoren bleiben bei nativ in Folio erstellten Inhalten erhalten. Sehr große, verschlüsselte oder ungewöhnlich komplexe Fremd-PDFs sowie ein reales Canva-Exportkorpus wurden in dieser Runde nicht qualifiziert. Sechs der acht angebotenen Schriftfamilien setzen lokale Systemschriften voraus.
+## Abnahme auf Geräten
 
-Die HTML-Anwendungsbibliothek, laufende WebGL-Anwendungen und Mikrofonmessung in Savannenruhe sind für eine spätere Entwicklungsrunde spezifiziert. Reale Laufzeittests für diese Integration stehen noch aus. Auch die Netzwerkkopplung von iPhone/iPad und eine Beobachtungsstudie mit Lehrkräften sind offen.
+Der Start und die Installation des Mac-Bundles, Gatekeeper, Ruhezustand und tatsächliche Konfliktlieferung von iCloud Drive benötigen Apple-Hardware. Der Linux-Cross-Build unterstützt den zusätzlichen macOS-ASAR-Integritätsdigest im Electron Framework nicht. Das Bundle hat eine Ad-hoc-Signatur. Eine kostenpflichtige Developer-ID oder Apple-Notarisierung war nicht Bestandteil des Builds. Die Laufzeitwarnung von Poppler über einen nicht beschreibbaren Fontconfig-Cache steht im vollständigen Testprotokoll. Seitenvergleich und Textextraktion liefen durch.
+
+Ein physisches Smartboard, Beamer, Zwei-Monitor-Vollbild, Unterrichtslautstärke, echter Stromausfall und die Bedienung durch eine bisher unbeteiligte Lehrkraft stehen aus. Die Tests simulierten Dateilieferung, Platzhalter und Schreibfehler kontrolliert. Sie belegen keine erfolgreiche iCloud-Synchronisierung zwischen echten Macs. Das reale Canva-Muster deckt einen Exporttyp ab. PDF-Annotationen, Sonderfarbräume, Transparenz, riesige Medienbestände und entfernte Provider-Volumes benötigen ein umfangreicheres Prüfkorpus. Die Windows-Version und der iPad-Player sind keine Lieferziele dieser Runde.

@@ -189,7 +189,12 @@ export function Countdown({
             strokeLinecap="round"
             strokeDasharray={c}
             strokeDashoffset={
-              c * (1 - Math.min(1, left / ((it.seconds ?? 300) * 1000)))
+              c *
+              (1 -
+                Math.min(
+                  1,
+                  left / Math.max(1, clock?.span ?? (it.seconds ?? 300) * 1000),
+                ))
             }
             transform="rotate(-90 100 100)"
           />

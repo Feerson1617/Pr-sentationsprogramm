@@ -107,7 +107,7 @@ function NumberField({
         onBlur={(e) => {
           const n = e.target.valueAsNumber;
           if (Number.isFinite(n))
-            set(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)));
+            set(Math.min(max ?? 1e6, Math.max(min ?? -1e6, n)));
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
@@ -206,6 +206,11 @@ export function Inspector({
                           value={it.font}
                           onChange={(e) => patch({ font: e.target.value })}
                         >
+                          {it.font && !fonts.includes(it.font) && (
+                            <option value={it.font}>
+                              {it.font} (Systemschrift)
+                            </option>
+                          )}
                           {fonts.map((f) => (
                             <option key={f}>{f}</option>
                           ))}
@@ -308,7 +313,9 @@ export function Inspector({
                         value={it.seconds ?? 300}
                         min={1}
                         max={86400}
-                        set={(seconds) => patch({ seconds })}
+                        set={(seconds) =>
+                          patch({ seconds: Math.round(seconds) })
+                        }
                       />
                       <Swatches
                         value={it.color}

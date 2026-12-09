@@ -1,95 +1,145 @@
 import { createStore, get, set } from "idb-keyval";
-import DOMPurify from "dompurify";
-import { type Doc, type Workspace } from "./model";
+import { type Doc, type Workspace, type Entry, blank } from "./model";
+import type { Delta } from "./desktop";
+import { readDoc, readWorkspace } from "./validation";
+export { cleanHTML, readDoc, cleanMedia } from "./validation";
 const store = createStore("folio-studio-v1", "workspace");
-export const cleanHTML = (html: string) =>
-  DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: [
-      "b",
-      "strong",
-      "i",
-      "em",
-      "u",
-      "s",
-      "br",
-      "p",
-      "div",
-      "ul",
-      "ol",
-      "li",
-      "span",
-      "font",
-    ],
-    ALLOWED_ATTR: ["color", "face", "size"],
-  });
-export function readDoc(value: unknown): Doc {
-  const d = structuredClone(value) as Doc;
-  const str = (s: unknown) => typeof s === "string";
-  const num = (n: unknown) => typeof n === "number" && Number.isFinite(n);
-  const ids = new Set<string>();
-  const checkId = (id: unknown) =>
-    str(id) && !!id && !ids.has(id as string) && !!ids.add(id as string);
-  if (
-    d?.version !== 1 ||
-    !checkId(d.id) ||
-    !str(d.name) ||
-    !num(d.width) ||
-    !num(d.height) ||
-    d.width <= 0 ||
-    d.height <= 0 ||
-    !d.media ||
-    typeof d.media !== "object" ||
-    !Array.isArray(d.slides) ||
-    !d.slides.length
-  )
-    throw Error("Unbekanntes oder beschädigtes Folio-Projekt.");
-  for (const data of Object.values(d.media))
-    if (
-      !str(data) ||
-      !/^data:image\/(?:png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/.test(
-        data,
-      )
-    )
-      throw Error("Ungültige Bilddaten.");
-  for (const s of d.slides) {
-    if (!checkId(s.id) || !str(s.name) || !str(s.bg) || !Array.isArray(s.items))
-      throw Error("Ungültige Folie.");
-    if (
-      s.order !== undefined &&
-      (!Array.isArray(s.order) || !s.order.every(str))
-    )
-      throw Error("Ungültige Ebenenreihenfolge.");
-    if (s.bgAsset !== undefined && !Object.hasOwn(d.media, s.bgAsset))
-      throw Error("Das Hintergrundbild fehlt.");
-    for (const it of s.items) {
-      if (
-        !checkId(it.id) ||
-        !["text", "image", "shape", "timer"].includes(it.kind) ||
-        ![it.x, it.y, it.w, it.h, it.rotation, it.opacity].every(num) ||
-        it.w <= 0 ||
-        it.h <= 0
-      )
-        throw Error("Ungültiges Folienelement.");
-      if (it.kind === "image" && !Object.hasOwn(d.media, it.asset ?? ""))
-        throw Error("Ein eingebettetes Bild fehlt.");
-      if (it.kind === "text") it.html = cleanHTML(String(it.html ?? ""));
-      if (it.kind === "timer" && (!num(it.seconds) || it.seconds! <= 0))
-        throw Error("Ungültige Timerdauer.");
-    }
+let previous: Workspace | undefined;
+export let libraryPath = "";
+export const startupIssues: string[] = [];
+async function example(): Promise<Workspace> {
+  const response = await fetch("./examples/Licht-und-Schatten.folio");
+  if (!response.ok)
+    throw Error("Beispielpräsentation konnte nicht geladen werden.");
+  return withProject(readDoc(await response.json()));
+}
+function withProject(doc: Doc): Workspace {
+  return {
+    version: 1,
+    active: doc.id,
+    entries: [{ doc, folder: "", favorite: false, touched: Date.now() }],
+    folders: [],
+    live: null,
+  };
+}
+export async function loadWorkspace(): Promise<Workspace> {
+  const native = window.folioDesktop;
+  const disk = await native?.open();
+  libraryPath = disk?.path ?? "";
+  let w: Workspace;
+  if (!disk || disk.first) {
+    const raw = await get("current", store);
+    if (raw) {
+      if (native)
+        await native.preserve({
+          current: raw,
+          backup: await get("backup", store),
+        });
+      try {
+        w = await readWorkspace(raw, startupIssues);
+      } catch (e) {
+        const backup = await get("backup", store);
+        if (!backup) throw e;
+        startupIssues.push("Letzte lesbare Bibliothekssicherung geladen.");
+        w = await readWorkspace(backup, startupIssues);
+      }
+      if (startupIssues.length)
+        await set(
+          "unrepaired-original",
+          (await get("unrepaired-original", store)) ?? raw,
+          store,
+        );
+      else if (!native) await set("backup", raw, store);
+      if (!w.entries.length)
+        w = { ...w, ...withProject(blank()), folders: w.folders };
+    } else if (disk?.workspace.entries.length)
+      w = {
+        ...disk.workspace,
+        entries: [],
+        folders: [],
+        live: null,
+        active: "",
+      };
+    else w = await example();
+    if (native) {
+      const imported = await native.init(w);
+      startupIssues.push(...imported.issues);
+      w = await readWorkspace(imported, startupIssues);
+    } else await set("current", w, store);
+  } else {
+    startupIssues.push(...disk.workspace.issues);
+    w = await readWorkspace(disk.workspace, startupIssues);
   }
-  return d;
+  if (native)
+    try {
+      await native.protect(w.entries.map((e) => e.doc.id));
+    } catch (e) {
+      startupIssues.push(
+        "Lokale Projektsicherung fehlgeschlagen · " + String(e),
+      );
+    }
+  previous = w;
+  if (
+    disk &&
+    !disk.first &&
+    w.live &&
+    !disk.workspace.entries.some((e) => e.doc?.id === w.live!.doc.id)
+  ) {
+    previous = {
+      ...w,
+      entries: w.entries.filter((e) => e.doc.id !== w.live!.doc.id),
+    };
+    await saveWorkspace(w);
+  }
+  if (!w.entries.length) {
+    const first = withProject(blank());
+    w = { ...first, folders: w.folders };
+    await saveWorkspace(w);
+  }
+  return w;
 }
-export async function loadWorkspace() {
-  return await get<Workspace>("current", store);
-}
-export async function backupWorkspace() {
-  return await get<Workspace>("backup", store);
-}
-export async function saveWorkspace(value: Workspace) {
-  await set("current", value, store);
-}
-export async function backup(value: Workspace) {
-  await set("backup", value, store);
+export async function saveWorkspace(w: Workspace) {
+  const native = window.folioDesktop;
+  if (!native?.save) {
+    await set("current", w, store);
+    previous = w;
+    return;
+  }
+  const changes: Delta["changes"] = [],
+    recent: Record<string, number> = {};
+  function diff<T>(
+    type: "folder" | "project",
+    before: T[],
+    after: T[],
+    id: (item: T) => string,
+  ) {
+    const old = new Map(before.map((obj) => [id(obj), obj]));
+    for (const obj of after) {
+      const key = id(obj);
+      const last = old.get(key);
+      const entry = obj as Entry,
+        prior = last as Entry | undefined;
+      const touchOnly =
+        type === "project" &&
+        prior?.doc === entry.doc &&
+        prior?.folder === entry.folder &&
+        prior?.favorite === entry.favorite;
+      if (type === "project" && entry.touched !== prior?.touched)
+        recent[key] = entry.touched;
+      if (last !== obj && !touchOnly)
+        changes.push({
+          type,
+          id: key,
+          value: obj as Delta["changes"][number]["value"],
+        });
+      old.delete(key);
+    }
+    for (const key of old.keys()) changes.push({ type, id: key, value: null });
+  }
+  diff("folder", previous?.folders ?? [], w.folders, (f) => f.id);
+  diff("project", previous?.entries ?? [], w.entries, (e) => e.doc.id);
+  await native.save({ changes, recent, active: w.active, live: w.live });
+  previous = w;
 }
 export function download(data: Blob, name: string) {
   const a = document.createElement("a");
@@ -99,11 +149,22 @@ export function download(data: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-export const exportProject = (d: Doc) =>
-  download(
-    new Blob([JSON.stringify(d)], { type: "application/json" }),
-    d.name + ".folio",
+export async function exportProject(d: Doc) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(d)),
   );
+  const revision = {
+    id: Array.from(new Uint8Array(digest), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join(""),
+  };
+  const data = JSON.stringify({ ...d, revision });
+  if (window.folioDesktop?.saveProject)
+    await window.folioDesktop.saveProject(d.name, data);
+  else
+    download(new Blob([data], { type: "application/json" }), d.name + ".folio");
+}
 export function dataUrl(file: Blob): Promise<string> {
   return new Promise((ok, fail) => {
     const reader = new FileReader();

@@ -4,53 +4,44 @@ import "@fontsource/dm-sans/latin-500.css";
 import "@fontsource/dm-sans/latin-600.css";
 import "@fontsource/dm-sans/latin-700.css";
 import "@fontsource/dm-serif-display/latin-400.css";
+import "@fontsource/dm-sans/latin-400-italic.css";
+import "@fontsource/dm-sans/latin-700-italic.css";
+import "@fontsource/dm-serif-display/latin-400-italic.css";
+import "@fontsource/atkinson-hyperlegible/latin-400.css";
+import "@fontsource/atkinson-hyperlegible/latin-400-italic.css";
+import "@fontsource/atkinson-hyperlegible/latin-700.css";
+import "@fontsource/atkinson-hyperlegible/latin-700-italic.css";
+import "@fontsource/source-serif-4/latin-400.css";
+import "@fontsource/source-serif-4/latin-400-italic.css";
+import "@fontsource/source-serif-4/latin-700.css";
+import "@fontsource/source-serif-4/latin-700-italic.css";
+import "@fontsource/barlow-condensed/latin-400.css";
+import "@fontsource/barlow-condensed/latin-400-italic.css";
+import "@fontsource/barlow-condensed/latin-700.css";
+import "@fontsource/barlow-condensed/latin-700-italic.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-400-italic.css";
+import "@fontsource/ibm-plex-mono/latin-700.css";
+import "@fontsource/ibm-plex-mono/latin-700-italic.css";
+import "@fontsource/nunito/latin-400.css";
+import "@fontsource/nunito/latin-400-italic.css";
+import "@fontsource/nunito/latin-700.css";
+import "@fontsource/nunito/latin-700-italic.css";
+import "@fontsource/stix-two-text/latin-400.css";
+import "@fontsource/stix-two-text/greek-400.css";
+import "@fontsource/stix-two-text/latin-400-italic.css";
+import "@fontsource/stix-two-text/greek-400-italic.css";
+import "@fontsource/stix-two-text/latin-700.css";
+import "@fontsource/stix-two-text/greek-700.css";
+import "@fontsource/stix-two-text/latin-700-italic.css";
+import "@fontsource/stix-two-text/greek-700-italic.css";
 import "./style.css";
 import { App } from "./App";
-import {
-  loadWorkspace,
-  saveWorkspace,
-  readDoc,
-  backup,
-  backupWorkspace,
-} from "./storage";
+import { loadWorkspace } from "./storage";
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
   try {
-    let w = await loadWorkspace();
-    if (w) {
-      try {
-        if (w.version !== 1 || !w.entries.some((e) => e.doc.id === w?.active))
-          throw Error();
-        w.entries.forEach((e) => readDoc(e.doc));
-        if (w.live) readDoc(w.live.doc);
-        await backup(w);
-      } catch {
-        const recovery = await backupWorkspace();
-        if (!recovery)
-          throw Error("Die Bibliothek konnte nicht gelesen werden.");
-        if (
-          !window.confirm(
-            "Die Bibliothek ist beschädigt. Letzte Sicherung wiederherstellen?",
-          )
-        )
-          throw Error("Wiederherstellung abgebrochen.");
-        w = recovery;
-        await saveWorkspace(w);
-      }
-    } else {
-      const response = await fetch("./examples/Licht-und-Schatten.folio");
-      if (!response.ok)
-        throw Error("Beispielpräsentation konnte nicht geladen werden.");
-      const doc = readDoc(await response.json());
-      w = {
-        version: 1,
-        entries: [{ doc, folder: "", favorite: false, touched: Date.now() }],
-        active: doc.id,
-        folders: [],
-        live: null,
-      };
-      await saveWorkspace(w);
-    }
+    const w = await loadWorkspace();
     root.render(<App initial={w} />);
   } catch (e) {
     root.render(
@@ -58,6 +49,20 @@ async function boot() {
         <h1>Folio konnte nicht starten</h1>
         <p>{String(e)}</p>
         <button onClick={() => location.reload()}>Erneut versuchen</button>
+        {window.folioDesktop?.manage && (
+          <button
+            onClick={async () => {
+              try {
+                if (await window.folioDesktop!.manage("open"))
+                  location.reload();
+              } catch (err) {
+                alert(String(err));
+              }
+            }}
+          >
+            Bibliotheksordner wählen
+          </button>
+        )}
       </main>,
     );
   }

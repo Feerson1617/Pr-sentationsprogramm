@@ -134,7 +134,9 @@ function TextBody({
       }}
       onBlur={onFinish}
       style={{
-        fontFamily: it.font,
+        fontFamily:
+          JSON.stringify(it.font || "DM Sans") +
+          ', "STIX Two Text", sans-serif',
         fontSize: it.size,
         fontWeight: it.weight,
         lineHeight: it.leading,

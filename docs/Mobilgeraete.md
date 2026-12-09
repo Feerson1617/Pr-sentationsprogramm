@@ -17,3 +17,8 @@ Nach Freigabe übernimmt das spätere Widget einen flüchtigen Videostream. Beim
 ## Nächster Gerätetest
 
 Zuerst die lokale Aufnahme mit Integrationskamera prüfen. Danach HTTPS-Vertrauen, Kamerafreigabe und direkte Peer-Verbindung auf einem verwalteten iPad und einem privaten iPhone im Schulnetz testen. Anschließend WLAN-Trennung, Gerätesperre und Widerruf erproben. Der isolierte Prototyp deckt Aufnahme und flüchtiges Standbild ab. QR-Kopplung, WebRTC-Transport, Fernsteuerung und Einbettung in den Editor stehen im Entwicklungsplan.
+
+
+## iPad als Präsentationsgerät
+
+Geplant ist ein schlanker Folio-Player. Eine Lehrkraft erstellt das portable Projekt auf dem Mac, überträgt es beispielsweise per AirDrop und öffnet es im Player. Versionsprüfung, Medien und die Komponenten der einheitlichen Live-Präsentation sollen wiederverwendet werden. GitHub Pages kann perspektivisch die installierbare Hülle bereitstellen. Für den Offlinebetrieb sind ein versionsgebundener Service-Worker-Cache, lokaler Dateiimport und Tests der WebKit-Speicherbereinigung erforderlich. Ein vollständiger iPad-Editor, eine native iPad-App, Bibliothekssynchronisierung mit dem iPad und eigene Verwaltungsbildschirme gehören gemäß Auftrag 02 nicht zum aktuellen Produktumfang. Der Kamera- und Fernbedienungsplan für iPhones und Schul-iPads gilt weiterhin.

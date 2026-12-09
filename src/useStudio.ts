@@ -54,35 +54,50 @@ export function useStudio(initial: Workspace) {
   function report(e: unknown) {
     setNotice(e instanceof Error ? e.message : String(e));
   }
-  async function flush() {
-    if (saving.current) return;
+  const writing = useRef<Promise<boolean> | null>(null);
+  function flush(): Promise<boolean> {
+    if (writing.current) return writing.current;
     saving.current = true;
-    try {
-      while (pending.current) {
-        pending.current = false;
-        const snapshot = latest.current;
-        await saveWorkspace(snapshot);
+    writing.current = (async () => {
+      try {
+        while (pending.current) {
+          pending.current = false;
+          await saveWorkspace(latest.current);
+        }
+        status("Lokal gespeichert");
+        return true;
+      } catch (e) {
+        pending.current = true;
+        status("Speichern fehlgeschlagen");
+        report(e);
+        return false;
+      } finally {
+        saving.current = false;
       }
-      status("Lokal gespeichert");
-    } catch (e) {
-      pending.current = true;
-      status("Speichern fehlgeschlagen");
-      report(e);
-    } finally {
-      saving.current = false;
-    }
+    })().finally(() => {
+      writing.current = null;
+    });
+    return writing.current;
   }
+  const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function update(fn: (w: Workspace) => Workspace) {
     const next = fn(latest.current);
     latest.current = next;
     setW(next);
     pending.current = true;
     status("Speichert …");
-    void flush();
+    if (window.folioDesktop?.save) {
+      if (!delay.current)
+        delay.current = setTimeout(() => {
+          delay.current = undefined;
+          void flush();
+        }, 250);
+    } else void flush();
   }
   useEffect(() => {
     const unload = (e: BeforeUnloadEvent) => {
       if (pending.current || saving.current) {
+        void flush();
         e.preventDefault();
         e.returnValue = "";
       }
@@ -155,6 +170,26 @@ export function useStudio(initial: Workspace) {
         state.entries.find((e) => e.doc.id === state.active)!.doc;
     const d = clone(current);
     fn(d);
+    const globalIds = new Set(
+      d.slides.flatMap((sl) =>
+        sl.items.filter((it) => it.global).map((it) => it.id),
+      ),
+    );
+    const owners = new Map<string, string>();
+    for (const sl of d.slides)
+      for (const obj of sl.items)
+        if (obj.group && !obj.global) {
+          const owner = owners.get(obj.group);
+          if (owner && owner !== sl.id) delete obj.group;
+          else owners.set(obj.group, sl.id);
+        }
+    for (const sl of d.slides)
+      if (sl.order) {
+        const localIds = new Set(sl.items.map((it) => it.id));
+        sl.order = sl.order.filter(
+          (id) => localIds.has(id) || globalIds.has(id),
+        );
+      }
     history.current.past = [...history.current.past.slice(-59), current];
     history.current.future = [];
     replace(d);
@@ -239,7 +274,8 @@ export function useStudio(initial: Workspace) {
       const items = clone(stack.filter((i) => ids.has(i.id)));
       const media: Record<string, string> = {};
       for (const obj of items)
-        if (obj.asset) media[obj.asset] = doc.media[obj.asset];
+        for (const key of [obj.asset, obj.pdfAsset])
+          if (key) media[key] = doc.media[key];
       clipboard.current = { items, media };
       return;
     }
@@ -254,14 +290,13 @@ export function useStudio(initial: Workspace) {
         change((d) => {
           if (a === "paste")
             for (const obj of els) {
-              if (obj.asset) {
-                const data = clipboard.current.media[obj.asset];
-                if (
-                  Object.hasOwn(d.media, obj.asset) &&
-                  d.media[obj.asset] !== data
-                )
-                  obj.asset = uid();
-                d.media[obj.asset] = data;
+              for (const field of ["asset", "pdfAsset"] as const) {
+                const key = obj[field];
+                if (!key) continue;
+                const data = clipboard.current.media[key];
+                if (Object.hasOwn(d.media, key) && d.media[key] !== data)
+                  obj[field] = uid();
+                d.media[obj[field]!] = data;
               }
             }
           d.slides[index].items.push(...els);

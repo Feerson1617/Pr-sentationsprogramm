@@ -26,6 +26,8 @@ export interface Item {
   stroke?: string;
   strokeWidth?: number;
   asset?: string;
+  pdfAsset?: string;
+  pdfPage?: number;
   fit?: "contain" | "cover" | "fill";
   cropX?: number;
   cropY?: number;
@@ -44,7 +46,7 @@ export interface Slide {
   items: Item[];
 }
 export interface Doc {
-  version: 1;
+  version: 1 | 2;
   id: string;
   name: string;
   width: number;
@@ -56,6 +58,7 @@ export interface Clock {
   left: number;
   end: number | null;
   finished: boolean;
+  span?: number;
 }
 export interface Live {
   doc: Doc;
@@ -85,12 +88,12 @@ export const clone = <T>(v: T): T => structuredClone(v);
 export const fonts = [
   "DM Sans",
   "DM Serif Display",
-  "Arial",
-  "Georgia",
-  "Verdana",
-  "Trebuchet MS",
-  "Times New Roman",
-  "Courier New",
+  "Atkinson Hyperlegible",
+  "Source Serif 4",
+  "Barlow Condensed",
+  "IBM Plex Mono",
+  "Nunito",
+  "STIX Two Text",
 ];
 export function item(kind: Kind, props: Partial<Item> = {}): Item {
   const base: Item = {
@@ -136,7 +139,7 @@ export function slide(name = "Neue Folie"): Slide {
 }
 export function blank(name = "Neue Präsentation"): Doc {
   return {
-    version: 1,
+    version: 2,
     id: uid(),
     name,
     width: 1280,
@@ -223,15 +226,27 @@ export function clockAction(
   if (action === "reset")
     return { left: seconds * 1000, end: null, finished: false };
   if (action === "adjust") {
-    const next = Math.max(0, left + delta * 1000);
+    const next = Math.min(86400000, Math.max(0, left + delta * 1000));
     return {
       left: next,
+      span:
+        left === 0
+          ? next
+          : Math.min(
+              86400000,
+              Math.max(next, (c?.span ?? seconds * 1000) + next - left),
+            ),
       end: c?.end != null && left > 0 && next > 0 ? now + next : null,
       finished: next === 0,
     };
   }
   if (left === 0) return { left: 0, end: null, finished: true };
-  return { left, end: c?.end != null ? null : now + left, finished: false };
+  return {
+    left,
+    span: c?.span,
+    end: c?.end != null ? null : now + left,
+    finished: false,
+  };
 }
 export function formatTime(ms: number) {
   const s = Math.ceil(ms / 1000);

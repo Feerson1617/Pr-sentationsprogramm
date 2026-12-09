@@ -24,8 +24,11 @@ import {
 } from "./model";
 import { FittedSlide } from "./SlideView";
 import { type Ask, Modal, IconButton } from "./ui";
-import { readDoc, exportProject } from "./storage";
+import { verifiedDoc, readWorkspace } from "./validation";
+import { exportProject, libraryPath } from "./storage";
 interface Props {
+  external: boolean;
+  flush: () => Promise<boolean>;
   w: Workspace;
   update: (fn: (w: Workspace) => Workspace) => void;
   close: () => void;
@@ -34,7 +37,17 @@ interface Props {
   pdf: (d: Doc) => void;
   error: (e: unknown) => void;
 }
-export function Library({ w, update, close, open, ask, pdf, error }: Props) {
+export function Library({
+  w,
+  update,
+  close,
+  open,
+  ask,
+  pdf,
+  error,
+  external,
+  flush,
+}: Props) {
   const [folder, location] = useState(""),
     [search, setSearch] = useState(""),
     [view, setView] = useState<"all" | "star" | "recent">("all"),
@@ -72,6 +85,31 @@ export function Library({ w, update, close, open, ask, pdf, error }: Props) {
       ])
     )?.folder;
   }
+  async function manage(action: "open" | "backup" | "restore") {
+    try {
+      if (!(await flush())) return;
+      const path = await window.folioDesktop!.manage(action);
+      if (!path) return;
+      if (typeof path === "object") {
+        const issues: string[] = [];
+        const restored = await readWorkspace(path.workspace, issues);
+        if (issues.length || !restored.entries.length)
+          throw Error(
+            "Sicherung enthält beschädigte Daten. Aktuelle Bibliothek bleibt geöffnet. " +
+              issues.join(" · "),
+          );
+        await window.folioDesktop!.restored(path.token);
+        locationReload();
+        return;
+      }
+      if (action === "backup")
+        error("Sicherung geprüft und gespeichert · " + path);
+      else locationReload();
+    } catch (e) {
+      error(e);
+    }
+  }
+  const locationReload = () => window.location.reload();
   const insert = (d: Doc) =>
     update((s) => ({
       ...s,
@@ -173,6 +211,44 @@ export function Library({ w, update, close, open, ask, pdf, error }: Props) {
       enter(current.parent);
     }
   }
+  async function recover(id: string) {
+    try {
+      const versions = await window.folioDesktop!.versions(id);
+      if (!versions.length) {
+        error("Für dieses Projekt liegt noch keine lokale Sicherung vor.");
+        return;
+      }
+      const choice = await ask(
+        "Projektstand wiederherstellen",
+        "Als Kopie öffnen",
+        [
+          {
+            name: "revision",
+            label: "Gesicherter Stand",
+            initial: versions[0].key,
+            options: versions.map((v) => ({
+              value: v.key,
+              label:
+                new Date(v.time).toLocaleString("de-DE") +
+                " · " +
+                v.key.slice(0, 8),
+            })),
+          },
+        ],
+      );
+      if (choice) {
+        const d = await verifiedDoc(
+          await window.folioDesktop!.recover(id, choice.revision),
+        );
+        d.id = uid();
+        d.name += " – Wiederherstellung";
+        insert(d);
+        open(d.id);
+      }
+    } catch (err) {
+      error(err);
+    }
+  }
   const entries = w.entries
     .filter(
       (e) =>
@@ -218,15 +294,20 @@ export function Library({ w, update, close, open, ask, pdf, error }: Props) {
             hidden
             accept=".folio,application/json"
             onChange={async (e) => {
-              const f = e.target.files?.[0];
+              const field = e.currentTarget;
+              const f = field.files?.[0];
               if (!f) return;
               try {
-                const d = readDoc(JSON.parse(await f.text()));
-                insert({ ...d, id: uid() });
+                const d = await verifiedDoc(JSON.parse(await f.text()));
+                insert(
+                  w.entries.some((e) => e.doc.id === d.id)
+                    ? { ...d, id: uid() }
+                    : d,
+                );
               } catch (err) {
                 error(err);
               }
-              e.target.value = "";
+              field.value = "";
             }}
           />
         </label>
@@ -245,6 +326,56 @@ export function Library({ w, update, close, open, ask, pdf, error }: Props) {
           Neu
         </button>
       </div>
+      {window.folioDesktop?.manage && (
+        <details className="storage-options">
+          <summary>
+            Bibliotheksordner und Sicherungen
+            {external ? " · Änderungen verfügbar" : ""}
+          </summary>
+          <small>{libraryPath}</small>
+          <div>
+            <button onClick={() => manage("open")}>Ordner wechseln</button>
+            <button onClick={() => manage("backup")}>Bibliothek sichern</button>
+            <button
+              onClick={async () => {
+                try {
+                  const items = await window.folioDesktop!.catalog();
+                  if (!items.length) {
+                    error("Keine lokalen Projektstände gefunden.");
+                    return;
+                  }
+                  const choice = await ask("Lokale Projektstände", "Weiter", [
+                    {
+                      name: "id",
+                      label: "Projekt",
+                      initial: items[0].id,
+                      options: items.map((i) => ({
+                        value: i.id,
+                        label: i.name,
+                      })),
+                    },
+                  ]);
+                  if (choice) await recover(choice.id);
+                } catch (e) {
+                  error(e);
+                }
+              }}
+            >
+              Lokale Projektstände
+            </button>
+            <button onClick={() => manage("restore")}>
+              Sicherung wiederherstellen
+            </button>
+            <button
+              onClick={async () => {
+                if (await flush()) locationReload();
+              }}
+            >
+              Dateien neu einlesen
+            </button>
+          </div>
+        </details>
+      )}
       <div className="lib-tabs">
         {[
           ["all", "Alle", Home],
@@ -350,9 +481,18 @@ export function Library({ w, update, close, open, ask, pdf, error }: Props) {
                 <button onClick={() => action(e.doc, "move")}>
                   Verschieben
                 </button>
-                <button onClick={() => exportProject(e.doc)}>
+                <button onClick={() => void exportProject(e.doc).catch(error)}>
                   Projekt exportieren
                 </button>
+                {window.folioDesktop?.versions && (
+                  <button
+                    onClick={async () => {
+                      await recover(e.doc.id);
+                    }}
+                  >
+                    Früheren Stand öffnen
+                  </button>
+                )}
                 <button onClick={() => action(e.doc, "delete")}>Löschen</button>
               </div>
             )}
