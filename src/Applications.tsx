@@ -32,7 +32,12 @@ export function Applications({
     [search, filter] = useState(""),
     [working, busy] = useState(false),
     [editing, edit] = useState<AppCard | null>(null);
-  const refresh = async () => set(await api.list());
+  const [issues, setIssues] = useState<string[]>([]);
+  const refresh = async () => {
+    const result = await api.catalog();
+    set(result.items);
+    setIssues(result.issues);
+  };
   useEffect(() => {
     void refresh().catch((e) => fail(String(e)));
   }, []);
@@ -51,42 +56,49 @@ export function Applications({
   async function add(type: "file" | "folder" | "zip", existing?: AppCard) {
     const imported = await api.choose(type);
     if (!imported) return;
-    const values = await ask(
-      existing ? "Neue Anwendungsrevision" : "Anwendung importieren",
-      "Speichern",
-      [
+    try {
+      const values = await ask(
+        existing ? "Neue Anwendungsrevision" : "Anwendung importieren",
+        "Speichern",
+        [
+          {
+            name: "name",
+            label: "Name",
+            initial: existing?.name ?? imported.name,
+          },
+          {
+            name: "entry",
+            label: "HTML-Einstiegspunkt",
+            initial: imported.pages.includes(existing?.entry || "")
+              ? existing!.entry
+              : imported.pages[0],
+            options: imported.pages.map((value) => ({ value, label: value })),
+          },
+          {
+            name: "category",
+            label: "Kategorie",
+            optional: true,
+            initial: existing?.category ?? "",
+          },
+        ],
+      );
+      if (!values) return;
+      await api.card(
         {
-          name: "name",
-          label: "Name",
-          initial: existing?.name ?? imported.name,
+          ...existing,
+          id: existing?.id ?? crypto.randomUUID(),
+          rev: imported.rev,
+          name: values.name,
+          entry: values.entry,
+          category: values.category,
+          favorite: existing?.favorite ?? false,
         },
-        {
-          name: "entry",
-          label: "HTML-Einstiegspunkt",
-          initial: imported.pages.includes(existing?.entry || "")
-            ? existing!.entry
-            : imported.pages[0],
-          options: imported.pages.map((value) => ({ value, label: value })),
-        },
-        {
-          name: "category",
-          label: "Kategorie",
-          optional: true,
-          initial: existing?.category ?? "",
-        },
-      ],
-    );
-    if (!values) return;
-    await api.card({
-      ...existing,
-      id: existing?.id ?? crypto.randomUUID(),
-      rev: imported.rev,
-      name: values.name,
-      entry: values.entry,
-      category: values.category,
-      favorite: existing?.favorite ?? false,
-    });
-    edit(null);
+        imported.token,
+      );
+      edit(null);
+    } finally {
+      await api.cancel(imported.token);
+    }
   }
   async function remove(card: AppCard) {
     const names = await api.usage(card.id);
@@ -102,7 +114,7 @@ export function Applications({
           : "Gesicherte Projektfassungen behalten ihre Ressourcen.",
       )
     ) {
-      await api.remove(card.id);
+      await api.remove(card.id, card.cardVersion);
       edit(null);
     }
   }
@@ -147,13 +159,18 @@ export function Applications({
                 .includes(search.toLowerCase()),
             )
             .map((card) => (
-              <li key={card.id}>
+              <li key={card.cardVersion || card.id}>
                 {card.preview && <img alt="" src={card.preview} />}
                 <button
                   disabled={working}
                   onClick={() => (insert ? insert(card, scope) : edit(card))}
                 >
                   {card.name}
+                  {card.conflict && (
+                    <small>
+                      Parallelfassung · {card.cardVersion?.slice(0, 8)}
+                    </small>
+                  )}
                   {card.category && <small>{card.category}</small>}
                 </button>
                 <button
@@ -169,7 +186,11 @@ export function Applications({
                 </button>
                 <button
                   aria-label={"Verwalten " + card.name}
-                  onClick={() => edit(editing?.id === card.id ? null : card)}
+                  onClick={() =>
+                    edit(
+                      editing?.cardVersion === card.cardVersion ? null : card,
+                    )
+                  }
                 >
                   •••
                 </button>
@@ -226,6 +247,27 @@ export function Applications({
                   }}
                 />
               </label>
+              {editing.conflict && (
+                <button
+                  onClick={() =>
+                    void run(async () => {
+                      if (
+                        await ask(
+                          "Parallelfassungen zusammenführen?",
+                          "Diese Fassung verwenden",
+                          [],
+                          editing.name,
+                        )
+                      ) {
+                        await api.card({ ...editing, resolveConflict: true });
+                        edit(null);
+                      }
+                    })
+                  }
+                >
+                  Diese Parallelfassung verwenden
+                </button>
+              )}
               <button onClick={() => void run(() => remove(editing))}>
                 Entfernen
               </button>
@@ -241,6 +283,7 @@ export function Applications({
             </button>
           ))}
         </fieldset>
+        {issues.length > 0 && <p role="status">{issues.join(" · ")}</p>}
         {working && <p role="status">Ressourcen werden verarbeitet …</p>}
         {error && <p role="alert">{error}</p>}
       </div>

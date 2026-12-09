@@ -1,4 +1,4 @@
-import { pilotMode } from "./scorm";
+import { pilotMode, pilotApplications } from "./scorm";
 import { createStore, get, set } from "idb-keyval";
 import { type Doc, type Workspace, type Entry, blank } from "./model";
 import type { Delta } from "./desktop";
@@ -21,6 +21,25 @@ window.folioDesktop?.onVerify?.(async (kind, value) => {
   }
 });
 const loadedDocuments = new WeakSet<Doc>();
+export async function appAvailability(doc: Doc) {
+  const refs = doc.slides.flatMap((sl) =>
+    sl.items.flatMap((it) => (it.kind === "app" && it.app ? [it.app] : [])),
+  );
+  if (!refs.length) return [];
+  if (window.folioDesktop?.apps) return window.folioDesktop.apps.check(refs);
+  return refs
+    .filter((ref) => !pilotApplications.has(ref.rev))
+    .map((ref) => ref.name + " · Nur als Vorschau verfügbar.");
+}
+export async function checkLesson(doc: Doc) {
+  const issues = await appAvailability(doc);
+  try {
+    await verifiedDoc(doc);
+  } catch (e) {
+    issues.push(e instanceof Error ? e.message : String(e));
+  }
+  return issues;
+}
 export async function fullEntry(entry: Entry) {
   if (!entry.deferred) return entry;
   const full = await window.folioDesktop!.project(

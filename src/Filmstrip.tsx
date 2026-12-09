@@ -13,6 +13,8 @@ export function Filmstrip({
   doc,
   index,
   go,
+  chosen,
+  choose,
   add,
   move,
   close,
@@ -21,6 +23,8 @@ export function Filmstrip({
   doc: Doc;
   index: number;
   go: (n: number) => void;
+  chosen: string[];
+  choose: (n: number, toggle?: boolean, range?: boolean) => void;
   add: () => void;
   move: (from: number, to: number) => void;
   close: () => void;
@@ -36,7 +40,8 @@ export function Filmstrip({
   const touchMenu = useTouchMenu((target, x, y) => {
     const thumb = target.closest<HTMLElement>("[data-slide]");
     if (thumb) {
-      go(Number(thumb.dataset.slide));
+      if (!chosen.includes(doc.slides[Number(thumb.dataset.slide)].id))
+        choose(Number(thumb.dataset.slide));
       context(x, y);
     }
   });
@@ -57,7 +62,12 @@ export function Filmstrip({
           <button
             key={s.id}
             data-slide={n}
-            className={"thumb" + (index === n ? " current" : "")}
+            className={
+              "thumb" +
+              (index === n ? " current" : "") +
+              (chosen.includes(s.id) ? " chosen" : "")
+            }
+            aria-pressed={chosen.includes(s.id)}
             aria-current={index === n ? "page" : undefined}
             aria-label={"Folie " + (n + 1)}
             draggable
@@ -74,16 +84,16 @@ export function Filmstrip({
                 move(dragging.current, n);
               dragging.current = -1;
             }}
-            onClick={() => go(n)}
+            onClick={(e) => choose(n, e.metaKey || e.ctrlKey, e.shiftKey)}
             onContextMenu={(e) => {
               e.preventDefault();
-              go(n);
+              if (!chosen.includes(s.id)) choose(n);
               context(e.clientX, e.clientY);
             }}
             onKeyDown={(e) => {
               if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                 e.preventDefault();
-                go(n);
+                if (!chosen.includes(s.id)) choose(n);
                 const b = e.currentTarget.getBoundingClientRect();
                 context(b.x, b.y);
               }

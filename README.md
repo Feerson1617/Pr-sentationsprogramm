@@ -1,5 +1,7 @@
 # Folio
 
+Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
+
 In der Desktopfassung können Lehrkräfte lokale Webanwendungen aus HTML-Dateien, Projektordnern und ZIP-Paketen in die Materialbibliothek aufnehmen. In der laufenden Präsentation öffnet **Plus → Anwendung** dieselbe Sammlung. Folienübergreifende Modelle behalten beim Wechsel der Folie ihren Zustand. Für itslearning liegt ein eigenständiges SCORM-1.2-Pilotpaket zur Erprobung auf Schul-iPads vor. [Anwendungen](docs/HTML-Anwendungen.md) · [SCORM-Pilot](docs/SCORM.md) · [Prüfbericht](docs/Pruefbericht.md)
 
 

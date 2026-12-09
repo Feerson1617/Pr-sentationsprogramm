@@ -80,6 +80,7 @@ class LibraryStore {
     this.verify = verify;
     this.root = resolve(root);
     this.local = resolve(local);
+    this.resourceStamps = new Map();
     this.descriptorKeys = new Map();
     this.bases = new Map();
     this.cache = new Map();
@@ -532,6 +533,12 @@ class LibraryStore {
           chosen.deferred.key,
         );
     }
+    for (const entry of result.entries.filter((e) => !e.deferred)) {
+      const issues = await this.readiness(entry.doc);
+      result.issues.push(
+        ...issues.map((issue) => entry.doc.name + " · " + issue),
+      );
+    }
     return {
       version: 1,
       entries: result.entries,
@@ -541,6 +548,14 @@ class LibraryStore {
       active,
       live: session.live ?? null,
     };
+  }
+  async readiness(doc) {
+    const { availability, documentApps } = require("./app-resources.cjs");
+    return availability(
+      join(this.root, ".folio-apps"),
+      documentApps(doc),
+      this.resourceStamps,
+    );
   }
   async project(id, expected) {
     const f = this.bases.get("project:" + id);

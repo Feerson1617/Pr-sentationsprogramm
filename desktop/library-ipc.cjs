@@ -111,6 +111,13 @@ function attachLibrary({
     await configure(path);
     return path;
   });
+  serial("apps-availability", (refs) =>
+    require("./app-resources.cjs").availability(
+      join(store.root, ".folio-apps"),
+      refs,
+      store.resourceStamps,
+    ),
+  );
   serial("library-project", (id, key) => store.project(id, key));
   serial("library-summary", (id) => store.summary(id));
   serial("library-save", (delta) => store.save(delta));

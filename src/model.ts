@@ -18,6 +18,7 @@ export interface Item {
   app?: AppRef;
   temporary?: boolean;
   proportional?: boolean;
+  appViewport?: { w: number; h: number };
   html?: string;
   font?: string;
   size?: number;

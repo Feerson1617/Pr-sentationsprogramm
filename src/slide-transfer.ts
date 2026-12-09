@@ -1,0 +1,153 @@
+import { blank, clone, uid, type Doc, type Item } from "./model";
+import { stackItems } from "./layers";
+
+/** Self-contained slide snapshot. App revisions reference the shared material library. */
+export function captureSlides(doc: Doc, ids: string[]): Doc {
+  const slides = doc.slides.filter((sl) => ids.includes(sl.id));
+  if (!slides.length) throw Error("Keine Folien ausgewählt.");
+  const result: Doc = { ...doc, slides: clone(slides), media: {} };
+  const owned = new Set(slides.flatMap((sl) => sl.items.map((it) => it.id)));
+  for (const [n, sl] of slides.entries()) {
+    const stack = stackItems(doc, sl);
+    result.slides[n].order = stack.map((it) => it.id);
+    for (const it of stack)
+      if (!owned.has(it.id)) {
+        result.slides[0].items.push(clone(it));
+        owned.add(it.id);
+      }
+  }
+  for (const sl of result.slides) {
+    for (const key of [
+      sl.bgAsset,
+      ...sl.items.flatMap((it) => [it.asset, it.pdfAsset]),
+    ]) {
+      if (key && Object.hasOwn(doc.media, key))
+        result.media[key] = doc.media[key];
+    }
+  }
+  return result;
+}
+
+export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
+  const media = new Map<string, string>(),
+    items = new Map<string, string>(),
+    groups = new Map<string, string>();
+  const globals = new Set(
+    target.slides.flatMap((sl) =>
+      sl.items.filter((it) => it.global).map((it) => it.id),
+    ),
+  );
+  for (const [id, data] of Object.entries(snapshot.media)) {
+    const key =
+      !Object.hasOwn(target.media, id) || target.media[id] === data
+        ? id
+        : uid();
+    media.set(id, key);
+    target.media[key] = data;
+  }
+  const reuse = (it: Item) =>
+    snapshot.id === target.id && it.global && globals.has(it.id);
+  for (const sl of snapshot.slides)
+    for (const it of sl.items) {
+      items.set(it.id, reuse(it) ? it.id : uid());
+      if (it.group && !groups.has(it.group)) groups.set(it.group, uid());
+    }
+  const scale = Math.min(
+    target.width / snapshot.width,
+    target.height / snapshot.height,
+  );
+  const x = (target.width - snapshot.width * scale) / 2,
+    y = (target.height - snapshot.height * scale) / 2;
+  const copies = clone(snapshot.slides);
+  for (const sl of copies) {
+    sl.id = uid();
+    if (sl.bgAsset) sl.bgAsset = media.get(sl.bgAsset);
+    sl.order = sl.order?.flatMap((id) => items.get(id) ?? []);
+    sl.items = sl.items.filter((it) => !reuse(it));
+    for (const it of sl.items) {
+      it.id = items.get(it.id)!;
+      if (
+        target.width !== snapshot.width ||
+        target.height !== snapshot.height
+      ) {
+        it.x = x + it.x * scale;
+        it.y = y + it.y * scale;
+        it.w *= scale;
+        it.h *= scale;
+        if (it.size) it.size = Math.min(4096, Math.max(1, it.size * scale));
+        if (it.strokeWidth) it.strokeWidth *= scale;
+      }
+      if (it.group) it.group = groups.get(it.group);
+      if (it.asset) it.asset = media.get(it.asset);
+      if (it.pdfAsset) it.pdfAsset = media.get(it.pdfAsset);
+      if (it.targetIds) {
+        const [a, b] = it.targetIds.map((id) => items.get(id));
+        if (a && b) it.targetIds = [a, b];
+        else delete it.targetIds;
+      }
+    }
+  }
+  target.slides.splice(at, 0, ...copies);
+  return copies.map((sl) => sl.id);
+}
+
+export function selectionProject(snapshot: Doc): Doc {
+  const result = {
+    ...blank(snapshot.name),
+    width: snapshot.width,
+    height: snapshot.height,
+    slides: [],
+  };
+  insertSlides(result, snapshot, 0);
+  return result;
+}
+
+export function moveSlides(doc: Doc, ids: string[], to: number) {
+  const parts = doc.slides.filter((sl) => ids.includes(sl.id)),
+    rest = doc.slides.filter((sl) => !ids.includes(sl.id));
+  rest.splice(Math.max(0, Math.min(to, rest.length)), 0, ...parts);
+  doc.slides = rest;
+}
+
+export function removeSlides(doc: Doc, ids: string[]) {
+  const keep = doc.slides.filter((sl) => !ids.includes(sl.id));
+  if (!keep.length) return;
+  const inherited = doc.slides
+    .filter((sl) => ids.includes(sl.id))
+    .flatMap((sl) => sl.items.filter((it) => it.global));
+  keep[0].order = stackItems(doc, keep[0]).map((it) => it.id);
+  keep[0].items.unshift(...inherited);
+  doc.slides = keep;
+}
+
+const styleFields = {
+  text: [
+    "font",
+    "size",
+    "weight",
+    "color",
+    "fill",
+    "align",
+    "leading",
+    "opacity",
+  ],
+  shape: ["fill", "stroke", "strokeWidth", "opacity"],
+  image: ["opacity"],
+  timer: ["color", "opacity"],
+  app: ["opacity"],
+} as const;
+export function captureFormat(it: Item) {
+  return {
+    kind: it.kind,
+    values: Object.fromEntries(
+      styleFields[it.kind].map((key) => [key, it[key]]),
+    ),
+  };
+}
+export function applyFormat(
+  target: Item,
+  format: ReturnType<typeof captureFormat>,
+) {
+  if (target.kind !== format.kind || target.locked) return;
+  Object.assign(target, format.values);
+}

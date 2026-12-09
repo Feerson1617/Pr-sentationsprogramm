@@ -1,6 +1,6 @@
-# Soll-Ist-Matrix für Entwicklungsauftrag 02
+# Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 zusammen. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04 zusammen. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 
@@ -63,3 +63,18 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Kanonische Dokument-, Zweig- und Revisionsreferenzen | B | Repliken, Sitzung, letzter Zugriff, Favorit und Ordner wurden auf getrennten Dateibäumen geprüft. Erprobung auf zwei realen Macs mit Synchronisationsdienst steht aus. |
 | Zwischenablage für Bilder, Kopieren zwischen Projekten, Mehrfachauswahl von Folien, Gestaltungsvorgaben und Formatübertragung | E | Vorbereitung und einheitliche Gestaltung sind im priorisierten Entwicklungsplan aufgenommen. |
 | Bildschirm ausblenden, Fernbedienung, interne Folienlinks, Ressourcenprüfung und universelle Einblendreihenfolge | E | Allgemeine Bedienung und Objekteigenschaften gemäß Entwicklungsplan. |
+
+## Runde 04 · Stabilisierung und Vorbereitung
+
+| Auftrag | Stand | Umsetzung und Abnahme |
+| --- | --- | --- |
+| NEW-APP-01 und -02 | B | Private Importvorbereitung, Abbruch bis zur Kartenbestätigung und geprüfte Reparatur nach SHA-256. Eigene Regressionen am alten und neuen Stand, ZIP und portables Projekt mit produktiven Abhängigkeiten geprüft. Abgleich mit additional218.mjs offen. |
+| NEW-APP-03 und -04 | B | Unterrichtsbereitschaft für Bild, PDF und referenzierte App-Dateien. Warnung bei fehlenden Daten vor dem Live-Start. Defekte Karte wird mit ihrem Dateinamen ausgewiesen, intakte Karten bleiben nutzbar. Originalabgleich offen. |
+| Ebenen, Größe, Zustand | A | Interaktive Überlagerung, Maximierung, exakte Wiederherstellung, responsive und fest skalierte Darstellung sowie Fortbestand eines laufenden Three.js-Modells unter Linux-Electron geprüft. |
+| Kamera, Mikrofon und Beenden | B | Der Test prüft Widerruf, neue Zustimmung, Signal und das Entfernen der Instanz. Physische Geräte und Savannenruhe stehen aus. |
+| Parallele Karten und verzögerte Daten | B | Gleichzeitige Bearbeitung in zwei lokalen Replikaten, Zusammenführung und erneutes Lesen. Zwei reale Macs und iCloud stehen aus. |
+| Sicherung und Transport | A | Vollständiger Sicherungs- und Wiederherstellungslauf mit alter und neuer Anwendungsrevision, ZIP-Import sowie tatsächlicher Projekt-Rundlauf in Electron. |
+| Bildzwischenablage | B | PNG aus der Betriebssystem-Zwischenablage unter Linux als bearbeitbares Bild eingefügt. Textbearbeitung und Objektkopie verwenden weiterhin ihre passenden Zwischenablageformate. Mac-Geräteabnahme steht aus. |
+| Folienkopie und Mehrfachauswahl | A | Einzel-, Umschalt- und Cmd/Strg-Auswahl, gemeinsame Aktionen, PDF-/Projektauswahl und Übernahme in eine andere Präsentation derselben Bibliothek. Tests prüfen Kollisionen, Bild- und PDF-Ressourcen, Gruppen, Ebenen und globale Instanzen. |
+| Format übertragen | A | Aufnahme und Anwendung im Objektkontextmenü. Die Positivliste pro Typ schützt Inhalt, Geometrie, Medienbezüge und Widgetzustand. |
+| SCORM und Apple Silicon | B | Gemeinsame Webkomponenten und nativer Adapter bleiben Grundlage. Schul-iPad mit itslearning und native macOS-Abnahme stehen aus. |

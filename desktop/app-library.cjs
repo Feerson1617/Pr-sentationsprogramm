@@ -7,7 +7,9 @@ const {
   verifyBlob,
   writeAtomic,
   ordinary,
-  importBuild,
+  prepareBuild,
+  publish,
+  hash,
   appRefs,
   importPortable,
 } = require("./app-resources.cjs");
@@ -29,33 +31,185 @@ function validCard(card) {
     throw Error("Ungültige Anwendungskarte.");
   return card;
 }
-async function cards(root) {
-  const dir = join(root, "cards");
-  let names;
-  try {
-    names = await fs.readdir(dir);
-  } catch (e) {
-    if (e.code === "ENOENT") return [];
-    throw e;
+const namesIn = (dir) =>
+  fs.readdir(dir).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+async function cardVersions(root, id) {
+  const file = await ordinary(root, join(root, "cards", id));
+  const baseline = await fs.readFile(file, "utf8"),
+    card = validCard(JSON.parse(baseline));
+  if (!cardId(id) || card.id !== id) throw Error("Falsche Anwendungskennung.");
+  const baselineKey = hash(baseline),
+    versions = new Map([[baselineKey, { card, parents: [] }]]),
+    issues = [];
+  const files = [["cards/" + id, baseline]];
+  const rel = "card-history/" + id;
+  for (const name of (await namesIn(join(root, rel)))
+    .filter((n) => !n.startsWith("."))
+    .sort()) {
+    try {
+      const data = await fs.readFile(
+        await ordinary(root, join(root, rel, name)),
+        "utf8",
+      );
+      const entry = JSON.parse(data);
+      if (
+        !key(name) ||
+        hash(data) !== name ||
+        !Array.isArray(entry.parents) ||
+        !entry.parents.length ||
+        !entry.parents.every(key) ||
+        (entry.card !== null && validCard(entry.card).id !== id)
+      )
+        throw Error("Ungültige Kartenrevision.");
+      versions.set(name, entry);
+      files.push([rel + "/" + name, data]);
+    } catch {
+      issues.push(
+        id +
+          " · Kartenrevision " +
+          name +
+          " unlesbar. Originaldatei ist erhalten.",
+      );
+    }
   }
-  return Promise.all(
-    names
-      .filter((n) => !n.startsWith("."))
-      .map(async (n) => {
-        if (!cardId(n)) throw Error("Unbekannte Anwendungskarte.");
-        const card = validCard(
-          JSON.parse(
-            await fs.readFile(await ordinary(root, join(dir, n)), "utf8"),
-          ),
-        );
-        if (card.id !== n) throw Error("Falsche Anwendungskennung.");
-        return card;
-      }),
+  const parents = new Set(
+    [...versions.values()].flatMap((entry) => entry.parents),
   );
+  if ([...parents].some((id) => !versions.has(id)))
+    issues.push(
+      card.name + " · Kartenverlauf noch nicht vollständig synchronisiert.",
+    );
+  const heads = [...versions.keys()].filter((v) => !parents.has(v)).sort();
+  const items = heads.flatMap((v) => {
+    const value = versions.get(v).card;
+    return value
+      ? [
+          {
+            ...value,
+            cardVersion: v,
+            conflict: heads.length > 1,
+            conflictSet:
+              heads.length > 1 ? hash(JSON.stringify(heads)) : undefined,
+          },
+        ]
+      : [];
+  });
+  return { heads, items, issues, files };
 }
-function attachApps({ handle, dialog, window, library, verify, instances }) {
-  const root = () => join(library().root, ".folio-apps");
-  handle("apps-list", () => cards(root()));
+async function readCards(root) {
+  const items = [],
+    issues = [],
+    files = [];
+  const ids = (await namesIn(join(root, "cards")))
+    .filter((n) => !n.startsWith("."))
+    .sort();
+  for (const id of await namesIn(join(root, "card-history")))
+    if (!id.startsWith(".") && !ids.includes(id))
+      issues.push(id + " · Basiskarte noch nicht synchronisiert.");
+  for (const id of ids) {
+    try {
+      const result = await cardVersions(root, id);
+      items.push(...result.items);
+      issues.push(...result.issues);
+      files.push(...result.files);
+    } catch {
+      issues.push(
+        id +
+          " · Anwendungskarte beschädigt. Das Original bleibt erhalten. Der Build kann erneut importiert werden.",
+      );
+    }
+  }
+  return { items, issues, files };
+}
+async function writeCard(root, id, value, previous, resolveSet) {
+  const state = await cardVersions(root, id).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!state) {
+    if (previous || !value)
+      throw Error("Anwendungskarte fehlt. Bitte Sammlung erneut öffnen.");
+    const dir = join(root, "cards");
+    await fs.mkdir(dir, { recursive: true });
+    if (!(await fs.lstat(dir)).isDirectory())
+      throw Error("Ungültiger Kartenordner.");
+    const tmp = join(dir, "." + randomUUID());
+    try {
+      await fs.writeFile(tmp, JSON.stringify(value), { flag: "wx" });
+      await fs.link(tmp, join(dir, id));
+    } finally {
+      await fs.rm(tmp, { force: true });
+    }
+    return;
+  }
+  if (
+    state.issues.length ||
+    !state.heads.includes(previous) ||
+    (resolveSet !== undefined &&
+      resolveSet !== hash(JSON.stringify(state.heads)))
+  )
+    throw Error(
+      "Die Anwendungskarte wurde zwischenzeitlich geändert. Bitte die Sammlung erneut öffnen.",
+    );
+  const data = JSON.stringify({
+    parents: resolveSet ? state.heads : [previous],
+    card: value,
+  });
+  const history = join(root, "card-history");
+  await fs.mkdir(history, { recursive: true });
+  if (!(await fs.lstat(history)).isDirectory())
+    throw Error("Ungültiger Verlaufsordner.");
+  await writeAtomic(join(history, id), hash(data), data);
+}
+function attachApps({
+  handle,
+  dialog,
+  window,
+  library,
+  verify,
+  instances,
+  scratch,
+}) {
+  const root = () => join(library().root, ".folio-apps"),
+    pending = new Map();
+  let workspace;
+  async function localStage() {
+    if (!workspace)
+      workspace = (async () => {
+        if (!scratch)
+          return fs.mkdtemp(join(require("node:os").tmpdir(), "folio-builds-"));
+        // The desktop holds the exclusive instance lock for this profile.
+        await fs.rm(scratch, { recursive: true, force: true });
+        await fs.mkdir(scratch, { recursive: true });
+        return scratch;
+      })();
+    return workspace;
+  }
+  async function cancel(token) {
+    const build = pending.get(token);
+    if (build) {
+      pending.delete(token);
+      await fs.rm(build.stage, { recursive: true, force: true });
+    }
+  }
+  let writes = Promise.resolve();
+  function serial(channel, fn) {
+    handle(channel, (...args) => {
+      const job = writes.then(() => fn(...args));
+      writes = job.catch(() => {});
+      return job;
+    });
+  }
+  handle("apps-list", async (report = false) => {
+    const result = await readCards(root());
+    return report
+      ? { items: result.items, issues: result.issues }
+      : result.items;
+  });
+  handle("apps-cancel", cancel);
   handle("apps-choose", async (kind) => {
     if (!["file", "folder", "zip"].includes(kind))
       throw Error("Unbekannter Import.");
@@ -73,20 +227,44 @@ function attachApps({ handle, dialog, window, library, verify, instances }) {
           }),
     });
     if (choice.canceled) return null;
-    const source = choice.filePaths[0];
+    const source = choice.filePaths[0],
+      target = root(),
+      token = randomUUID();
+    const prepared = await prepareBuild(await localStage(), source);
+    pending.set(token, { ...prepared, target });
     return {
-      ...(await importBuild(root(), source)),
+      token,
+      rev: prepared.rev,
+      pages: prepared.pages,
       name: basename(source).replace(/\.(zip|html?)$/i, ""),
     };
   });
-  handle("apps-card", async (raw) => {
-    const card = validCard(raw);
-    const m = await revision(root(), card.rev);
-    if (
-      !m.files.some(([path]) => path === card.entry && /\.html?$/i.test(path))
-    )
-      throw Error("Unbekannter Einstiegspunkt.");
-    await writeAtomic(join(root(), "cards"), card.id, JSON.stringify(card));
+  serial("apps-card", async (raw, token) => {
+    const build = token ? pending.get(token) : undefined,
+      target = root();
+    try {
+      if (token && (!build || build.target !== target || build.rev !== raw.rev))
+        throw Error("Importauswahl abgelaufen.");
+      const { cardVersion, conflict, conflictSet, resolveConflict, ...card } =
+        validCard(raw);
+      const m = await revision(build?.stage ?? target, card.rev);
+      if (
+        !m.files.some(([path]) => path === card.entry && /\.html?$/i.test(path))
+      )
+        throw Error("Unbekannter Einstiegspunkt.");
+      const save = () =>
+        writeCard(
+          target,
+          card.id,
+          card,
+          cardVersion,
+          resolveConflict === true ? conflictSet : undefined,
+        );
+      if (build) await publish(target, build.stage, [build.rev], save);
+      else await save();
+    } finally {
+      if (token) await cancel(token);
+    }
   });
   handle("apps-usage", async (id) => {
     if (!cardId(id)) throw Error("Unbekannte Anwendung.");
@@ -99,9 +277,9 @@ function attachApps({ handle, dialog, window, library, verify, instances }) {
       )
       .map((e) => e.doc.name);
   });
-  handle("apps-delete", async (id) => {
+  serial("apps-delete", async (id, version) => {
     if (!cardId(id)) throw Error("Unbekannte Anwendung.");
-    await fs.unlink(await ordinary(root(), join(root(), "cards", id)));
+    await writeCard(root(), id, null, version);
   });
   handle("apps-start", async (ref) => instances.start(root(), ref));
   handle("apps-stop", (token) => instances.stop(token));
@@ -113,7 +291,9 @@ async function copyResources(source, target, expected) {
   const root = join(source, ".folio-apps"),
     out = target && join(target, ".folio-apps"),
     required = new Set(expected);
-  const list = await cards(root);
+  const { items: list, issues, files } = await readCards(root);
+  if (issues.length)
+    throw Error("Sicherung unvollständig · " + issues.join(" · "));
   for (const c of list) required.add(c.rev);
   // Retain inactive revisions too. Local history and exported lesson copies may still use them.
   const stored = await fs.readdir(join(root, "revisions")).catch((e) => {
@@ -144,13 +324,14 @@ async function copyResources(source, target, expected) {
     }
     inventory.push(["blobs/" + d, d]);
   }
-  for (const c of list) {
-    const data = JSON.stringify(c);
-    if (out) await writeAtomic(join(out, "cards"), c.id, data);
-    inventory.push([
-      "cards/" + c.id,
-      require("./app-resources.cjs").hash(data),
-    ]);
+  for (const [rel, data] of files) {
+    if (out)
+      await writeAtomic(
+        require("node:path").dirname(join(out, rel)),
+        basename(rel),
+        data,
+      );
+    inventory.push([rel, hash(data)]);
   }
   return inventory.sort(([a], [b]) => a.localeCompare(b));
 }

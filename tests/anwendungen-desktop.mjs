@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { _electron } from "playwright-core";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
@@ -62,8 +63,16 @@ try {
     await p.getByRole("button", { name: "Speichern", exact: true }).click();
     await p.getByRole("button", { name, exact: true }).waitFor();
   }
-  await add("tests/anwendungen/kontrast.html", "HTML-Datei", "Kontrast");
+  const zipFile = join(profile, "Kontrast.zip");
+  execFileSync("zip", [
+    "-q",
+    "-j",
+    zipFile,
+    resolve("tests/anwendungen/kontrast.html"),
+  ]);
+  await add(zipFile, "ZIP-Paket", "Kontrast");
   await add("tests/anwendungen/pegel.html", "HTML-Datei", "Pegel");
+  await add("tests/anwendungen/kamera.html", "HTML-Datei", "Kamerabild");
   if (model) await add(model, "Projektordner", "Auge in 3D");
   await p
     .getByRole("dialog", { name: "Anwendungen", exact: true })
@@ -103,9 +112,52 @@ try {
   const original = await p
     .locator("iframe[title=Kontrast]")
     .getAttribute("src");
+  const element = p.locator(".paper [data-kind=app]").first();
+  const geometry = () =>
+    element.evaluate((el) => [
+      el.style.left,
+      el.style.top,
+      el.style.width,
+      el.style.height,
+      el.style.zIndex,
+      el.style.transform,
+    ]);
+  await p.getByTitle("Form hinzufügen").click();
+  await p.getByRole("button", { name: "Rechteck", exact: true }).click();
+  const foreground = p.locator(".paper [data-kind=shape]");
+  assert.ok(
+    Number(await foreground.evaluate((el) => el.style.zIndex)) >
+      Number((await geometry())[4]),
+  );
+  await p.getByTitle("Auswählen oder verschieben · Kontrast").click();
+  const initial = await geometry();
+  const frameWidth = () => frame.locator("body").evaluate(() => innerWidth);
+  const originalWidth = await frameWidth();
   await p.getByRole("button", { name: "Maximieren", exact: true }).click();
+  assert.ok((await frameWidth()) > originalWidth);
+  assert.ok(
+    Number((await geometry())[4]) >
+      Number(await foreground.evaluate((el) => el.style.zIndex)),
+  );
+  await frame.getByRole("button").click();
+  await frame.getByText("Hell", { exact: true }).waitFor();
+  await frame.getByRole("button").click();
   await frame.getByText("Dunkel", { exact: true }).waitFor();
   await p.getByRole("button", { name: "Größe wiederherstellen" }).click();
+  assert.deepEqual(await geometry(), initial);
+  await p.getByLabel("Seitenverhältnis beibehalten").check();
+  await p.getByRole("button", { name: "Maximieren", exact: true }).click();
+  assert.equal(await frameWidth(), originalWidth);
+  assert.ok(
+    await p
+      .locator("iframe[title=Kontrast]")
+      .evaluate((el) => el.getBoundingClientRect().width > el.offsetWidth),
+  );
+  await p.getByRole("button", { name: "Größe wiederherstellen" }).click();
+  assert.deepEqual(await geometry(), initial);
+  console.log(
+    "PASS ZIP-Import, ansprechbares maximiertes Fenster über Deckelement, responsiver und fester Viewport sowie exakte Geometrie und Ebene nach Wiederherstellung.",
+  );
   await p.getByTitle("Werkzeuge ausblenden").click();
   await p.getByTitle("Nächste Folie").click();
   await frame.getByText("Dunkel", { exact: true }).waitFor();
@@ -286,10 +338,55 @@ try {
   assert.equal(choices.length, 2);
   await p.getByTitle("Auswählen oder verschieben · Pegel").click();
   await p
+    .getByRole("button", { name: "Neu starten · Freigaben widerrufen" })
+    .click();
+  await mic.getByText("Bereit", { exact: true }).waitFor();
+  assert.equal(
+    await p.getByText("Mikrofon freigegeben", { exact: true }).count(),
+    0,
+  );
+  await mic.getByRole("button").click();
+  await mic.getByText("Signal", { exact: true }).waitFor();
+  assert.equal(
+    (await app.evaluate(() => globalThis.folioMediaChoices)).length,
+    3,
+  );
+  await p
     .getByRole("button", { name: "Anwendung schließen", exact: true })
     .click();
   console.log(
     "PASS Technischer Mikrofonersatz auf Linux: Verweigern, getrennte ausdrückliche Freigabe, Signal des synthetischen Geräts und Folienwechsel. Frame geschlossen.",
+  );
+  const camera = await insert("Kamerabild", "slide");
+  await camera.getByRole("button").click();
+  await camera.getByText("Bild aktiv", { exact: true }).waitFor();
+  await p.getByText("Kamera freigegeben", { exact: true }).waitFor();
+  const oldCamera = await p
+    .locator("iframe[title=Kamerabild]")
+    .getAttribute("src");
+  await p
+    .getByRole("button", { name: "Neu starten · Freigaben widerrufen" })
+    .click();
+  await camera.getByText("Bereit", { exact: true }).waitFor();
+  assert.notEqual(
+    await p.locator("iframe[title=Kamerabild]").getAttribute("src"),
+    oldCamera,
+  );
+  assert.equal(
+    await p.getByText("Kamera freigegeben", { exact: true }).count(),
+    0,
+  );
+  await camera.getByRole("button").click();
+  await camera.getByText("Bild aktiv", { exact: true }).waitFor();
+  assert.equal(
+    (await app.evaluate(() => globalThis.folioMediaChoices)).length,
+    5,
+  );
+  await p
+    .getByRole("button", { name: "Anwendung schließen", exact: true })
+    .click();
+  console.log(
+    "PASS Virtuelle Kamera: Bildstrom aktiv, Widerruf, neue Instanz verlangt erneut ausdrückliche Freigabe, Schließen.",
   );
   await insert("Kontrast", "slide");
   await p.getByTitle("Live-Präsentation beenden").click();
@@ -343,6 +440,23 @@ try {
   );
   console.log(
     "PASS Übernommene Unterrichtsfassung aus Bibliothek als eigenständiges Binärpaket exportiert, wieder importiert und im PDF durch lesbare statische Darstellung ersetzt.",
+  );
+  await p
+    .getByRole("dialog", { name: "Materialbibliothek" })
+    .getByTitle("Schließen")
+    .click();
+  const data = await readFile("tests/anwendungen/kontrast.html"),
+    hash = createHash("sha256").update(data).digest("hex");
+  await rm(join(docs, ".folio-apps", "blobs", hash));
+  await p.getByRole("button", { name: "Live präsentieren" }).click();
+  await p
+    .getByRole("dialog", { name: "Unterrichtsmaterial unvollständig" })
+    .waitFor();
+  await p.screenshot({ path: "evidence/Unterrichtsbereitschaft.png" });
+  await p.getByRole("button", { name: "Trotzdem präsentieren" }).click();
+  await p.getByTitle("Werkzeuge einblenden").waitFor();
+  console.log(
+    "PASS Fehlender synchronisierter HTML-Bestand vor dem Live-Start gemeldet. Übrige Unterrichtsstunde lässt sich ausdrücklich fortsetzen.",
   );
 } finally {
   await app.close();

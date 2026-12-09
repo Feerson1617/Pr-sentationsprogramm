@@ -238,6 +238,9 @@ export function readDoc(value: unknown): Doc {
               /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
                 a.preview,
               )) &&
+            (!it.appViewport ||
+              (inRange(it.appViewport.w, 1, 100000) &&
+                inRange(it.appViewport.h, 1, 100000))) &&
             (it.proportional === undefined ||
               typeof it.proportional === "boolean") &&
             (it.temporary === undefined || typeof it.temporary === "boolean"),

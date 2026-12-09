@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import type { AppRef } from "./app-types";
 import { pilotApplications } from "./scorm";
 export function Application({
+  viewport,
   refData,
   interactive,
   generation,
 }: {
   refData: AppRef;
+  viewport?: { w: number; h: number };
   interactive: boolean;
   generation: number;
 }) {
@@ -41,27 +43,44 @@ export function Application({
       if (token) void api.stop(token);
     };
   }, [interactive, api, refData.rev, refData.entry, generation]);
-  if (interactive && pilot)
+  const surface = useRef<HTMLDivElement>(null),
+    [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = surface.current;
+    if (!el || !viewport) return;
+    const measure = () =>
+      setScale(
+        Math.min(el.clientWidth / viewport.w, el.clientHeight / viewport.h),
+      );
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewport?.w, viewport?.h, interactive, pilot, frame]);
+  if (interactive && (pilot || frame))
     return (
-      <iframe
-        key={generation}
-        className="app-content"
-        title={refData.name}
-        sandbox="allow-scripts"
-        referrerPolicy="no-referrer"
-        srcDoc={pilot}
-      />
-    );
-  if (interactive && frame)
-    return (
-      <>
+      <div className="app-viewport" ref={surface}>
         <iframe
+          key={pilot ? generation : frame}
           className="app-content"
           title={refData.name}
-          sandbox="allow-scripts allow-same-origin"
-          allow="camera; microphone"
+          style={
+            viewport
+              ? {
+                  position: "absolute",
+                  left: "50%",
+                  top: "50%",
+                  width: viewport.w,
+                  height: viewport.h,
+                  transform: "translate(-50%, -50%) scale(" + scale + ")",
+                }
+              : undefined
+          }
+          sandbox={pilot ? "allow-scripts" : "allow-scripts allow-same-origin"}
+          allow={pilot ? undefined : "camera; microphone"}
           referrerPolicy="no-referrer"
-          src={frame}
+          srcDoc={pilot || undefined}
+          src={pilot ? undefined : frame}
         />
         {grants.length > 0 && (
           <span className="app-media-status" role="status">
@@ -72,7 +91,7 @@ export function Application({
               .join(" · ")}
           </span>
         )}
-      </>
+      </div>
     );
   return (
     <div className="app-poster">

@@ -195,7 +195,7 @@ export function SlideSurface({
     e.stopPropagation();
     if (e.shiftKey || !edit.selected.includes(it.id))
       edit.select(it.id, e.shiftKey);
-    if (it.locked || e.shiftKey) return;
+    if (it.locked || e.shiftKey || it.id === applications?.max) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag({ id: it.id, resize, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
   }
@@ -337,6 +337,7 @@ export function SlideSurface({
                 transform: `rotate(${it.rotation}deg)`,
                 ...(it.id === applications?.max
                   ? {
+                      zIndex: items.length + 1,
                       left: 0,
                       top: 0,
                       width: doc.width,
@@ -374,6 +375,7 @@ export function SlideSurface({
                   />
                 ) : it.kind === "app" && it.app ? (
                   <Application
+                    viewport={it.proportional ? it.appViewport : undefined}
                     refData={it.app}
                     interactive={!!applications}
                     generation={applications?.generation[it.id] ?? 0}
@@ -402,6 +404,7 @@ export function SlideSurface({
                 </button>
               )}
               {selected &&
+                it.id !== applications?.max &&
                 (it.locked ? (
                   <LockKeyhole className="lock-mark" />
                 ) : (

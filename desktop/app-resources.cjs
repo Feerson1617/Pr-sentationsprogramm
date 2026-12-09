@@ -161,7 +161,9 @@ async function verifiedFile(root, digest) {
       h.digest("hex") !== digest ||
       fileStamp(await handle.stat({ bigint: true })) !== stamp
     )
-      throw Error("Beschädigte Anwendungsressource.");
+      throw Object.assign(Error("Beschädigte Anwendungsressource."), {
+        code: "EBADHASH",
+      });
     return { path, stamp };
   } finally {
     await handle.close();
@@ -189,9 +191,9 @@ async function revision(root, rev) {
   if (hash(raw) !== rev) throw Error("Beschädigte Anwendungsrevision.");
   return manifest(raw);
 }
-async function importBuild(root, source) {
-  await directory(root);
-  const stage = await fs.mkdtemp(join(root, ".import-")),
+async function prepareBuild(scratch, source) {
+  await directory(scratch);
+  const stage = await fs.mkdtemp(join(scratch, ".import-")),
     files = new Map(),
     names = new Set();
   try {
@@ -199,7 +201,7 @@ async function importBuild(root, source) {
       const normalized = resourceName(name).toLowerCase();
       if (names.has(normalized)) throw Error("Doppelter Ressourcenname.");
       names.add(normalized);
-      files.set(name, await storeStream(root, stage, stream, size, crc));
+      files.set(name, await storeStream(stage, stage, stream, size, crc));
     };
     const fromFile = async (name, path) => {
       await ordinary(sourceDir, path);
@@ -235,11 +237,167 @@ async function importBuild(root, source) {
         files: [...files].sort(([a], [b]) => (a < b ? -1 : 1)),
       }),
       rev = hash(data);
-    await writeAtomic(join(root, "revisions"), rev, data);
+    await writeAtomic(join(stage, "revisions"), rev, data);
+    return { stage, rev, pages };
+  } catch (error) {
+    await fs.rm(stage, { recursive: true, force: true });
+    throw error;
+  }
+}
+async function importBuild(root, source) {
+  const prepared = await prepareBuild(root, source);
+  const { stage, rev, pages } = prepared;
+  try {
+    await publish(root, stage, [rev]);
     return { rev, pages };
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
   }
+}
+// Copy and verify the whole transaction before changing any published name.
+const publications = new Map();
+async function publish(root, source, revisions, finish) {
+  const before = publications.get(root) ?? Promise.resolve();
+  const next = before
+    .catch(() => {})
+    .then(() => publishVerified(root, source, revisions, finish));
+  publications.set(root, next);
+  try {
+    return await next;
+  } finally {
+    if (publications.get(root) === next) publications.delete(root);
+  }
+}
+async function publishVerified(
+  root,
+  source,
+  revisions,
+  finish = async () => {},
+) {
+  await directory(root);
+  const stage = await fs.mkdtemp(join(root, ".publikation-")),
+    files = new Map(),
+    created = [];
+  try {
+    for (const rev of revisions) {
+      const m = await revision(source, rev);
+      for (const [, d] of m.files) files.set("blobs/" + d, d);
+    }
+    for (const rev of revisions) files.set("revisions/" + rev, rev);
+    const pending = [];
+    for (const [rel, digest] of files) {
+      const [area] = rel.split("/"),
+        dest = join(root, rel);
+      await directory(dirname(dest));
+      let existed = true;
+      try {
+        if (area === "revisions") await revision(root, digest);
+        else await verifyBlob(root, digest);
+        continue;
+      } catch (e) {
+        if (e.code === "ENOENT") existed = false;
+        else if (area === "blobs" && e.code === "EBADHASH") {
+        } // Confirmed damaged regular file.
+        else throw e;
+      }
+      const tmp = join(stage, rel);
+      await directory(dirname(tmp));
+      await fs.copyFile(await checkedFile(source, area, digest), tmp);
+      if (area === "blobs") await verifyBlob(stage, digest);
+      else await revision(stage, digest);
+      pending.push({ tmp, dest, existed, area, digest });
+    }
+    for (const file of pending) {
+      const stamp = await fs.stat(file.tmp, { bigint: true });
+      if (file.existed) await fs.rename(file.tmp, file.dest);
+      else {
+        try {
+          await fs.link(file.tmp, file.dest);
+          created.push({ ...file, stamp });
+        } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          if (file.area === "blobs") await verifyBlob(root, file.digest);
+          else await revision(root, file.digest);
+        }
+      }
+    }
+    await finish();
+  } catch (error) {
+    // Undo only new inode publications. Repairs and previously shared blobs stay.
+    for (const f of created.reverse()) {
+      const st = await fs.lstat(f.dest, { bigint: true }).catch(() => null);
+      if (st?.dev !== f.stamp.dev || st?.ino !== f.stamp.ino) continue;
+      if (f.area === "blobs") {
+        let shared = false;
+        for (const name of await fs
+          .readdir(join(root, "revisions"))
+          .catch((error) => {
+            if (error.code === "ENOENT") return [];
+            throw error;
+          })) {
+          if (!key(name)) continue;
+          try {
+            if (
+              (await revision(root, name)).files.some(([, d]) => d === f.digest)
+            )
+              shared = true;
+          } catch {
+            shared = true;
+          }
+          if (shared) break;
+        }
+        if (shared) continue;
+      }
+      await fs.unlink(f.dest).catch(() => {});
+    }
+    throw error;
+  } finally {
+    await fs.rm(stage, { recursive: true, force: true });
+  }
+}
+async function availability(root, refs, cache = new Map()) {
+  const issues = [],
+    manifests = new Map(),
+    checked = new Map();
+  for (const ref of refs) {
+    try {
+      if (!manifests.has(ref.rev))
+        manifests.set(ref.rev, await revision(root, ref.rev));
+      const m = manifests.get(ref.rev);
+      if (!m.files.some(([name]) => name === ref.entry))
+        throw Error("HTML-Einstiegspunkt fehlt.");
+      for (const [name, digest] of m.files) {
+        if (!checked.has(digest)) {
+          try {
+            const path = await checkedFile(root, "blobs", digest),
+              st = fileStamp(await fs.stat(path, { bigint: true }));
+            if (cache.get(path) !== st) {
+              cache.set(path, (await verifiedFile(root, digest)).stamp);
+              if (cache.size > 4096) cache.delete(cache.keys().next().value);
+            }
+            checked.set(digest, "");
+          } catch {
+            checked.set(
+              digest,
+              "fehlt, ist beschädigt oder noch nicht synchronisiert",
+            );
+          }
+        }
+        if (checked.get(digest))
+          issues.push(ref.name + " · " + name + " " + checked.get(digest));
+      }
+    } catch {
+      issues.push(
+        ref.name + " · Anwendungsrevision oder Einstiegspunkt nicht verfügbar",
+      );
+    }
+  }
+  return [...new Set(issues)];
+}
+function documentApps(doc) {
+  return doc.slides.flatMap((sl) =>
+    sl.items.filter((it) => it.kind === "app").map((it) => it.app),
+  );
 }
 function appRefs(doc) {
   return [
@@ -324,23 +482,13 @@ async function importPortable(root, source, verify) {
       }
     });
     await verify("project", doc);
-    for (const [rev, m] of await projectManifests(stage, doc)) {
+    const manifests = await projectManifests(stage, doc);
+    for (const m of manifests.values())
       for (const [, d] of m.files) {
         if (!seen.has("blobs/" + d))
           throw Error("Ressource fehlt im Projektpaket.");
-        await storeStream(
-          root,
-          stage,
-          createReadStream(join(stage, "blobs", d)),
-          (await fs.stat(join(stage, "blobs", d))).size,
-        );
       }
-      await writeAtomic(
-        join(root, "revisions"),
-        rev,
-        await fs.readFile(join(stage, "revisions", rev)),
-      );
-    }
+    await publish(root, stage, [...manifests.keys()]);
     return doc;
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
@@ -358,6 +506,10 @@ module.exports = {
   verifyBlob,
   writeAtomic,
   importBuild,
+  prepareBuild,
+  publish,
+  availability,
+  documentApps,
   appRefs,
   projectManifests,
   portable,

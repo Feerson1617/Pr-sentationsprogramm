@@ -1,6 +1,15 @@
 import { Applications } from "./Applications";
 import { pilotMode } from "./scorm";
 import { flushSync } from "react-dom";
+import {
+  captureSlides,
+  insertSlides,
+  moveSlides,
+  removeSlides,
+  selectionProject,
+  captureFormat,
+  applyFormat,
+} from "./slide-transfer";
 import { Filmstrip } from "./Filmstrip";
 import { LayerButtons } from "./LayerButtons";
 import { ContextMenu } from "./ContextMenu";
@@ -51,7 +60,7 @@ import {
   placeItem,
   slideNumbers,
 } from "./model";
-import { dataUrl, exportProject, cleanHTML } from "./storage";
+import { dataUrl, exportProject, cleanHTML, checkLesson } from "./storage";
 import { SlideSurface } from "./SlideView";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
@@ -79,10 +88,65 @@ export function App({ initial }: { initial: Workspace }) {
     it,
     selected,
     editing,
-    go,
+    go: navigate,
     action,
     report,
   } = st;
+  const [picked, setPicked] = useState<string[]>([]),
+    anchor = useRef(""),
+    slideClip = useRef<Doc | null>(null);
+  const clipKind = useRef<"slides" | "items" | null>(null),
+    clipToken = useRef(""),
+    menuCopy = useRef(false);
+  const [brush, setBrush] = useState<ReturnType<typeof captureFormat> | null>(
+    null,
+  );
+  const validPicked = doc.slides
+    .filter((sl) => picked.includes(sl.id))
+    .map((sl) => sl.id);
+  const chosen = validPicked.includes(s.id) ? validPicked : [s.id];
+  function go(n: number) {
+    setPicked([]);
+    anchor.current = "";
+    navigate(n);
+  }
+  function choose(n: number, toggle = false, range = false) {
+    const id = doc.slides[n].id;
+    let ids = [id];
+    if (range) {
+      const a = doc.slides.findIndex(
+        (sl) => sl.id === (anchor.current || s.id),
+      );
+      ids = doc.slides
+        .slice(Math.min(a < 0 ? n : a, n), Math.max(a, n) + 1)
+        .map((sl) => sl.id);
+      if (toggle) ids = [...new Set([...chosen, ...ids])];
+    } else {
+      anchor.current = id;
+      if (toggle)
+        ids =
+          chosen.includes(id) && chosen.length > 1
+            ? chosen.filter((x) => x !== id)
+            : [...new Set([...chosen, id])];
+    }
+    setPicked(ids);
+    navigate(
+      ids.includes(id) ? n : doc.slides.findIndex((sl) => sl.id === ids.at(-1)),
+    );
+  }
+  function relocate(ids: string[], at: number) {
+    st.change((d) => moveSlides(d, ids, at));
+    setPicked(ids);
+    navigate(at);
+  }
+  function pasteSlides(snapshot: Doc, at: number) {
+    let ids: string[] = [];
+    st.change((d) => {
+      ids = insertSlides(d, snapshot, at);
+    });
+    setPicked(ids);
+    navigate(at);
+  }
   const [applications, setApplications] = useState<"insert" | "manage" | null>(
       null,
     ),
@@ -200,14 +264,56 @@ export function App({ initial }: { initial: Workspace }) {
     setMenu("");
     st.clear();
   }
-  function present() {
-    setLibrary(false);
-    setMenu("");
-    setTools(false);
-
-    st.begin();
-    if (!document.fullscreenElement)
-      document.documentElement.requestFullscreen?.().catch(() => {});
+  async function readiness(start = false) {
+    try {
+      const issues = await checkLesson(doc);
+      if (!issues.length) {
+        if (!start) report("Alle benötigten Ressourcen sind lokal verfügbar.");
+        return true;
+      }
+      if (!start) {
+        report(issues.join("\n"));
+        return false;
+      }
+      setBusy("");
+      return !!(await ask(
+        "Unterrichtsmaterial unvollständig",
+        "Trotzdem präsentieren",
+        [],
+        issues.join("\n"),
+      ));
+    } catch (error) {
+      report(error);
+      return false;
+    }
+  }
+  const preparing = useRef(false);
+  async function present() {
+    if (preparing.current) return;
+    preparing.current = true;
+    const enter =
+      !document.fullscreenElement && document.documentElement.requestFullscreen
+        ? document.documentElement.requestFullscreen().then(
+            () => true,
+            () => false,
+          )
+        : Promise.resolve(false);
+    try {
+      setBusy("Unterrichtsmaterial wird geprüft …");
+      const ready = await readiness(true);
+      if (!ready) {
+        if ((await enter) && document.fullscreenElement)
+          await document.exitFullscreen().catch(() => {});
+        return;
+      }
+      setLibrary(false);
+      setMenu("");
+      setTools(false);
+      st.begin();
+    } finally {
+      setBusy("");
+      preparing.current = false;
+    }
   }
   async function finish(result: "apply" | "discard" | "copy") {
     let name: string | undefined;
@@ -359,12 +465,19 @@ export function App({ initial }: { initial: Workspace }) {
       await pdf?.destroy();
     }
   }
-  async function exportPDF(d: Doc) {
+  async function exportPDF(d: Doc, initial = "") {
     setMenu("");
     const r = await ask(
       "Als PDF exportieren",
       "Exportieren",
-      [{ name: "pages", label: "Folien (leer für alle)", optional: true }],
+      [
+        {
+          name: "pages",
+          label: "Folien (leer für alle)",
+          optional: true,
+          initial,
+        },
+      ],
       d.name + " · " + d.slides.length + " Folien",
     );
     if (!r) return;
@@ -420,24 +533,51 @@ export function App({ initial }: { initial: Workspace }) {
   async function slideAction(a: string) {
     setContext(null);
     setMenu("");
-    if (a === "copy") st.newSlide(true);
-    if (
-      a === "delete" &&
-      doc.slides.length > 1 &&
-      (await ask("Folie löschen?", "Löschen", [], "Folie " + (index + 1)))
-    ) {
-      st.change((d) => d.slides.splice(index, 1));
-      go(Math.min(index, doc.slides.length - 2));
-    }
-    if (a === "up" || a === "down") {
-      const to = index + (a === "up" ? -1 : 1);
-      if (to >= 0 && to < doc.slides.length) {
-        st.change((d) => {
-          d.slides.splice(to, 0, d.slides.splice(index, 1)[0]);
-        });
-        go(to);
+    const first = doc.slides.findIndex((sl) => chosen.includes(sl.id));
+    const last = doc.slides
+      .map((sl) => chosen.includes(sl.id))
+      .lastIndexOf(true);
+    const label = chosen.length === 1 ? "Folie" : "Folien";
+    if (a === "copy") {
+      slideClip.current = captureSlides(doc, chosen);
+      clipKind.current = "slides";
+      menuCopy.current = true;
+      try {
+        document.execCommand("copy");
+      } finally {
+        menuCopy.current = false;
       }
     }
+    if (a === "duplicate") pasteSlides(captureSlides(doc, chosen), last + 1);
+    if (a === "paste" && slideClip.current)
+      pasteSlides(slideClip.current, last + 1);
+    if (a === "project")
+      await exportProject(selectionProject(captureSlides(doc, chosen))).catch(
+        report,
+      );
+    if (a === "pdf")
+      await exportPDF(
+        doc,
+        doc.slides
+          .flatMap((sl, n) => (chosen.includes(sl.id) ? [n + 1] : []))
+          .join(","),
+      );
+    if (
+      a === "delete" &&
+      chosen.length < doc.slides.length &&
+      (await ask(
+        label + " löschen?",
+        "Löschen",
+        [],
+        chosen.length + " " + label,
+      ))
+    ) {
+      st.change((d) => removeSlides(d, chosen));
+      go(Math.min(first, doc.slides.length - chosen.length - 1));
+    }
+    if (a === "up" && first > 0) relocate(chosen, first - 1);
+    if (a === "down" && last < doc.slides.length - 1)
+      relocate(chosen, last - chosen.length + 2);
   }
   function format(cmd: string) {
     if (editing) {
@@ -512,20 +652,25 @@ export function App({ initial }: { initial: Workspace }) {
         setMenu("");
         return;
       }
-      if (cmd && ["z", "y", "d", "c", "v", "a"].includes(k)) {
+      const onThumb = !!target.closest(".filmstrip");
+      if (onThumb && (k === "delete" || k === "backspace")) {
+        e.preventDefault();
+        void slideAction("delete");
+        return;
+      }
+      if (cmd && (k === "v" || k === "c")) return; // The native paste event carries screenshot bytes.
+      if (cmd && ["d", "a"].includes(k) && onThumb) {
+        e.preventDefault();
+        if (k === "a") setPicked(doc.slides.map((sl) => sl.id));
+        else void slideAction("duplicate");
+        return;
+      }
+      if (cmd && ["z", "y", "d", "a"].includes(k)) {
         e.preventDefault();
         if (k === "z" || k === "y") st.undo(e.shiftKey || k === "y");
         else if (k === "a")
           st.selectIds(st.stack.filter((i) => !i.hidden).map((i) => i.id));
-        else
-          action(
-            (
-              { d: "duplicate", c: "copy", v: "paste" } as Record<
-                string,
-                string
-              >
-            )[k],
-          );
+        else action("duplicate");
         return;
       }
       if (selected.length) {
@@ -558,8 +703,89 @@ export function App({ initial }: { initial: Workspace }) {
         go(index + (["ArrowLeft", "PageUp"].includes(e.key) ? -1 : 1));
       }
     };
+    const copy = (e: ClipboardEvent) => {
+      const el = e.target instanceof Element ? e.target : null;
+      if (
+        !menuCopy.current &&
+        (library ||
+          exit ||
+          request ||
+          keys ||
+          busy ||
+          applications ||
+          el?.closest("input,textarea,select,[contenteditable=true]"))
+      )
+        return;
+      if (!menuCopy.current) {
+        if (el?.closest(".filmstrip")) {
+          slideClip.current = captureSlides(doc, chosen);
+          clipKind.current = "slides";
+        } else if (selected.length) {
+          action("copy");
+          clipKind.current = "items";
+        } else return;
+      }
+      clipToken.current = uid();
+      e.clipboardData?.setData(
+        "application/x-folio-selection",
+        clipToken.current,
+      );
+      e.clipboardData?.setData(
+        "text/plain",
+        clipKind.current === "slides"
+          ? doc.name
+          : it?.html?.replace(/<[^>]+>/g, "") ||
+              it?.app?.name ||
+              "Folio-Element",
+      );
+      e.preventDefault();
+    };
+    const paste = (e: ClipboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (
+        library ||
+        exit ||
+        request ||
+        keys ||
+        busy ||
+        applications ||
+        document.querySelector("dialog[open]") ||
+        target?.closest("input,textarea,select")
+      )
+        return;
+      const files = Array.from(e.clipboardData?.items ?? [])
+        .filter((i) => i.kind === "file" && i.type.startsWith("image/"))
+        .map((i) => i.getAsFile())
+        .filter((f): f is File => !!f);
+      if (files.length) {
+        e.preventDefault();
+        if (editing) st.setEditing(null);
+        void importImages(files);
+        return;
+      }
+      if (
+        target?.closest("[contenteditable=true]") ||
+        !clipToken.current ||
+        e.clipboardData?.getData("application/x-folio-selection") !==
+          clipToken.current
+      )
+        return;
+      if (clipKind.current === "slides" && slideClip.current) {
+        e.preventDefault();
+        void slideAction("paste");
+      } else if (clipKind.current === "items") {
+        e.preventDefault();
+        action("paste");
+      }
+    };
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("paste", paste);
+    window.addEventListener("copy", copy);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("paste", paste);
+      window.removeEventListener("copy", copy);
+    };
   });
   const edit = {
     selected,
@@ -583,7 +809,15 @@ export function App({ initial }: { initial: Workspace }) {
   const scale = fitScale * (liveMode ? 1 : zoom);
   const fileActions = (
     <>
-      {" "}
+      <button
+        onClick={() => {
+          setMenu("");
+          void readiness();
+        }}
+      >
+        <Check />
+        Unterrichtsbereitschaft prüfen
+      </button>{" "}
       <button onClick={() => exportPDF(doc)}>
         <FileDown />
         PDF exportieren
@@ -603,25 +837,42 @@ export function App({ initial }: { initial: Workspace }) {
     <div className="slide-actions">
       <button onClick={() => slideAction("copy")}>
         <Copy />
-        Folie duplizieren
+        {chosen.length === 1 ? "Folie kopieren" : "Folien kopieren"}
       </button>
-      <button disabled={!index} onClick={() => slideAction("up")}>
+      {slideClip.current && (
+        <button onClick={() => slideAction("paste")}>Folien einfügen</button>
+      )}
+      <button onClick={() => slideAction("duplicate")}>
+        <Copy />
+        {chosen.length === 1 ? "Folie duplizieren" : "Folien duplizieren"}
+      </button>
+      <button
+        disabled={chosen.includes(doc.slides[0].id)}
+        onClick={() => slideAction("up")}
+      >
         <ArrowUp />
         Nach links
       </button>
       <button
-        disabled={index === doc.slides.length - 1}
+        disabled={chosen.includes(doc.slides.at(-1)!.id)}
         onClick={() => slideAction("down")}
       >
         <ArrowDown />
         Nach rechts
       </button>
+      <details>
+        <summary>Auswahl exportieren</summary>
+        <button onClick={() => slideAction("pdf")}>Als PDF</button>
+        <button onClick={() => slideAction("project")}>
+          Als Folio-Projekt
+        </button>
+      </details>
       <button
-        disabled={doc.slides.length === 1}
+        disabled={chosen.length === doc.slides.length}
         onClick={() => slideAction("delete")}
       >
         <Trash2 />
-        Folie löschen
+        {chosen.length === 1 ? "Folie löschen" : "Folien löschen"}
       </button>
     </div>
   );
@@ -943,7 +1194,12 @@ export function App({ initial }: { initial: Workspace }) {
                         type="checkbox"
                         checked={!!it.proportional}
                         onChange={(e) =>
-                          st.patch({ proportional: e.target.checked })
+                          st.patch({
+                            proportional: e.target.checked,
+                            appViewport: e.target.checked
+                              ? { w: it.w, h: it.h }
+                              : undefined,
+                          })
                         }
                       />
                       Seitenverhältnis beibehalten
@@ -989,11 +1245,17 @@ export function App({ initial }: { initial: Workspace }) {
             index={index}
             go={go}
             add={() => st.newSlide()}
+            chosen={chosen}
+            choose={choose}
             move={(from, to) => {
-              st.change((d) =>
-                d.slides.splice(to, 0, d.slides.splice(from, 1)[0]),
-              );
-              go(to);
+              const ids = chosen.includes(doc.slides[from].id)
+                ? chosen
+                : [doc.slides[from].id];
+              if (ids.includes(doc.slides[to].id)) return;
+              const before = doc.slides
+                .slice(0, to)
+                .filter((sl) => !ids.includes(sl.id)).length;
+              relocate(ids, before + (from < to ? 1 : 0));
             }}
             close={() => setNav(false)}
             context={(x, y) => openContext("slide", x, y)}
@@ -1039,6 +1301,34 @@ export function App({ initial }: { initial: Workspace }) {
                       </details>
                     )}
                     <LayerButtons locked={it.locked} act={contextAction} />
+                    <button
+                      disabled={
+                        !!brush && (brush.kind !== it.kind || it.locked)
+                      }
+                      onClick={() => {
+                        if (brush) {
+                          st.editElements((items) =>
+                            items
+                              .filter((i) => selected.includes(i.id))
+                              .forEach((i) => applyFormat(i, brush)),
+                          );
+                          setBrush(null);
+                        } else setBrush(captureFormat(it));
+                        setContext(null);
+                      }}
+                    >
+                      {brush ? "Format anwenden" : "Format aufnehmen"}
+                    </button>
+                    {brush && (
+                      <button
+                        onClick={() => {
+                          setBrush(null);
+                          setContext(null);
+                        }}
+                      >
+                        Formatübertragung beenden
+                      </button>
+                    )}
                     <button onClick={() => contextAction("lock")}>
                       {it.locked ? "Entsperren" : "Fixieren"}
                     </button>

@@ -1,4 +1,26 @@
-# Prüfbericht zu Folio 0.3.0
+# Prüfbericht zu Folio 0.4.0
+
+## Entwicklungsrunde 04
+
+Ausgangspunkt ist `2186791a8375c9d5953767001eca3e4e275fbebb`. Vier neue Regressionen reproduzierten die im Auftrag beschriebenen Fehler an diesem Git-Stand. Dieselben vier Fälle bestehen nach der Korrektur. Das Sichtprüfungspaket enthält beide Läufe. Für den direkten Vergleich mit den 16 Fällen aus `additional218.mjs` fehlt das unabhängige Archiv zu diesem Ausgangsstand. Die älteren unabhängigen Originalfälle sind weiterhin eingebunden.
+
+| Geprüfter Ablauf | Umgebung und Beobachtung | Protokoll im Sichtprüfungspaket |
+| --- | --- | --- |
+| Kern und Speicher | 133 Tests bestanden, darunter 63 bisherige unabhängige Kernfälle und 26 unabhängige Dateisystemfälle. Getrennte Materialordner erzeugten zwei unabhängige Kartennachfolger. Beide blieben nach der Synchronisierung zugänglich. Eine vollständige Bibliothekssicherung ließ sich mit einer älteren, weiterhin verwendeten Anwendungsrevision wiederherstellen. | Kernpruefung.txt, Unabhaengig-Kern.txt, Unabhaengig-Dateisystem.txt |
+| Unterrichtsvorbereitung | Linux-Electron mit Betriebssystem-Zwischenablage. Ein Screenshot wurde zum Bildobjekt, eine Mehrfachauswahl wechselte in ein zweites Projekt. Gruppierte Folienaktionen, Auswahlprojekt und Formatübertragung wurden über die Oberfläche bedient. | Vorbereitung-Test.txt, Vorbereitung.webm, Vorbereitung-Mehrfachauswahl.png |
+| App-Fenster und Eingabe | Reales Fenster im gemeinsamen Folienstapel. Ein zunächst verdecktes Fenster nahm maximiert Eingaben an. Nach der Wiederherstellung stimmten Position, Abmessungen, Rotation und Ebene überein. Das feste Layout behielt seinen internen Viewport, das responsive erhielt die neue Breite. | Anwendung-Laufzeit.txt |
+| Anwendungen und Gerätefreigaben | HTML aus einem ZIP und das Sinnblick-Augenmodell mit 197.384 gerenderten Dreiecken. Der Zustand überlebte den Folienwechsel. Virtuelle Kamera und virtuelles Mikrofon benötigten nach dem Widerruf erneut eine Freigabe. Geschlossene Frames wurden entfernt. Chromium kann Prozessspeicher für spätere Aufrufe behalten. | Anwendung-Laufzeit.txt, Anwendung-Unterricht.webm |
+| Unvollständige Synchronisierung | Nach Entzug der benötigten HTML-Ressource erschien vor dem Live-Start der Hinweis mit Dateiname. Die Lehrkraft konnte die übrige Präsentation starten. | Unterrichtsbereitschaft.png |
+| Auslieferungsstand | Apple-Silicon-Bundle auf Linux erstellt. Code-Seiten, Ad-hoc-Signatur und Inhalt des ASAR geprüft. Genau dieses ASAR lief mit Linux-Electron in einem Netzwerknamensraum mit ausschließlich Loopback. | macOS-Bundle.txt, ASAR-offline.txt |
+| PDF | Unabhängige Komposition mit versetzten Seitenrahmen, Drehungen, Überlagerungen, Beschneidung, Annotationen und vier kompilierbaren WASM-Modulen. | PDF-unabhaengig.txt |
+
+### Messung am bisherigen Unterrichtsbestand
+
+Bei denselben 248 Projekten benötigte der erste Start mit leerem Profilkatalog 7.087 ms, der erneute Start 516 ms und 429 MiB. In Runde 03 waren es 5.267 ms, 416 ms und 435 MiB. Das Öffnen eines großen Projekts dauerte 1.524 ms nach zuvor 1.447 ms. Die separate Bereitschaftsprüfung arbeitet auf dem geöffneten Projekt. Die Werte stammen aus je einem Lauf pro Stand, auf demselben Linux-Rechner. Dateihashes, weiterer Speicherbedarf und Einzelzeiten stehen in `Katalog-Runde04.json` und `Katalog-Runde03.json`.
+
+Die Produktabnahme auf Apple Silicon, der macOS-Screenshot-Arbeitsablauf an einem Mac, gleichzeitige Bearbeitung auf zwei physischen Macs mit iCloud, echte Kamera- und Mikrofonberechtigungen und die itslearning-Prüfung auf einem Schul-iPad stehen aus. Im zugänglichen Material und in den auffindbaren Projektquellen war kein ausführbarer Savannenruhe-Originalbuild vorhanden. Die Pegelprüfung ist als technischer Test mit virtuellem Eingang ausgewiesen.
+
+Die nachfolgenden Abschnitte halten die Ergebnisse der früheren Entwicklungsrunden fest.
 
 ## Entwicklungsrunde 03
 

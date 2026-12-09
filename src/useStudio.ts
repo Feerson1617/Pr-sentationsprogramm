@@ -19,7 +19,12 @@ import {
   endLive,
   slide,
 } from "./model";
-import { saveWorkspace, fullEntry, compactEntry } from "./storage";
+import {
+  saveWorkspace,
+  fullEntry,
+  compactEntry,
+  appAvailability,
+} from "./storage";
 import type { TimerOp } from "./SlideView";
 export function useStudio(initial: Workspace) {
   const [w, setW] = useState(initial),
@@ -249,7 +254,11 @@ export function useStudio(initial: Workspace) {
       report(e);
       return false;
     }
+    const issues = await appAvailability(full.doc).catch(() => [
+      "Anwendungsressourcen konnten beim Öffnen nicht geprüft werden.",
+    ]);
     if (ticket !== opening.current) return false;
+    if (issues.length) report(issues.join("\n"));
     resetHistory();
     setEditorClocks({});
     setIndex(0);

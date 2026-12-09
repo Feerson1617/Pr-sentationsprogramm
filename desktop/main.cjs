@@ -210,6 +210,7 @@ if (!app.requestSingleInstanceLock()) {
       dialog,
       window: () => main,
       library: library.current,
+      scratch: join(app.getPath("userData"), "Ausstehende-Webimporte"),
       verify: library.verify,
       instances,
     });

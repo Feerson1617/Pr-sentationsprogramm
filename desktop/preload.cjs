@@ -7,10 +7,13 @@ contextBridge.exposeInMainWorld("folioDesktop", {
       return () => ipcRenderer.removeListener("apps-permissions", handler);
     },
     list: () => ipcRenderer.invoke("apps-list"),
+    catalog: () => ipcRenderer.invoke("apps-list", true),
+    cancel: (token) => ipcRenderer.invoke("apps-cancel", token),
+    check: (refs) => ipcRenderer.invoke("apps-availability", refs),
     choose: (kind) => ipcRenderer.invoke("apps-choose", kind),
-    card: (data) => ipcRenderer.invoke("apps-card", data),
+    card: (data, token) => ipcRenderer.invoke("apps-card", data, token),
     usage: (id) => ipcRenderer.invoke("apps-usage", id),
-    remove: (id) => ipcRenderer.invoke("apps-delete", id),
+    remove: (id, version) => ipcRenderer.invoke("apps-delete", id, version),
     start: (ref) => ipcRenderer.invoke("apps-start", ref),
     stop: (token) => ipcRenderer.invoke("apps-stop", token),
     project: (file) =>
