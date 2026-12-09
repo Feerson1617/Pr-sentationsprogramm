@@ -279,3 +279,23 @@ test("Parallele Ordner, laufende Sitzung und zuletzt geöffnet folgen ihrer tats
   assert.equal(wb.active,bEntry.doc.id);assert.equal(wb.live.doc.id,bEntry.doc.id);assert.equal(bEntry.touched,202);
   assert.deepEqual(wa.references["project:"+bEntry.doc.id],wb.references["project:"+bEntry.doc.id]);
 });
+test("Katalog lädt nur das offene Projekt und bewahrt Medien bei wiederholten Metadatenänderungen", async t=>{
+  const {a,root,local,id,entry,dir}=await fixture(t);
+  const doc=blank("Zweites"); doc.slides.push({...doc.slides[0],id:crypto.randomUUID(),notes:"Nur im vollständigen Projekt"});
+  await a.save({changes:[{type:"project",id:doc.id,value:{...entry,doc}}],active:id,live:null});
+  const reader=new LibraryStore(root,local);reader.lazy=true;
+  const w=await reader.open();
+  const deferred=w.entries.find(e=>e.doc.id===doc.id);
+  assert.equal(deferred.deferred.count,2);assert.equal(deferred.doc.slides.length,1);
+  assert.equal(w.entries.find(e=>e.doc.id===id).deferred,undefined);
+  for(const name of ["Erste Änderung","Zweite Änderung"]){
+    await reader.save({changes:[{type:"project",id:doc.id,value:{...deferred,doc:{...deferred.doc,name}}}],active:id,live:null});
+  }
+  assert.equal((await reader.project(doc.id,deferred.deferred.key)).doc.slides[1].notes,doc.slides[1].notes);
+  const backup=new LibraryStore(await reader.copyTo(dir),join(dir,"Prüfprofil"));
+  const restored=(await backup.open()).entries.find(e=>e.doc.id===doc.id);
+  assert.equal(restored.doc.name,"Zweite Änderung");assert.deepEqual(restored.doc.slides,doc.slides);
+  const warm=new LibraryStore(root,local);warm.lazy=true;
+  const verify=warm.verify;warm.verify=(kind,value)=>{assert.notEqual(kind,"cover");return verify(kind,value);};
+  assert.equal((await warm.open()).entries.length,2);
+});

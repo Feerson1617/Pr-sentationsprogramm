@@ -1095,8 +1095,7 @@ export function App({ initial }: { initial: Workspace }) {
             update={st.update}
             close={() => setLibrary(false)}
             open={(id) => {
-              st.open(id);
-              setLibrary(false);
+              void st.open(id).then(opened=>{if(opened)setLibrary(false);});
             }}
             ask={ask}
             pdf={exportPDF}

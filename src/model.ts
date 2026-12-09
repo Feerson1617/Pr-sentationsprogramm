@@ -66,6 +66,7 @@ export interface Live {
   clocks: Record<string, Clock>;
 }
 export interface Entry {
+  deferred?: {key:string;count:number;preview:string};
   doc: Doc;
   folder: string;
   favorite: boolean;

@@ -19,7 +19,7 @@ import {
   endLive,
   slide,
 } from "./model";
-import { saveWorkspace } from "./storage";
+import { saveWorkspace,fullEntry,compactEntry } from "./storage";
 import type { TimerOp } from "./SlideView";
 export function useStudio(initial: Workspace) {
   const [w, setW] = useState(initial),
@@ -172,7 +172,7 @@ export function useStudio(initial: Workspace) {
       current =
         state.live?.doc ??
         state.entries.find((e) => e.doc.id === state.active)!.doc;
-    const d = clone(current);
+    const d = {...current,media:{...current.media},slides:clone(current.slides)};
     fn(d);
     const globalIds = new Set(
       d.slides.flatMap((sl) =>
@@ -228,7 +228,20 @@ export function useStudio(initial: Workspace) {
       update((w) => ({ ...w, live: { ...w.live!, index: target } }));
     else setIndex(target);
   }
-  function open(id: string) {
+  const opening=useRef(0);
+  async function open(id: string) {
+    const ticket=++opening.current;
+    const target=latest.current.entries.find(e=>e.doc.id===id);
+    if(!target) return false;
+    let full=target,previous:typeof target|undefined;
+    try {
+      if(window.folioDesktop?.project && latest.current.active!==id){
+        if(!await flush()) return false;
+        full=await fullEntry(target);
+        previous=await compactEntry(latest.current.active);
+      }
+    } catch(e){ report(e);return false;}
+    if(ticket!==opening.current) return false;
     resetHistory();
     setEditorClocks({});
     setIndex(0);
@@ -236,9 +249,10 @@ export function useStudio(initial: Workspace) {
       ...w,
       active: id,
       entries: w.entries.map((e) =>
-        e.doc.id === id ? { ...e, touched: Date.now() } : e,
+        e.doc.id === id ? { ...full, touched: Date.now() } : e.doc.id===previous?.doc.id ? previous : e,
       ),
     }));
+    return true;
   }
   function begin() {
     resetHistory();

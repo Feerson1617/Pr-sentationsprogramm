@@ -25,7 +25,7 @@ import {
 import { FittedSlide } from "./SlideView";
 import { type Ask, Modal, IconButton } from "./ui";
 import { verifiedDoc, readWorkspace } from "./validation";
-import { exportProject, libraryPath } from "./storage";
+import { exportProject, libraryPath, fullEntry } from "./storage";
 interface Props {
   external: boolean;
   flush: () => Promise<boolean>;
@@ -130,7 +130,7 @@ export function Library({
     setMenu("");
     if (a === "copy") {
       const n = await name("Präsentation duplizieren", d.name + " – Kopie");
-      if (n) insert({ ...clone(d), id: uid(), name: n });
+      if (n) {const source=await fullEntry(w.entries.find(e=>e.doc.id===d.id)!);insert({ ...clone(source.doc), id: uid(), name: n });}
     }
     if (a === "rename") {
       const n = await name("Präsentation umbenennen", d.name);
@@ -156,8 +156,10 @@ export function Library({
       a === "delete" &&
       (await ask("Präsentation löschen?", "Löschen", [], d.name))
     ) {
+      const other=w.active===d.id ? w.entries.find(e=>e.doc.id!==d.id):undefined;
+      const next=other?.deferred ? await fullEntry(other):undefined;
       update((s) => {
-        let entries = s.entries.filter((e) => e.doc.id !== d.id);
+        let entries = s.entries.map(e=>e.doc.id===next?.doc.id?next:e).filter((e) => e.doc.id !== d.id);
         if (!entries.length)
           entries = [
             { doc: blank(), folder: "", favorite: false, touched: Date.now() },
@@ -174,7 +176,12 @@ export function Library({
     if (!current) return;
     if (a === "copy") {
       const n = await name("Ordner duplizieren", current.name + " – Kopie");
-      if (n) update((s) => duplicateFolder(s, folder, n));
+      if (n) {
+        const ids=descendants(w.folders,folder);
+        const sources=new Map<string,typeof w.entries[number]>();
+        for(const e of w.entries) if(e.deferred && ids.has(e.folder)) sources.set(e.doc.id,await fullEntry(e));
+        update(s=>{const out=duplicateFolder({...s,entries:s.entries.map(e=>sources.get(e.doc.id)??e)},folder,n);return {...out,entries:[...s.entries,...out.entries.slice(s.entries.length)]};});
+      }
     }
     if (a === "rename") {
       const n = await name("Ordner umbenennen", current.name);
@@ -417,7 +424,7 @@ export function Library({
               <select
                 aria-label="Ordneraktionen"
                 value=""
-                onChange={(e) => folderAction(e.target.value)}
+                onChange={(e) => void folderAction(e.target.value).catch(error)}
               >
                 <option value="">Ordner verwalten</option>
                 <option value="copy">Duplizieren</option>
@@ -449,12 +456,12 @@ export function Library({
               onClick={() => open(e.doc.id)}
               aria-label={e.doc.name + " öffnen"}
             >
-              <FittedSlide doc={e.doc} slide={e.doc.slides[0]} />
+              {e.deferred?.preview ? <img alt="" loading="lazy" src={e.deferred.preview} style={{width:"100%",height:"100%",objectFit:"contain"}}/> : <FittedSlide doc={e.doc} slide={e.doc.slides[0]} />}
             </button>
             <div className="lib-name">
               <button onClick={() => open(e.doc.id)}>{e.doc.name}</button>
               <small>
-                {e.doc.slides.length} Folien ·{" "}
+                {e.deferred?.count ?? e.doc.slides.length} Folien ·{" "}
                 {new Date(e.touched).toLocaleDateString("de-DE")}
               </small>
             </div>
@@ -472,7 +479,7 @@ export function Library({
             >
               <Star />
             </IconButton>
-            <IconButton title="Als PDF exportieren" onClick={() => pdf(e.doc)}>
+            <IconButton title="Als PDF exportieren" onClick={() => void fullEntry(e).then(v=>pdf(v.doc)).catch(error)}>
               <FileDown />
             </IconButton>
             <IconButton
@@ -483,16 +490,16 @@ export function Library({
             </IconButton>
             {menu === e.doc.id && (
               <div className="lib-actions">
-                <button onClick={() => action(e.doc, "rename")}>
+                <button onClick={() => void action(e.doc, "rename").catch(error)}>
                   Umbenennen
                 </button>
-                <button onClick={() => action(e.doc, "copy")}>
+                <button onClick={() => void action(e.doc, "copy").catch(error)}>
                   Duplizieren
                 </button>
-                <button onClick={() => action(e.doc, "move")}>
+                <button onClick={() => void action(e.doc, "move").catch(error)}>
                   Verschieben
                 </button>
-                <button onClick={() => void exportProject(e.doc).catch(error)}>
+                <button onClick={() => void fullEntry(e).then(v=>exportProject(v.doc)).catch(error)}>
                   Projekt exportieren
                 </button>
                 {window.folioDesktop?.versions && (
@@ -504,7 +511,7 @@ export function Library({
                     Früheren Stand öffnen
                   </button>
                 )}
-                <button onClick={() => action(e.doc, "delete")}>Löschen</button>
+                <button onClick={() => void action(e.doc, "delete").catch(error)}>Löschen</button>
               </div>
             )}
           </article>

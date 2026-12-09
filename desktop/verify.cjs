@@ -15,6 +15,7 @@ function rendererVerifier(getWindow, handle) {
         contents.off("render-process-gone", interrupted);
         contents.off("did-navigate", interrupted);
         if (result === true) resolve();
+        else if (kind==="cover" && result && typeof result.preview==="string") resolve(result.preview);
         else reject(result instanceof Error ? result : Error(String(result)));
       }
       function interrupted() {

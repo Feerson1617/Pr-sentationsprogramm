@@ -16,14 +16,16 @@ declare global {
     folioDesktop?: {
       onVerify(
         callback: (
-          kind: "project" | "workspace",
+          kind: "project" | "workspace" | "cover",
           value: unknown,
-        ) => Promise<void>,
+        ) => Promise<void | {preview:string}>,
       ): void;
       saveProject(name: string, data: string): Promise<void>;
       savePDF(name: string, bytes?: Uint8Array): Promise<boolean>;
       printLayers(): Promise<Uint8Array>;
-      open(): Promise<{
+      project(id:string,key?:string):Promise<Entry>;
+      summary(id:string):Promise<Entry>;
+      open(lazy?:boolean): Promise<{
         workspace: Workspace & { issues: string[] };
         first: boolean;
         path: string;

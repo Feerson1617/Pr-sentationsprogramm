@@ -57,6 +57,7 @@ const {
   projectHeads,
   reference,resolveReference,
 } = require("./revisions.cjs");
+const {summary}=require("./catalog.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)
     .normalize("NFC")
@@ -92,6 +93,15 @@ class LibraryStore {
       inventory = new Map(),
       stamps = [],
       cache = new Map();
+    const catalogDir=join(this.local,"Katalog"), catalogName=hash(this.root)+".json";
+    if(this.lazy && !this.diskIndex){
+      this.diskIndex=new Map();
+      try{
+        const saved=JSON.parse((await optional(join(catalogDir,catalogName))) ?? "null");
+        if(saved?.version===1 && hash(JSON.stringify(saved.rows))===saved.checksum) this.diskIndex=new Map(saved.rows);
+      }catch{ /* The index is disposable. Rebuild from validated publications. */ }
+    }
+    const index=new Map();
     const walk = async (dir) => {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name),
@@ -112,7 +122,7 @@ class LibraryStore {
         if (!receipt && !/\.folio$|\.folder\.json$/i.test(entry.name)) continue;
         try {
           const st = await fs.stat(path, { bigint: true });
-          const stamp = [st.ino, st.size, st.mtimeNs, st.ctimeNs].join("-");
+          const stamp = [st.dev,st.ino, st.size, st.mtimeNs, st.ctimeNs].join("-");
           stamps.push(rel + " " + stamp);
           if (!st.blocks && st.size > 0n) {
             issues.push(rel + " · lokal nicht verfügbar");
@@ -140,15 +150,21 @@ class LibraryStore {
             }
             continue;
           }
-          let f = this.cache.get(path);
+          let f = this.cache.get(path) ?? (this.lazy && this.diskIndex.get(rel));
           if (!f || f.stamp !== stamp) {
             const raw = await fs.readFile(path, "utf8");
             const key = hash(raw),
               published = publications.get(key);
             f = { ...(published ?? unpack(raw)), raw, key, stamp, path };
-            if (!published && f.type === "project" && !f.removed)
-              await this.verify("project", f.value.doc);
+            if (f.type==="project" && !f.removed) {
+              if(this.lazy) {
+                const preview=await this.verify("cover",f.value.doc);
+                f=summary(f,preview||"");
+              } else if(!published) await this.verify("project",f.value.doc);
+            }
+
           }
+          if(this.lazy && f.value?.deferred) index.set(rel,f);
           files.set(f.key, f);
           cache.set(path, f);
           inventory.set(rel, f.key);
@@ -162,6 +178,12 @@ class LibraryStore {
     };
     await walk(this.root);
     this.cache = cache;
+    if(this.lazy){
+      if(index.size!==this.diskIndex.size || [...index].some(([k,v])=>v.stamp!==this.diskIndex.get(k)?.stamp)){
+        const rows=[...index];await atomic(catalogDir,catalogName,JSON.stringify({version:1,rows,checksum:hash(JSON.stringify(rows))}));
+      }
+      this.diskIndex=index;
+    }
     const bindingFile = join(this.local, "Zweige", hash(this.root) + ".json");
     const localBindings = await optional(bindingFile);
     let saved = "[]",
@@ -273,7 +295,7 @@ class LibraryStore {
     for (const f of files.values()) {
       if (invalidEdges.has(f.key)) continue;
       if (retired.has(f.key)) {
-        if (f.path && cache.has(f.path))
+        if (f.path && cache.has(f.path) && !f.value?.deferred)
           cache.set(f.path, {
             ...edge(f),
             removed: f.removed,
@@ -331,7 +353,9 @@ class LibraryStore {
   async open({protect = true} = {}) {
     await fs.mkdir(this.root, { recursive: true });
     const result = await this.scan();
+    this.descriptorKeys = new Map();
     this.bases = result.bases;
+    this.views=new Map(result.entries.map(e=>[e.doc.id,e]));
     this.signature = result.signature;
     this.inventory = result.inventory;
     this.references=Object.fromEntries([...result.bases].map(([view,f])=>[view,reference(f)]));
@@ -339,7 +363,14 @@ class LibraryStore {
       for(const [view,f] of result.bases) {
         if(f.localFallback) continue;
         const id=view.slice(f.type.length+1);
-        try {await this.snapshot(f.type,id,f.key,f.raw);}
+        try {
+          const dir=join(this.local,"Sicherungen",hash(this.root),hash(view));
+          if(!(await fs.stat(join(dir,f.key+".json")).catch(e=>{if(!missing(e))throw e;}))){
+            const raw=f.raw ?? await fs.readFile(f.path,"utf8");
+            if(hash(raw)!==f.key) throw Error("Projektdatei hat sich geändert.");
+            await this.snapshot(f.type,id,f.key,raw);
+          }
+        }
         catch(e) {result.issues.push("Lokale Projektsicherung fehlgeschlagen · "+id+" · "+e.message);}
       }
     }
@@ -415,6 +446,10 @@ class LibraryStore {
         source,
       };
     } else this.liveBase = null;
+    if(this.lazy && result.entries.length){
+      const chosen=result.entries.find(e=>e.doc.id===(session.live?.doc?.id ?? active)) ?? result.entries[0];
+      if(chosen.deferred) result.entries[result.entries.indexOf(chosen)]=await this.project(chosen.doc.id,chosen.deferred.key);
+    }
     return {
       version: 1,
       entries: result.entries,
@@ -424,6 +459,22 @@ class LibraryStore {
       active,
       live: session.live ?? null,
     };
+  }
+  async project(id,expected) {
+    const f=this.bases.get("project:"+id);
+    if(!f || (expected && expected!==f.key && !this.descriptorKeys.get(id)?.has(expected))) throw Error("Projekt wurde geändert. Bitte Dateien neu einlesen.");
+    const raw=f.raw ?? await fs.readFile(f.path,"utf8");
+    if(hash(raw)!==f.key) throw Error("Projektdatei wurde während des Öffnens geändert.");
+    const value=unpack(raw).value, view=this.views?.get(id);
+    return {...value,folder:view?.folder ?? value.folder,doc:{...value.doc,id,name:view?.doc.name ?? value.doc.name}};
+  }
+  async summary(id) {
+    const f=this.bases.get("project:"+id), view=this.views?.get(id);
+    if(!f) throw Error("Projekt fehlt.");
+    if(view?.deferred?.key===f.key) return view;
+    const compact=this.cache.get(f.path);
+    if(compact?.key===f.key && compact.value?.deferred) return {...compact.value,doc:{...compact.value.doc,id,name:view?.doc.name ?? compact.value.doc.name}};
+    return this.project(id);
   }
   liveDocPath(key) {
     return join(
@@ -472,7 +523,8 @@ class LibraryStore {
       this.writer=await optional(join(writerDir,token));
       if(!isKey(this.writer)) { this.writer=hash(randomUUID());await atomic(writerDir,token,this.writer); }
     }
-    for (const { type, id, value } of changes) {
+    for (const change of changes) {
+      const {type,id}=change;let {value}=change;
       if (
         !["project", "folder"].includes(type) ||
         typeof id !== "string" ||
@@ -481,6 +533,11 @@ class LibraryStore {
         throw Error("Ungültiger Speichervorgang.");
       const token = type + ":" + id,
         base = this.bases.get(token);
+      const priorDescriptor=value?.deferred?.key;
+      if(type==="project" && value?.deferred) {
+        const original=await this.project(id,value.deferred.key);
+        value={...original,doc:{...original.doc,name:value.doc.name},favorite:value.favorite,folder:value.folder,touched:value.touched};
+      }
       if (!base && value === null) continue;
       const parent =
         type === "project" && this.liveBase?.id === id && !live
@@ -511,6 +568,8 @@ class LibraryStore {
       await atomic(this.root, name, raw);
       next.path = join(this.root, name);
       this.bases.set(token, next);
+      if(priorDescriptor) this.descriptorKeys.set(id,new Set([priorDescriptor]));
+      else this.descriptorKeys.delete(id);
       publications.set(key, next);
       if (parent) {
         const dir = join(this.root, "Revisionen");
@@ -596,6 +655,10 @@ class LibraryStore {
     // Do not acknowledge concurrent external publications until the renderer
     // actually reloads them.
     const state = await this.scan(publications);
+    this.views=new Map(state.entries.map(e=>[e.doc.id,e]));
+    if(this.lazy) for(const [view,f] of this.bases) {
+      const current=state.bases.get(view);if(current?.key===f.key)this.bases.set(view,current);
+    }
     const visible = [...state.bases]
       .map(([k, v]) => k + " " + v.key)
       .sort()
