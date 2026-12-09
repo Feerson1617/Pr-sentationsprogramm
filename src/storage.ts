@@ -181,7 +181,7 @@ export async function saveWorkspace(w: Workspace) {
   const sameDocument = !!w.live && w.live.doc === previous?.live?.doc;
   const live =
     sameDocument && w.live
-      ? { index: w.live.index, clocks: w.live.clocks }
+      ? { index: w.live.index, clocks: w.live.clocks, step: w.live.step }
       : w.live;
   await native.save({
     changes,

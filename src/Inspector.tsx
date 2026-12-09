@@ -43,6 +43,7 @@ export const kindNames = {
   shape: "Form",
   timer: "Countdown",
   app: "Anwendung",
+  ink: "Zeichnung",
 };
 export const kindIcons = {
   text: Type,
@@ -50,6 +51,7 @@ export const kindIcons = {
   shape: Shapes,
   timer: Timer,
   app: Shapes,
+  ink: Shapes,
 };
 function Swatches({ value, set }: { value: string; set: (v: string) => void }) {
   return (
@@ -122,6 +124,7 @@ export function Inspector({
   s,
   it,
   count,
+  selectionBox,
   tools,
   backgroundImage,
   hidden,
@@ -137,6 +140,7 @@ export function Inspector({
   s: Slide;
   it?: Item;
   count: number;
+  selectionBox?: import("./geometry").Box;
   hidden: Item[];
   reveal: (id: string) => void;
   tools: ReactNode;
@@ -190,7 +194,15 @@ export function Inspector({
         ) : (
           <div className="object-properties" key={it.id}>
             <div className="selection-title">
-              <h3>{count > 1 ? count + " Elemente" : kindNames[it.kind]}</h3>
+              <h3>
+                {count > 1
+                  ? count + " Elemente"
+                  : it.cover
+                    ? "Abdeckung"
+                    : it.ink?.tool === "marker"
+                      ? "Markierung"
+                      : kindNames[it.kind]}
+              </h3>
               <IconButton
                 title={it.locked ? "Entsperren" : "Fixieren"}
                 active={it.locked}
@@ -310,6 +322,15 @@ export function Inspector({
                         Transparente Textfläche
                       </button>
                     </>
+                  ) : it.kind === "ink" ? (
+                    <label className="field">
+                      Strichfarbe
+                      <input
+                        type="color"
+                        value={it.color}
+                        onChange={(e) => patch({ color: e.target.value })}
+                      />
+                    </label>
                   ) : it.kind === "app" ? (
                     appControls
                   ) : it.kind === "timer" ? (
@@ -414,29 +435,41 @@ export function Inspector({
                 </fieldset>
               </section>
             )}
+            <details className="options">
+              <summary>Einblenden</summary>
+              <fieldset disabled={it.locked}>
+                <NumberField
+                  label="Schritt (0 = sofort)"
+                  value={it.reveal ?? 0}
+                  min={0}
+                  max={999}
+                  set={(n) => patch({ reveal: Math.round(n) })}
+                />
+              </fieldset>
+            </details>
             <details className="options geometry">
               <summary>Größe und Position</summary>
               <fieldset disabled={it.locked}>
                 <div className="grid2">
                   <NumberField
                     label="X"
-                    value={it.x}
+                    value={selectionBox?.x ?? it.x}
                     set={(x) => patch({ x })}
                   />
                   <NumberField
                     label="Y"
-                    value={it.y}
+                    value={selectionBox?.y ?? it.y}
                     set={(y) => patch({ y })}
                   />
                   <NumberField
                     label="Breite"
-                    value={it.w}
+                    value={selectionBox?.w ?? it.w}
                     set={(w) => patch({ w })}
                     min={it.kind === "timer" ? 104 : 16}
                   />
                   <NumberField
                     label="Höhe"
-                    value={it.h}
+                    value={selectionBox?.h ?? it.h}
                     set={(h) => patch({ h })}
                     min={it.kind === "timer" ? 104 : 16}
                   />

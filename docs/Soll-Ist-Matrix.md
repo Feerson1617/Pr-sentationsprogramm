@@ -1,6 +1,6 @@
 # Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04 zusammen. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und den Nachtrag zu den grundlegenden Editorfunktionen zusammen. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 
@@ -51,7 +51,7 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Lokale, folienübergreifende und temporäre Anwendungen, Rechte und PDF | B | Sitzung, Folienwechsel und interaktives Three.js-Original praktisch geprüft. Synthetisches Mikrofon getrennt freigegeben. PDF mit statischem Ersatz geprüft. Savannenruhe, physische Geräte und externe Sicherheitsabnahme offen. |
 | Dokumentenkamera über eigenes iPhone, weitere iPhones und Schul-iPads; Live, Standbild, Trennen, optional übernehmen | C | Separater Browserprototyp mit synthetischer Kamera und flüchtigem Standbild. Einbettung, Integrationskamera und reale Mobilgeräte stehen aus. |
 | Lokale sichere Kopplung ohne Pflicht-App, Wechsel, Zoom, Drehung, Ausschnitt, Markierungen, Fernbedienung | E | Lokaler Vertrauensaufbau, WebRTC und Empfängerzustand im Mobilgeräteplan. |
-| Digitale Tafel, Zeichnen auf Medien/PDF, Stift, Marker, Radierer, Laser, Abdeckungen, Aufdecklösungen und Einblendungen | E | Gemeinsames Ebenen- und Objektmodell vorgesehen. |
+| Digitale Tafel, Zeichnen auf Medien/PDF, Stift, Marker, Radierer, Laser, Abdeckungen, Aufdecklösungen und Einblendungen | B | Gemeinsames Ebenenmodell im Editor und in der Live-Präsentation umgesetzt. Belege und offene Geräteabnahme siehe Runde 05. |
 | Tabellen, Diagramme, Koordinaten, Zeitstrahlen, Mindmaps, Wirkungsgefüge, Flussdiagramme, Formeln und beschriftete Bilder | E | Fachliche Darstellungen und verankerte Verbindungen im Plan. |
 | Karten, Zuordnung, Lückentext, Bildvergleich, variable Unterrichtsstrukturen und eigene Vorlagen | E | Didaktische Erweiterungen nach Stabilisierung des Fundaments. |
 | Uhr/Stoppuhr, Arbeitsampel, Sozialform, Namensauswahl, Gruppen, QR, Lautstärke und Arbeitsphasen | E | Künftige Unterrichtswerkzeuge; diese Runde stabilisiert den Countdown. |
@@ -61,15 +61,15 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Ablage auf dem persönlichen Mac-Desktop | D | Die Cloud-Maschine hat keinen Zugriff auf den persönlichen Mac. Cloud-Desktop und herunterladbare Kopien dienen der Übergabe. |
 | Fehlende bekannte Projekte, beschädigter Nachfolger, kalter Start, ausdrückliche Löschung und vollständige Sicherung | A | Alle 17 bisherigen und neun zusätzlichen unabhängigen Dateisystemtests. Zusätzliche Tests für Wiederstart, Lieferreihenfolge und ausbleibende Wiederveröffentlichung. |
 | Kanonische Dokument-, Zweig- und Revisionsreferenzen | B | Repliken, Sitzung, letzter Zugriff, Favorit und Ordner wurden auf getrennten Dateibäumen geprüft. Erprobung auf zwei realen Macs mit Synchronisationsdienst steht aus. |
-| Zwischenablage für Bilder, Kopieren zwischen Projekten, Mehrfachauswahl von Folien, Gestaltungsvorgaben und Formatübertragung | E | Vorbereitung und einheitliche Gestaltung sind im priorisierten Entwicklungsplan aufgenommen. |
-| Bildschirm ausblenden, Fernbedienung, interne Folienlinks, Ressourcenprüfung und universelle Einblendreihenfolge | E | Allgemeine Bedienung und Objekteigenschaften gemäß Entwicklungsplan. |
+| Zwischenablage, Projektkopien, Mehrfachauswahl, Gestaltungsvorgaben und Formatübertragung | C | Bildzwischenablage, Objekt- und Folienkopien sowie Formatübertragung sind nutzbar. Präsentationsweite Gestaltungsvorgaben stehen aus. |
+| Bildschirm ausblenden, Fernbedienung, interne Folienlinks, Ressourcenprüfung und Einblendreihenfolge | C | Verdunklung, Ressourcenprüfung, Einblendungen und kompatible Navigationstasten sind verfügbar. Physische Fernbedienung und interne Links stehen aus. |
 
 ## Runde 04 · Stabilisierung und Vorbereitung
 
 | Auftrag | Stand | Umsetzung und Abnahme |
 | --- | --- | --- |
-| NEW-APP-01 und -02 | B | Private Importvorbereitung, Abbruch bis zur Kartenbestätigung und geprüfte Reparatur nach SHA-256. Eigene Regressionen am alten und neuen Stand, ZIP und portables Projekt mit produktiven Abhängigkeiten geprüft. Abgleich mit additional218.mjs offen. |
-| NEW-APP-03 und -04 | B | Unterrichtsbereitschaft für Bild, PDF und referenzierte App-Dateien. Warnung bei fehlenden Daten vor dem Live-Start. Defekte Karte wird mit ihrem Dateinamen ausgewiesen, intakte Karten bleiben nutzbar. Originalabgleich offen. |
+| NEW-APP-01 und -02 | B | Private Importvorbereitung, Abbruch bis zur Kartenbestätigung und geprüfte Reparatur nach SHA-256. Eigene Regressionen am alten und neuen Stand, ZIP und portables Projekt mit produktiven Abhängigkeiten geprüft. Die 16 nachgelieferten Originalfälle bestehen in Runde 05. |
+| NEW-APP-03 und -04 | B | Unterrichtsbereitschaft für Bild, PDF und referenzierte App-Dateien. Warnung bei fehlenden Daten vor dem Live-Start. Defekte Karte wird mit ihrem Dateinamen ausgewiesen, intakte Karten bleiben nutzbar. Originalabgleich in Runde 05 abgeschlossen. |
 | Ebenen, Größe, Zustand | A | Interaktive Überlagerung, Maximierung, exakte Wiederherstellung, responsive und fest skalierte Darstellung sowie Fortbestand eines laufenden Three.js-Modells unter Linux-Electron geprüft. |
 | Kamera, Mikrofon und Beenden | B | Der Test prüft Widerruf, neue Zustimmung, Signal und das Entfernen der Instanz. Physische Geräte und Savannenruhe stehen aus. |
 | Parallele Karten und verzögerte Daten | B | Gleichzeitige Bearbeitung in zwei lokalen Replikaten, Zusammenführung und erneutes Lesen. Zwei reale Macs und iCloud stehen aus. |
@@ -78,3 +78,19 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Folienkopie und Mehrfachauswahl | A | Einzel-, Umschalt- und Cmd/Strg-Auswahl, gemeinsame Aktionen, PDF-/Projektauswahl und Übernahme in eine andere Präsentation derselben Bibliothek. Tests prüfen Kollisionen, Bild- und PDF-Ressourcen, Gruppen, Ebenen und globale Instanzen. |
 | Format übertragen | A | Aufnahme und Anwendung im Objektkontextmenü. Die Positivliste pro Typ schützt Inhalt, Geometrie, Medienbezüge und Widgetzustand. |
 | SCORM und Apple Silicon | B | Gemeinsame Webkomponenten und nativer Adapter bleiben Grundlage. Schul-iPad mit itslearning und native macOS-Abnahme stehen aus. |
+
+## Runde 05 und Nachtrag zur Editorbedienung
+
+| Anforderung | Stand | Umsetzung und Abnahme |
+| --- | --- | --- |
+| CA-01, Manifestreparatur | A | Erneuter Import des nachweislich identischen Builds repariert die Revision. Referenzen und weitere Revisionen bleiben gültig. |
+| CA-02, fehlerhafte Karten | A | Strikte Gesamtsicherung und getrennte Bergung. Verfügbare Originalbytes, unlesbare oder fehlende Pfade und geborgene Ressourcen sind nachvollziehbar. |
+| CA-03, Kennungen bei Transfers | A | Gemeinsamer Namensraum für Dokumente, Folien, Medien, Objekte und Gruppen. Eigenständige Objektkopien und Folienexporte verwenden dieselbe Reservierung. |
+| Stift, Marker, Radierer und Laser | B | Echte Linux-Electron-Interaktion auf PDF und Bild, Marker-Überzeichnung, gezieltes Radieren, Undo/Redo und flüchtiger Laser. Handschrift auf einem physischen Smartboard steht aus. |
+| Tafelstriche, Ebenen und Unterrichtsfassung | B | Normale Objekte mit Vektorgeometrie. Verschieben, Skalieren, Gruppieren, Kopieren, Ebenenwechsel, Speichern und PDF. Laufender Three.js-Frame und Tafel wurden übereinander bedient. |
+| Abdeckungen, Einblenden und Verdunklung | B | Bewegliche Form, gemeinsam oder einzeln freigegebene Elemente, Vor- und Rücksprung, B/Punkt und Rückkehr per Tipp. Timer läuft weiter. Praktische Fernbedienungs- und Beamerabnahme offen. |
+| Dateidrop in Editor und Live | B | Mehrfachablage von Bild und gewählter PDF-Seite, Abbruch und Undo/Redo, HTML, Ordner und ZIP. Relative Ressource nach Entfernen des Quellordners geladen. Echter Chromium-Dateidrop unter Linux, Finder-Abnahme offen. |
+| Objektkopie und gemischte Gruppen | B | Auswahlrahmen, Zusatzauswahl, Tastenkürzel, Kontextmenü, proportionale Skalierung, gemeinsames Fixieren, Ebene und Duplikat. Projektwechsel 4:3 zu 16:9, erneutes Öffnen, PDF und unabhängige Anwendungsinstanz geprüft. |
+| Magnetisches Einrasten | A | Folienmitte, Ränder, Kanten und Mittelpunkte sichtbarer Objekte, gleiche Abstände benachbarter Objekte. Toleranz in sichtbaren Pixeln, Gruppenrahmen und Alt-Freistellung im Laufzeittest. |
+| Last und Plattformgrenzen | B | 320 schnelle Striche im Browser, zusammengefasste Schreibvorgänge und erneutes Öffnen. Auslieferungs-ASAR und Browserpaket offline unter Linux geprüft. Schul-iPad, Apple Silicon und Smartboard bleiben eigene Abnahmen. |
+| Bestandsschutz und nächste Importtypen | E | Audio und Video per Dateiablage, Schüler-/Lösungsfassungen, Dokumentenkamera, allgemeiner SCORM-Export, Unterrichtswidgets, Tabellen, Verbindungen, Gestaltungsvorgaben, Vorlagen und PowerPoint-Import bleiben im Entwicklungsplan. |

@@ -10,6 +10,10 @@ import {
   captureFormat,
   applyFormat,
 } from "./slide-transfer";
+import { bounds, slidePoint } from "./geometry";
+import { BoardPalette } from "./BoardPalette";
+import { navigateStep, steps, type BoardTool } from "./board";
+import { Pencil, Layers2, MonitorOff } from "lucide-react";
 import { Filmstrip } from "./Filmstrip";
 import { LayerButtons } from "./LayerButtons";
 import { ContextMenu } from "./ContextMenu";
@@ -60,11 +64,11 @@ import {
   placeItem,
   slideNumbers,
 } from "./model";
-import { dataUrl, exportProject, cleanHTML, checkLesson } from "./storage";
+import { exportProject, cleanHTML, checkLesson } from "./storage";
 import { SlideSurface } from "./SlideView";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
-import { cleanMedia, startupIssues } from "./storage";
+import { startupIssues } from "./storage";
 import { Library } from "./Library";
 import {
   Modal,
@@ -75,7 +79,13 @@ import {
   type Ask,
 } from "./ui";
 import { Presenter } from "./Presenter";
-import { printReady, openPDF, importPages } from "./pdf";
+import {
+  imageResource,
+  pdfResources,
+  readDrop,
+  type DropFile,
+} from "./file-import";
+import { printReady } from "./pdf";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -92,6 +102,61 @@ export function App({ initial }: { initial: Workspace }) {
     action,
     report,
   } = st;
+  const [boardTool, setBoardTool] = useState<BoardTool>("select"),
+    [palette, setPalette] = useState(false),
+    [blackout, setBlackout] = useState(false);
+  const [inkColors, setInkColors] = useState({
+      pen: "#245bb0",
+      marker: "#f1be26",
+    }),
+    [inkWeights, setInkWeights] = useState({ pen: 2, marker: 2 });
+  const inkKind = boardTool === "marker" ? "marker" : "pen",
+    inkColor = inkColors[inkKind],
+    weight = inkWeights[inkKind];
+  const step = live?.step ?? 0,
+    order = live ? steps(doc, s) : [];
+  function advance(direction: number) {
+    if (blackout) {
+      setBlackout(false);
+      return;
+    }
+    if (!live) {
+      go(index + direction);
+      return;
+    }
+    const next = navigateStep(doc, index, step, direction);
+    if (next.index !== index || next.step !== step)
+      navigate(next.index, next.step);
+  }
+  function toggleBoard() {
+    st.clear();
+    setMenu("");
+    if (palette) {
+      setBoardTool("select");
+      setPalette(false);
+    } else {
+      setPalette(true);
+      setBoardTool("pen");
+      if (live) setTools(false);
+    }
+  }
+  function addCover() {
+    const cover = item("shape", {
+      shape: "rect",
+      cover: true,
+      x: doc.width * 0.24,
+      y: doc.height * 0.3,
+      w: doc.width * 0.45,
+      h: doc.height * 0.22,
+      fill: "#dce5db",
+      stroke: "#718476",
+      strokeWidth: 2,
+    });
+    st.editSlide((sl) => sl.items.push(cover));
+    st.selectIds([cover.id]);
+    setBoardTool("select");
+    setPalette(false);
+  }
   const [picked, setPicked] = useState<string[]>([]),
     anchor = useRef(""),
     slideClip = useRef<Doc | null>(null);
@@ -179,6 +244,40 @@ export function App({ initial }: { initial: Workspace }) {
     images = useRef<HTMLInputElement>(null),
     pdfFile = useRef<HTMLInputElement>(null),
     printRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // During a file drag the canvas must receive the drop, even above an embedded lesson.
+    const clear = () =>
+      document.documentElement.classList.remove("folio-file-drag");
+    const enter = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files"))
+        document.documentElement.classList.add("folio-file-drag");
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) clear();
+    };
+    window.addEventListener("dragenter", enter, true);
+    window.addEventListener("dragleave", leave, true);
+    window.addEventListener("drop", clear, true);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("blur", clear);
+    return () => {
+      clear();
+      window.removeEventListener("dragenter", enter, true);
+      window.removeEventListener("dragleave", leave, true);
+      window.removeEventListener("drop", clear, true);
+      window.removeEventListener("dragend", clear, true);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  const focusSlide = useRef(false);
+  useLayoutEffect(() => {
+    if (!library && focusSlide.current) {
+      focusSlide.current = false;
+      area.current
+        ?.querySelector<HTMLElement>(".paper")
+        ?.focus({ preventScroll: true });
+    }
+  }, [library]);
   const liveMode = !!live;
   const [external, setExternal] = useState(false);
   useEffect(() => {
@@ -260,6 +359,8 @@ export function App({ initial }: { initial: Workspace }) {
   }, [menu]);
   const pop = (n: string) => setMenu(menu === n ? "" : n);
   function reveal() {
+    setPalette(false);
+    setBoardTool("select");
     setTools((v) => !v);
     setMenu("");
     st.clear();
@@ -309,6 +410,9 @@ export function App({ initial }: { initial: Workspace }) {
       setLibrary(false);
       setMenu("");
       setTools(false);
+      setPalette(false);
+      setBoardTool("select");
+      setBlackout(false);
       st.begin();
     } finally {
       setBusy("");
@@ -332,6 +436,9 @@ export function App({ initial }: { initial: Workspace }) {
       location.reload();
       return;
     }
+    setPalette(false);
+    setBoardTool("select");
+    setBlackout(false);
     st.finish(result, name);
     setPresenter(null);
     setExit(false);
@@ -380,26 +487,10 @@ export function App({ initial }: { initial: Workspace }) {
           )
         )
           throw Error("Bitte PNG, JPG, WebP oder SVG auswählen.");
-        const src = cleanMedia(await dataUrl(file)),
-          img = new Image();
-        img.src = src;
-        await img.decode();
-        const scale = Math.min(
-          1,
-          (doc.width * 0.7) / img.naturalWidth,
-          (doc.height * 0.7) / img.naturalHeight,
-        );
-        const id = uid();
-        assets[id] = src;
-        items.push(
-          item("image", {
-            asset: id,
-            w: img.naturalWidth * scale,
-            h: img.naturalHeight * scale,
-            x: 80 + items.length * 20,
-            y: 80 + items.length * 20,
-          }),
-        );
+        const { src, element } = await imageResource(file, doc);
+        assets[element.asset!] = src;
+        element.x = element.y = 80 + items.length * 20;
+        items.push(element);
       }
       st.change((d) => {
         Object.assign(d.media, assets);
@@ -415,54 +506,43 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }
   async function importPDF(file: File) {
-    let pdf;
     try {
-      setBusy("PDF wird gelesen …");
-      pdf = await openPDF(file);
-      setBusy("");
-      const answer = await ask(
-        "PDF importieren",
-        "Importieren",
-        [
-          {
-            name: "pages",
-            label: "Seiten (leer für alle)",
-            initial: "",
-            optional: true,
-          },
-          {
-            name: "as",
-            label: "Einfügen als",
-            initial: "slides",
-            options: [
-              { value: "slides", label: "Neue Folien" },
-              { value: "items", label: "Elemente auf dieser Folie" },
-            ],
-          },
-        ],
-        file.name + " · " + pdf.numPages + " Seiten",
-      );
-      if (!answer) return;
-      setBusy("PDF-Seiten werden importiert …");
-      const asItems = answer.as === "items";
-      const result = await importPages(
-        pdf,
-        file.name,
-        answer.pages,
-        doc,
-        asItems,
-      );
+      const result = await pdfResources(file, doc, ask, false);
+      if (!result) return;
       st.change((d) => {
+        const target = d.slides.findIndex((sl) => sl.id === s.id);
+        if (target < 0) throw Error("Zielfolie nicht mehr verfügbar.");
         Object.assign(d.media, result.media);
-        d.slides[index].items.push(...result.items);
-        d.slides.splice(index + 1, 0, ...result.slides);
+        d.slides[target].items.push(...result.items);
+        d.slides.splice(target + 1, 0, ...result.slides);
       });
-      if (!asItems) go(index + 1);
-    } catch (e) {
-      report(e);
-    } finally {
-      setBusy("");
-      await pdf?.destroy();
+      if (result.slides.length) go(index + 1);
+      else st.selectIds(result.items.map((it) => it.id));
+    } catch (error) {
+      report(error);
+    }
+  }
+  async function dropFiles(
+    files: DropFile[],
+    position: { x: number; y: number },
+  ) {
+    try {
+      const result = await readDrop(files, doc, ask, position);
+      if (!result) return;
+      st.change((d) => {
+        const target = d.slides.findIndex((sl) => sl.id === s.id);
+        if (d.id !== doc.id || target < 0)
+          throw Error("Die Zielfolie ist nicht mehr geöffnet.");
+        Object.assign(d.media, result.media);
+        d.slides[target].items.push(...result.items);
+        d.slides.splice(target + 1, 0, ...result.slides);
+      });
+      if (result.items.length) {
+        st.clear();
+        st.selectIds(result.items.map((it) => it.id));
+      } else if (result.slides.length) go(index + 1);
+    } catch (error) {
+      report(error);
     }
   }
   async function exportPDF(d: Doc, initial = "") {
@@ -625,6 +705,36 @@ export function App({ initial }: { initial: Workspace }) {
         if (e.key === "Escape") target.blur();
         return;
       }
+      if (
+        liveMode &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        (e.key === "." || e.key.toLowerCase() === "b")
+      ) {
+        e.preventDefault();
+        if (!e.repeat) setBlackout((v) => !v);
+        return;
+      }
+      if (blackout) {
+        e.preventDefault();
+        setBlackout(false);
+        return;
+      }
+      if (palette && e.key === "Escape") {
+        e.preventDefault();
+        setBoardTool("select");
+        setPalette(false);
+        return;
+      }
+      if (
+        liveMode &&
+        !tools &&
+        ["PageDown", "PageUp", "ArrowRight", "ArrowLeft", " "].includes(e.key)
+      ) {
+        e.preventDefault();
+        advance(e.key === "PageUp" || e.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
       if (e.key === "Home" || e.key === "End") {
         e.preventDefault();
         go(e.key === "Home" ? 0 : doc.slides.length - 1);
@@ -656,6 +766,11 @@ export function App({ initial }: { initial: Workspace }) {
       if (onThumb && (k === "delete" || k === "backspace")) {
         e.preventDefault();
         void slideAction("delete");
+        return;
+      }
+      if (cmd && k === "g" && selected.length) {
+        e.preventDefault();
+        action(e.shiftKey ? "ungroup" : "group");
         return;
       }
       if (cmd && (k === "v" || k === "c")) return; // The native paste event carries screenshot bytes.
@@ -700,7 +815,7 @@ export function App({ initial }: { initial: Workspace }) {
         (liveMode && e.key === " " && target.tagName !== "BUTTON")
       ) {
         e.preventDefault();
-        go(index + (["ArrowLeft", "PageUp"].includes(e.key) ? -1 : 1));
+        advance(["ArrowLeft", "PageUp"].includes(e.key) ? -1 : 1);
       }
     };
     const copy = (e: ClipboardEvent) => {
@@ -790,6 +905,9 @@ export function App({ initial }: { initial: Workspace }) {
   const edit = {
     selected,
     select: st.select,
+    selectMany: st.selectMany,
+    scaleGroup: st.scaleGroup,
+    pasteMenu: (x: number, y: number) => openContext("item", x, y),
     clear: st.clear,
     move: st.move,
     resize: (id: string, w: number, h: number) =>
@@ -931,6 +1049,19 @@ export function App({ initial }: { initial: Workspace }) {
       >
         <Timer />
         <span>Timer</span>
+      </button>
+      <button
+        className="tool"
+        title="Tafelwerkzeuge öffnen"
+        aria-pressed={palette}
+        onClick={toggleBoard}
+      >
+        <Pencil />
+        <span>Zeichnen</span>
+      </button>
+      <button className="tool" title="Abdeckung hinzufügen" onClick={addCover}>
+        <Layers2 />
+        <span>Abdeckung</span>
       </button>
       {window.folioDesktop?.apps && (
         <button
@@ -1113,18 +1244,55 @@ export function App({ initial }: { initial: Workspace }) {
             <div
               className="canvas-region"
               onDragOver={(e) => {
-                e.preventDefault();
+                if (e.dataTransfer.types.includes("Files")) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                }
               }}
               onDrop={(e) => {
-                if (e.dataTransfer.files.length) {
-                  e.preventDefault();
-                  void importImages([...e.dataTransfer.files]);
-                }
+                e.preventDefault();
+                const el = e.currentTarget.querySelector(
+                  ".paper .slide-surface",
+                );
+                if (!el) return;
+                const r = el.getBoundingClientRect(),
+                  pos = slidePoint(
+                    e.clientX,
+                    e.clientY,
+                    r,
+                    doc.width,
+                    doc.height,
+                  );
+                if (
+                  pos.x < 0 ||
+                  pos.y < 0 ||
+                  pos.x > doc.width ||
+                  pos.y > doc.height
+                )
+                  return;
+                const data = Array.from(e.dataTransfer.items).filter(
+                  (i) => i.kind === "file",
+                );
+                const files = data.length
+                  ? data.flatMap((i) => {
+                      const file = i.getAsFile();
+                      return file
+                        ? [
+                            {
+                              file,
+                              directory: i.webkitGetAsEntry?.()?.isDirectory,
+                            },
+                          ]
+                        : [];
+                    })
+                  : Array.from(e.dataTransfer.files, (file) => ({ file }));
+                if (files.length) void dropFiles(files, pos);
               }}
             >
               <div className="canvas-measure" ref={area}>
                 <div
                   className="paper"
+                  tabIndex={-1}
                   style={{
                     width: doc.width * scale,
                     height: doc.height * scale,
@@ -1138,6 +1306,20 @@ export function App({ initial }: { initial: Workspace }) {
                       doc={doc}
                       slide={s}
                       edit={edit}
+                      step={liveMode ? step : undefined}
+                      boardInput={
+                        boardTool === "select"
+                          ? undefined
+                          : {
+                              tool: boardTool,
+                              color: inkColor,
+                              width: (inkKind === "marker"
+                                ? [10, 20, 36]
+                                : [2, 5, 10])[weight - 1],
+                              commit: (stroke, removed) =>
+                                st.applyInk(s.id, stroke, removed),
+                            }
+                      }
                       clocks={clocks}
                       applications={{
                         generation,
@@ -1169,6 +1351,11 @@ export function App({ initial }: { initial: Workspace }) {
             <Inspector
               s={s}
               it={it}
+              selectionBox={
+                selected.length > 1
+                  ? bounds(st.stack.filter((i) => selected.includes(i.id)))
+                  : undefined
+              }
               count={selected.length}
               backgroundImage={(file) => void importImages([file], true)}
               updateSlide={(p) => st.editSlide((s) => Object.assign(s, p))}
@@ -1261,15 +1448,51 @@ export function App({ initial }: { initial: Workspace }) {
             context={(x, y) => openContext("slide", x, y)}
           />
         )}
+        {palette && (
+          <BoardPalette
+            tool={boardTool}
+            choose={(t) => {
+              setBoardTool(t);
+              if (t === "select") setPalette(false);
+            }}
+            color={inkColor}
+            weight={weight}
+            setColor={(c) =>
+              setInkColors((prev) => ({ ...prev, [inkKind]: c }))
+            }
+            setWeight={(n) =>
+              setInkWeights((prev) => ({ ...prev, [inkKind]: n }))
+            }
+            undo={st.undo}
+            hasUndo={!!st.history.current.past.length}
+            hasRedo={!!st.history.current.future.length}
+          />
+        )}
+        {blackout && liveMode && (
+          <button
+            autoFocus
+            className="blackout"
+            aria-label="Präsentation wieder einblenden"
+            onClick={() => setBlackout(false)}
+          />
+        )}
         {context && (
           <ContextMenu
             x={context.x}
             y={context.y}
             close={() => setContext(null)}
           >
-            {context.type === "slide"
-              ? slideMenu
-              : it && (
+            {context.type === "slide" ? (
+              slideMenu
+            ) : (
+              <>
+                {" "}
+                {clipKind.current === "items" && (
+                  <button onClick={() => contextAction("paste")}>
+                    Einfügen
+                  </button>
+                )}{" "}
+                {it && (
                   <>
                     {context.hits.length > 1 && (
                       <details>
@@ -1281,7 +1504,8 @@ export function App({ initial }: { initial: Workspace }) {
                             obj.kind === "text"
                               ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
                               : {
-                                  shape: "Form",
+                                  shape: obj.cover ? "Abdeckung" : "Form",
+                                  ink: "Zeichnung",
                                   app: "Anwendung",
                                   timer: "Countdown",
                                   image: obj.pdfAsset ? "PDF-Seite" : "Bild",
@@ -1299,6 +1523,31 @@ export function App({ initial }: { initial: Workspace }) {
                           );
                         })}
                       </details>
+                    )}
+                    <button
+                      onClick={() => {
+                        action("copy");
+                        clipKind.current = "items";
+                        menuCopy.current = true;
+                        try {
+                          document.execCommand("copy");
+                        } finally {
+                          menuCopy.current = false;
+                        }
+                        setContext(null);
+                      }}
+                    >
+                      Kopieren
+                    </button>
+                    {selected.length > 1 && (
+                      <button onClick={() => contextAction("group")}>
+                        Gruppieren
+                      </button>
+                    )}
+                    {it.group && (
+                      <button onClick={() => contextAction("ungroup")}>
+                        Gruppe auflösen
+                      </button>
                     )}
                     <LayerButtons locked={it.locked} act={contextAction} />
                     <button
@@ -1343,6 +1592,8 @@ export function App({ initial }: { initial: Workspace }) {
                     </button>
                   </>
                 )}
+              </>
+            )}
           </ContextMenu>
         )}
         {liveMode && (
@@ -1350,8 +1601,8 @@ export function App({ initial }: { initial: Workspace }) {
             <div className="live-navigation">
               <IconButton
                 title="Vorherige Folie"
-                disabled={!index}
-                onClick={() => go(index - 1)}
+                disabled={!index && !step}
+                onClick={() => advance(-1)}
               >
                 <ChevronLeft />
               </IconButton>
@@ -1360,12 +1611,24 @@ export function App({ initial }: { initial: Workspace }) {
               </span>
               <IconButton
                 title="Nächste Folie"
-                disabled={index === doc.slides.length - 1}
-                onClick={() => go(index + 1)}
+                disabled={
+                  index === doc.slides.length - 1 &&
+                  !order.some((n) => n > step)
+                }
+                onClick={() => advance(1)}
               >
                 <ChevronRight />
               </IconButton>
               <i />
+              <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
+                <Pencil />
+              </IconButton>
+              <IconButton
+                title="Bildschirm ausblenden (B)"
+                onClick={() => setBlackout(true)}
+              >
+                <MonitorOff />
+              </IconButton>
               <IconButton
                 title={tools ? "Werkzeuge ausblenden" : "Werkzeuge einblenden"}
                 active={tools}
@@ -1457,7 +1720,10 @@ export function App({ initial }: { initial: Workspace }) {
             update={st.update}
             close={() => setLibrary(false)}
             open={async (id) => {
-              if (await st.open(id)) setLibrary(false);
+              if (await st.open(id)) {
+                focusSlide.current = true;
+                setLibrary(false);
+              }
             }}
             ask={ask}
             pdf={exportPDF}
@@ -1529,7 +1795,9 @@ export function App({ initial }: { initial: Workspace }) {
               {[
                 ["Live präsentieren", "F5"],
                 ["Live-Werkzeuge", "T"],
-                ["Folie wechseln", "← / →"],
+                ["Einblendung oder Folie wechseln", "← / → · Bild auf / ab"],
+                ["Bildschirm aus- und einblenden", "B / ."],
+                ["Gruppieren / Gruppe auflösen", "⌘G / ⌘⇧G"],
                 ["Element verschieben", "Pfeiltasten"],
                 ["Mehrfachauswahl", "Umschalt + Klick"],
                 ["Text bearbeiten", "Enter / Doppelklick"],
@@ -1573,7 +1841,9 @@ export function App({ initial }: { initial: Workspace }) {
             doc={doc}
             index={index}
             clocks={clocks}
-            go={go}
+            step={step}
+            blanked={blackout}
+            advance={advance}
             closed={() => setPresenter(null)}
           />
         )}

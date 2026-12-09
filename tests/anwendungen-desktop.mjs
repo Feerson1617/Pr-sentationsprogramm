@@ -107,7 +107,61 @@ try {
   console.log(
     "PASS Eigener sicherer Ursprung, keine Node-/Folio-Brücke, externes Ziel nur über lokalen Sperrproxy.",
   );
-  await frame.getByRole("button").click();
+  async function switchContrast() {
+    const frameBox = p.locator('iframe[title="Kontrast"]');
+    const el = frame.getByRole("button");
+    await el.evaluate(async (button) => {
+      await document.fonts.ready;
+      button.scrollIntoView({ block: "center" });
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+    });
+    const point = await el.evaluate((button) => {
+      const r = button.getBoundingClientRect(),
+        x = r.x + r.width / 2,
+        y = r.y + r.height / 2;
+      if (document.elementFromPoint(x, y) !== button)
+        throw Error("Schaltfläche ist innerhalb der Anwendung verdeckt.");
+      return [x / innerWidth, y / innerHeight];
+    });
+    const r = await frameBox.boundingBox(),
+      x = r.x + r.width * point[0],
+      y = r.y + r.height * point[1];
+    const hit = await p.evaluate(
+      ([x, y]) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 200),
+      [x, y],
+    );
+    assert.match(hit ?? "", /^<iframe/);
+    const previous = await frame.locator("#stand").innerText();
+    await p.mouse.click(x, y);
+    try {
+      await frame
+        .getByText(previous === "Hell" ? "Dunkel" : "Hell", { exact: true })
+        .waitFor();
+    } catch (error) {
+      console.log(
+        "Treffpunkt",
+        x,
+        y,
+        r,
+        point,
+        "Frame",
+        await frameBox.getAttribute("src"),
+        "Innen",
+        await el.evaluate((b) => [
+          b.getBoundingClientRect().toJSON(),
+          innerWidth,
+          innerHeight,
+          document.readyState,
+          typeof b.onclick,
+        ]),
+      );
+      await p.screenshot({ path: join(profile, "Treffpunkt.png") });
+      throw error;
+    }
+  }
+  await switchContrast();
   await frame.getByText("Dunkel", { exact: true }).waitFor();
   const original = await p
     .locator("iframe[title=Kontrast]")
@@ -139,9 +193,9 @@ try {
     Number((await geometry())[4]) >
       Number(await foreground.evaluate((el) => el.style.zIndex)),
   );
-  await frame.getByRole("button").click();
+  await switchContrast();
   await frame.getByText("Hell", { exact: true }).waitFor();
-  await frame.getByRole("button").click();
+  await switchContrast();
   await frame.getByText("Dunkel", { exact: true }).waitFor();
   await p.getByRole("button", { name: "Größe wiederherstellen" }).click();
   assert.deepEqual(await geometry(), initial);
@@ -224,6 +278,62 @@ try {
     await p.getByTitle("Auswählen oder verschieben · Auge in 3D").click();
     const cdp = await p.context().newCDPSession(p),
       stop = await record(cdp, "evidence/Anwendung-Unterricht.webm");
+    await p.getByTitle("Tafel", { exact: true }).click();
+    await modelFrame
+      .locator("canvas")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const canvas = await visual.boundingBox(),
+      cx = canvas.x + canvas.width * 0.5,
+      cy = canvas.y + canvas.height * 0.44;
+    console.log(
+      "WebGL-Testpunkt",
+      cx,
+      cy,
+      "Tafeleingabe",
+      await p.locator(".board-input").boundingBox(),
+    );
+    await p.mouse.move(cx - 35, cy);
+    await p.mouse.down();
+    await p.mouse.move(cx + 35, cy, { steps: 10 });
+    await p.mouse.up();
+    await p.getByRole("button", { name: "Auswählen", exact: true }).click();
+    const atCursor = () =>
+      p.evaluate(
+        ([x, y]) =>
+          document
+            .elementFromPoint(x, y)
+            ?.closest("[data-kind]")
+            ?.getAttribute("data-kind"),
+        [cx, cy],
+      );
+    if ((await atCursor()) !== "ink") {
+      console.log(
+        "Treffziel",
+        await p.evaluate(
+          ([x, y]) => document.elementFromPoint(x, y)?.outerHTML.slice(0, 200),
+          [cx, cy],
+        ),
+        "Striche",
+        await p.locator(".paper [data-kind=ink]").count(),
+      );
+    }
+    assert.equal(await atCursor(), "ink");
+    await p.screenshot({ path: "evidence/Tafel-WebGL.png" });
+    await p.mouse.click(cx, cy, { button: "right" });
+    await p
+      .getByRole("button", { name: "Ganz nach hinten", exact: true })
+      .click();
+    assert.equal(await atCursor(), "app");
+    assert.equal(
+      await modelFrame.locator("#whole-button").getAttribute("aria-pressed"),
+      "true",
+    );
+    await modelFrame.locator("#whole-button").click();
+    await modelFrame.locator("#whole-button").click();
+    await p.getByTitle("Werkzeuge einblenden").click();
+    console.log(
+      "PASS Vektorstrich über laufendem WebGL-Modell empfängt Eingabe. Nach Ebenenwechsel trifft derselbe Punkt das Modell. Modellinstanz und Bedienung erhalten.",
+    );
     await p.getByTitle("Text hinzufügen").click();
     await p.locator(".paper [contenteditable=true]").fill("Auge in 3D");
     await p.keyboard.press("Escape");

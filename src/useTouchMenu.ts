@@ -17,7 +17,9 @@ export function useTouchMenu(
       if (
         e.pointerType !== "touch" ||
         !e.isPrimary ||
-        node.closest(".timer-hit,.adjustments,.resize,[contenteditable=true]")
+        node.closest(
+          ".board-input,.timer-hit,.adjustments,.resize,[contenteditable=true]",
+        )
       )
         return;
       const x = e.clientX,

@@ -188,7 +188,10 @@ function manifest(data) {
 }
 async function revision(root, rev) {
   const raw = await fs.readFile(await checkedFile(root, "revisions", rev));
-  if (hash(raw) !== rev) throw Error("Beschädigte Anwendungsrevision.");
+  if (hash(raw) !== rev)
+    throw Object.assign(Error("Beschädigte Anwendungsrevision."), {
+      code: "EBADHASH",
+    });
   return manifest(raw);
 }
 async function prepareBuild(scratch, source) {
@@ -280,13 +283,18 @@ async function publishVerified(
     created = [];
   try {
     for (const rev of revisions) {
-      const m = await revision(source, rev);
-      for (const [, d] of m.files) files.set("blobs/" + d, d);
+      const from = source instanceof Map ? source.get(rev) : source;
+      const m = await revision(from, rev);
+      for (const [, d] of m.files) files.set("blobs/" + d, from);
     }
-    for (const rev of revisions) files.set("revisions/" + rev, rev);
+    for (const rev of revisions)
+      files.set(
+        "revisions/" + rev,
+        source instanceof Map ? source.get(rev) : source,
+      );
     const pending = [];
-    for (const [rel, digest] of files) {
-      const [area] = rel.split("/"),
+    for (const [rel, from] of files) {
+      const [area, digest] = rel.split("/"),
         dest = join(root, rel);
       await directory(dirname(dest));
       let existed = true;
@@ -296,13 +304,11 @@ async function publishVerified(
         continue;
       } catch (e) {
         if (e.code === "ENOENT") existed = false;
-        else if (area === "blobs" && e.code === "EBADHASH") {
-        } // Confirmed damaged regular file.
-        else throw e;
+        else if (e.code !== "EBADHASH") throw e;
       }
       const tmp = join(stage, rel);
       await directory(dirname(tmp));
-      await fs.copyFile(await checkedFile(source, area, digest), tmp);
+      await fs.copyFile(await checkedFile(from, area, digest), tmp);
       if (area === "blobs") await verifyBlob(stage, digest);
       else await revision(stage, digest);
       pending.push({ tmp, dest, existed, area, digest });

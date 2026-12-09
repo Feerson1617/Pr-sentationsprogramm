@@ -7,6 +7,14 @@ In der Desktopfassung können Lehrkräfte lokale Webanwendungen aus HTML-Dateien
 
 Folio ist ein lokales Präsentationsstudio für den Unterricht. Beim ersten Start öffnet sich die fünfseitige Beispielpräsentation **Licht und Schatten**. Alle Bilder, Schriften für das Beispiel und PDF-Werkzeuge sind im App-Paket enthalten.
 
+## Dateien, Gruppen und Tafel bedienen
+
+Bilder, PDFs und in der Desktopfassung auch lokale HTML-Dateien, Projektordner oder ZIPs direkt auf die gewünschte Stelle der Folie ziehen. Weitere gemeinsam abgelegte Elemente erscheinen leicht versetzt. Bei mehrseitigen PDFs lassen sich Seiten als Elemente oder neue Folien übernehmen. Eine Ablage lässt sich mit **⌘Z** gemeinsam zurücknehmen.
+
+Von einer freien Stelle einen Auswahlrahmen aufziehen. **Umschalt-Klick** oder **⌘-Klick** erweitert die Auswahl. **⌘G** gruppiert, **⌘⇧G** löst die Gruppe. Der Eckgriff skaliert die Auswahl proportional. **⌘C**, **⌘V** und **⌘D** funktionieren auch bei gemischten Gruppen. Beim Verschieben rastet der gemeinsame Rahmen an Folie und sichtbaren Objekten ein. **Alt** erlaubt die freie Positionierung.
+
+**Zeichnen** im Editor oder das Stiftsymbol in der Live-Präsentation öffnet die Tafel. Stift und Textmarker erzeugen bearbeitbare Striche. Der Radiergummi entfernt getroffene, frei bearbeitbare Striche, der Laser zeigt vorübergehend auf eine Stelle. **Auswählen** gibt die Eingabe wieder an Folienelemente und Anwendungen. Unter **Gestalten → Einblenden** legt die Schrittnummer fest, wann ein Element erscheint. Die gleiche Zahl blendet mehrere Elemente gemeinsam ein. **Bild ab/auf** durchläuft Schritte und Folien, **B** oder **.** dunkelt die Präsentation ab. Ein Tipp auf die dunkle Fläche holt sie zurück.
+
 ## Start auf dem Mac
 
 Das Entwicklungs-ZIP enthält unter `macOS/Folio.app` die für Apple Silicon gebaute App. ZIP entpacken und die App öffnen. Die Entwicklungsfassung ist ad hoc signiert. Für die Verteilung mit Apples Freigabe über Gatekeeper steht die Developer-ID-Signierung und Notarisierung noch aus.
@@ -23,7 +31,7 @@ Der erste Aufruf lädt die Entwicklungsabhängigkeiten und die passende Electron
 ## Eine Unterrichtsstunde durchführen
 
 1. Im **Editor** eine Folie unten im Miniaturstreifen auswählen. Über die rechte Seitenleiste Text, Formen, Bilder oder einen Countdown hinzufügen. Ein Doppelklick bearbeitet Text auf der Folie. Die Eigenschaften rechts ändern Gestaltung und Position. Über **Materialbibliothek → Neu** eine eigene Präsentation anlegen.
-2. **Live präsentieren** startet die **Live-Präsentation** mit einer eigenen Arbeitskopie. Pfeiltasten wechseln die Folie. Das kleine Plus am unteren Rand oder die Taste **T** öffnet die Werkzeuge. Die Taste T schließt sie auch wieder. Elemente lassen sich auch bei verborgener Leiste direkt verschieben oder per Doppelklick bearbeiten. Mit dem Schloss in den Eigenschaften die Gestaltung einzelner Elemente schützen.
+2. **Live präsentieren** startet die **Live-Präsentation** mit einer eigenen Arbeitskopie. Bei geschlossener Werkzeugleiste durchlaufen die Pfeiltasten Einblendschritte und Folien. Das kleine Plus am unteren Rand oder die Taste **T** öffnet die Werkzeuge. Die Taste T schließt sie auch wieder. Elemente lassen sich auch bei verborgener Leiste direkt verschieben oder per Doppelklick bearbeiten. Mit dem Schloss in den Eigenschaften die Gestaltung einzelner Elemente schützen.
 3. Den Countdown am Griff unten rechts breitziehen. Sobald beide Zeitspalten genügend Platz haben, stehen über und unter Minuten und Sekunden eigene Tasten. Tippen ändert die Restzeit um eine Minute oder Sekunde. Gedrückthalten wiederholt den Schritt. Start, Pause und Zurücksetzen sitzen am Ring. Bei kleinem Widget öffnet Tippen auf die Zeit eine vergrößerte Bedienfläche.
 4. Über das Monitor-Symbol das zusätzliche Referentenfenster öffnen und auf den gewünschten Bildschirm ziehen. Aktuelle Folie, Vorschau, Notizen und Navigation gehören zur laufenden Sitzung.
 5. Über den Ausgang unten oder **Esc** beenden. **Übernehmen** aktualisiert das Original. **Verwerfen** öffnet den vorbereiteten Stand. **Als Unterrichtsfassung speichern** legt eine eigenständige Präsentation an. Bei Systemvollbild kann der erste Druck auf Esc zunächst das Vollbild verlassen.
@@ -58,6 +66,9 @@ npm run test:camera
 npm run test:validation
 npm run test:timers
 npm run test:roundtrip
+npm run test:grundlagen
+npm run test:tafel
+npm run test:tafel-last
 ```
 
 Die Browserprüfung verwendet Chromium und FFmpeg und schreibt PDFs, Laufzeitbilder und eine Bildschirmaufnahme nach `evidence/`. Unter Linux wird Chromium unter `/usr/bin/chromium` gesucht. Auf anderen Systemen `CHROMIUM_PATH` auf die lokale ausführbare Chrome- oder Chromium-Datei setzen. Für den Desktoptest muss eine Electron-Laufzeit installiert sein (`npx --no-install install-electron` oder `ELECTRON_PATH`). Der Desktoptest verwendet ein isoliertes Testprofil.

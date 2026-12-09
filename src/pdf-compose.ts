@@ -1,5 +1,9 @@
 import {
   PDFDocument,
+  BlendMode,
+  LineCapStyle,
+  setLineJoin,
+  LineJoinStyle,
   PDFName,
   PDFObjectCopier,
   PDFStream,
@@ -13,7 +17,8 @@ import {
 } from "pdf-lib";
 import type { Doc, Item, Slide } from "./model";
 import { stackItems } from "./layers";
-type Layer = { print: number } | { item: Item };
+import { inkColor, linePath } from "./board";
+type Layer = { print: number } | { item: Item } | { marker: Item };
 export function planPrint(doc: Doc, pages: number[]) {
   const slices: Slide[] = [];
   const layers = pages.map((n) => {
@@ -30,6 +35,9 @@ export function planPrint(doc: Doc, pages: number[]) {
       if (it.pdfAsset && it.opacity === 1) {
         if (!out.length || slice.items.length) emit();
         out.push({ item: it });
+      } else if (it.ink?.tool === "marker") {
+        if (!out.length || slice.items.length) emit();
+        out.push({ marker: it });
       } else slice.items.push(it);
     }
     if (!out.length || slice.items.length) emit();
@@ -60,6 +68,48 @@ export async function compose(
             width: page.getWidth(),
             height: page.getHeight(),
           });
+        continue;
+      }
+      if ("marker" in layer) {
+        const it = layer.marker,
+          ink = it.ink!,
+          angle = (-it.rotation * Math.PI) / 180;
+        const c = scale * Math.cos(angle),
+          s = scale * Math.sin(angle);
+        const color = inkColor(it.color, true);
+        const channel = (offset: number) =>
+          parseInt(color.slice(offset, offset + 2), 16) / 255;
+        // Blend on the actual PDF backdrop, including original text from lower layers.
+        page.pushOperators(
+          pushGraphicsState(),
+          concatTransformationMatrix(
+            c,
+            s,
+            -s,
+            c,
+            scale * (it.x + it.w / 2),
+            scale * (doc.height - it.y - it.h / 2),
+          ),
+          concatTransformationMatrix(
+            it.w / ink.width,
+            0,
+            0,
+            it.h / ink.height,
+            -it.w / 2,
+            it.h / 2,
+          ),
+          setLineJoin(LineJoinStyle.Round),
+        );
+        page.drawSvgPath(linePath(ink.points), {
+          x: 0,
+          y: 0,
+          borderColor: rgb(channel(1), channel(3), channel(5)),
+          borderWidth: it.strokeWidth,
+          borderOpacity: it.opacity * 0.7,
+          borderLineCap: LineCapStyle.Round,
+          blendMode: BlendMode.Darken,
+        });
+        page.pushOperators(popGraphicsState());
         continue;
       }
       const it = layer.item,

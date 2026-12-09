@@ -49,3 +49,9 @@ Unveränderte native Projekte werden anhand von Dateisystemkennung, Inode, Läng
 Bekannte fehlende Projekte bleiben im Profil nachweisbar. Beim Lesen erscheint eine verfügbare lokale Sicherung ohne Schreibzugriff auf den Synchronisationsordner. Beschädigte Nachfolger können den letzten gültigen Stand auch ohne ausgelieferten Revisionsbeleg nicht verdrängen. Eine Gesamtsicherung mit einer ungeklärten Lücke wird zurückgewiesen. Die eigenständige Bergungsfunktion kennzeichnet ihre Ausgabe. Konfliktidentitäten und Sitzungsverweise unterscheiden Dokument, Zweig und Revision.
 
 Anwendungen verwenden unveränderliche binäre Ressourcen und veröffentlichte Manifeste. Die Gesamtsicherung kopiert und prüft auch diese Daten. Wiederherstellung und transportabler Import prüfen die enthaltenen Prüfsummen. Eine gelöschte Anwendungskarte verschwindet aus der Auswahl. Die Revisionsdateien bleiben auch für ältere Unterrichts- und Konfliktfassungen erhalten. Eine automatische Bereinigung unreferenzierter Binärdateien setzt künftig einen vollständigen Nachweis aller Replikate voraus.
+
+## Reparatur und Teilbergung ab 0.5
+
+Folio kann ein beschädigtes Anwendungsmanifest aus einem erneut importierten Originalbuild wiederherstellen, sobald dessen Bytes zur erwarteten SHA-256-Kennung passen. Projektverweise behalten dadurch ihre Revision. Die vollständige Sicherung prüft Anwendungskarten, Revisionen und benötigte Binärdateien.
+
+Bei beschädigten Karten kann die ausdrückliche Bergung intakte Präsentationen und lesbare Anwendungsressourcen in `Material/` übernehmen. `Bergungsbericht.json` nennt die betroffenen Pfade und Fehler. Vorhandene beschädigte Originalbytes liegen unter ihrer SHA-256-Kennung in `Originale/`. Bei fehlenden Dateien enthält der Bericht den Pfad. Ein teilweise geborgener Anwendungsbestand lässt sich als Materialordner öffnen. Die Wiederherstellung als vollständige Sicherung weist ihn zurück.

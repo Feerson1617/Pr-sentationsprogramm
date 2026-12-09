@@ -774,7 +774,9 @@ class LibraryStore {
       basename(this.sessionPath()),
       JSON.stringify({
         active,
-        live: live ? { index: live.index, clocks: live.clocks } : null,
+        live: live
+          ? { index: live.index, clocks: live.clocks, step: live.step }
+          : null,
         liveDocKey,
         recent: this.recent,
         liveBase: this.liveBase?.key,
@@ -906,13 +908,23 @@ class LibraryStore {
           require("./app-resources.cjs").appRefs(e.doc),
       );
       const { copyResources } = require("./app-library.cjs");
-      const resources = await copyResources(this.root, stage, expectedApps);
+      const appDamage = salvage ? new Map() : undefined;
+      const resources = await copyResources(
+        this.root,
+        stage,
+        expectedApps,
+        appDamage,
+      );
       if (restore) {
         const manifest = await optional(
           join(this.root, ".folio-sicherungsstand.json"),
         );
         if (manifest !== undefined) {
           const inventory = JSON.parse(manifest);
+          if (inventory.partial)
+            throw Error(
+              "Teilbergung: Das geborgene Material lässt sich als Bibliotheksordner öffnen. Details stehen im Bergungsbericht.",
+            );
           if (
             inventory.version !== 1 ||
             JSON.stringify(inventory.resources ?? []) !==
@@ -940,7 +952,7 @@ class LibraryStore {
       );
       if (incomplete.length)
         throw Error("Sicherung unvollständig · " + incomplete.join(" · "));
-      if (salvage && !before.damaged.size)
+      if (salvage && !before.damaged.size && !appDamage.size)
         throw Error("Keine beschädigten Originale zur Bergung vorhanden.");
       for (const [path, f] of this.cache) {
         const rel = relative(this.root, path);
@@ -960,8 +972,17 @@ class LibraryStore {
       await atomic(stage, ".folio-zweige.json", before.bindings);
       if (salvage) {
         const inventory = [];
-        for (const [rel, error] of before.damaged) {
-          const data = await fs.readFile(join(this.root, rel)),
+        for (const [rel, error] of [...before.damaged, ...appDamage]) {
+          const path = join(this.root, rel);
+          if (appDamage.has(rel)) {
+            try {
+              await require("./app-resources.cjs").ordinary(this.root, path);
+            } catch {
+              inventory.push({ datei: rel, fehler: error });
+              continue;
+            }
+          }
+          const data = await fs.readFile(path),
             key = hash(data);
           await atomic(join(temp, "Originale"), key + ".bin", data);
           if (
@@ -985,20 +1006,35 @@ class LibraryStore {
       try {
         const reader = new LibraryStore(stage, isolated, this.verify);
         const workspace = await reader.open({ protect: false });
-        if (workspace.issues.some((i) => !i.startsWith("Bearbeitungskonflikt")))
+        const anticipated = new Set();
+        if (salvage)
+          for (const entry of workspace.entries)
+            for (const issue of await reader.readiness(entry.doc))
+              anticipated.add(entry.doc.name + " · " + issue);
+        if (
+          workspace.issues.some(
+            (i) => !i.startsWith("Bearbeitungskonflikt") && !anticipated.has(i),
+          )
+        )
           throw Error(
             "Fehler beim Wiederherstellen · " + workspace.issues.join(" · "),
           );
         await this.verify("workspace", workspace);
-        for (const entry of workspace.entries)
-          await require("./app-resources.cjs").projectManifests(
-            join(stage, ".folio-apps"),
-            entry.doc,
-          );
+        if (!salvage)
+          for (const entry of workspace.entries)
+            await require("./app-resources.cjs").projectManifests(
+              join(stage, ".folio-apps"),
+              entry.doc,
+            );
         await atomic(
           stage,
           ".folio-sicherungsstand.json",
-          JSON.stringify({ version: 1, files: reader.inventory, resources }),
+          JSON.stringify({
+            version: 1,
+            files: reader.inventory,
+            resources,
+            ...(appDamage?.size ? { partial: true } : {}),
+          }),
         );
         const keys = (bases) =>
           [...bases]
@@ -1009,7 +1045,12 @@ class LibraryStore {
           keys(before.bases) !== keys(reader.bases) ||
           JSON.stringify(resources) !==
             JSON.stringify(
-              await copyResources(this.root, null, expectedApps),
+              await copyResources(
+                this.root,
+                null,
+                expectedApps,
+                salvage ? new Map() : undefined,
+              ),
             ) ||
           (await this.scan()).signature !== before.signature
         )

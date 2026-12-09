@@ -1,4 +1,11 @@
-import { blank, clone, uid, type Doc, type Item } from "./model";
+import {
+  blank,
+  clone,
+  documentIds,
+  reserveId,
+  type Doc,
+  type Item,
+} from "./model";
 import { stackItems } from "./layers";
 
 /** Self-contained slide snapshot. App revisions reference the shared material library. */
@@ -37,11 +44,12 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
       sl.items.filter((it) => it.global).map((it) => it.id),
     ),
   );
+  const used = documentIds(target);
   for (const [id, data] of Object.entries(snapshot.media)) {
     const key =
-      !Object.hasOwn(target.media, id) || target.media[id] === data
+      target.media[id] === data && Object.hasOwn(target.media, id)
         ? id
-        : uid();
+        : reserveId(used, id);
     media.set(id, key);
     target.media[key] = data;
   }
@@ -49,8 +57,9 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
     snapshot.id === target.id && it.global && globals.has(it.id);
   for (const sl of snapshot.slides)
     for (const it of sl.items) {
-      items.set(it.id, reuse(it) ? it.id : uid());
-      if (it.group && !groups.has(it.group)) groups.set(it.group, uid());
+      items.set(it.id, reuse(it) ? it.id : reserveId(used));
+      if (it.group && !groups.has(it.group))
+        groups.set(it.group, reserveId(used));
     }
   const scale = Math.min(
     target.width / snapshot.width,
@@ -60,7 +69,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
     y = (target.height - snapshot.height * scale) / 2;
   const copies = clone(snapshot.slides);
   for (const sl of copies) {
-    sl.id = uid();
+    sl.id = reserveId(used);
     if (sl.bgAsset) sl.bgAsset = media.get(sl.bgAsset);
     sl.order = sl.order?.flatMap((id) => items.get(id) ?? []);
     sl.items = sl.items.filter((it) => !reuse(it));
@@ -75,7 +84,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
         it.w *= scale;
         it.h *= scale;
         if (it.size) it.size = Math.min(4096, Math.max(1, it.size * scale));
-        if (it.strokeWidth) it.strokeWidth *= scale;
+        if (it.strokeWidth && it.kind !== "ink") it.strokeWidth *= scale;
       }
       if (it.group) it.group = groups.get(it.group);
       if (it.asset) it.asset = media.get(it.asset);
@@ -121,6 +130,7 @@ export function removeSlides(doc: Doc, ids: string[]) {
 }
 
 const styleFields = {
+  ink: ["color", "opacity"],
   text: [
     "font",
     "size",

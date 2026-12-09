@@ -17,6 +17,8 @@ import {
   type Workspace,
   type Folder,
   uid,
+  documentIds,
+  reserveId,
   clone,
   blank,
   descendants,
@@ -145,7 +147,11 @@ export function Library({
         const source = await fullEntry(
           w.entries.find((e) => e.doc.id === d.id)!,
         );
-        insert({ ...clone(source.doc), id: uid(), name: n });
+        insert({
+          ...clone(source.doc),
+          id: reserveId(documentIds(source.doc)),
+          name: n,
+        });
       }
     }
     if (a === "rename") {
@@ -288,7 +294,7 @@ export function Library({
         const d = await verifiedDoc(
           await window.folioDesktop!.recover(id, choice.revision),
         );
-        d.id = uid();
+        d.id = reserveId(documentIds(d));
         d.name += " – Wiederherstellung";
         insert(d);
         open(d.id);
@@ -362,7 +368,7 @@ export function Library({
                 );
                 insert(
                   w.entries.some((e) => e.doc.id === d.id)
-                    ? { ...d, id: uid() }
+                    ? { ...d, id: reserveId(documentIds(d)) }
                     : d,
                 );
               } catch (err) {

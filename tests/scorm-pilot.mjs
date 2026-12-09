@@ -74,6 +74,15 @@ try {
   await activity.locator("#wechsel").tap();
   await activity.getByText("Dunkel", { exact: true }).waitFor();
   await page.screenshot({ path: "evidence/SCORM-Touch.png" });
+  await sco.getByTitle("Tafel", { exact: true }).tap();
+  await sco.locator(".board-input").tap({ position: { x: 120, y: 80 } });
+  await sco
+    .locator(".paper [data-kind=ink] path")
+    .waitFor({ state: "attached" });
+  await sco.getByRole("button", { name: "Auswählen", exact: true }).tap();
+  await sco.getByTitle("Bildschirm ausblenden (B)").tap();
+  await sco.getByLabel("Präsentation wieder einblenden").tap();
+  await activity.getByText("Dunkel", { exact: true }).waitFor();
   await sco.getByTitle("Werkzeuge einblenden").tap();
   await sco.getByTitle("Text hinzufügen").tap();
   await sco.locator(".paper [contenteditable=true]").fill("Unterrichtsidee");
@@ -96,7 +105,7 @@ try {
   ]);
   assert.deepEqual(remote, []);
   console.log(
-    "PASS SCORM 1.2: ein SCO, vollständige Ressourcenliste, lokale LMS-Initialisierung und einmaliges Finish, keine Bewertungsaufrufe, keine externe Anfrage, keine IndexedDB. Chromium mit Touch: Navigation, aktive Kontrastaufgabe und spontaner Text.",
+    "PASS SCORM 1.2: ein SCO, vollständige Ressourcenliste, lokale LMS-Initialisierung und einmaliges Finish, keine Bewertungsaufrufe, keine externe Anfrage, keine IndexedDB. Chromium mit Touch: Navigation, aktive Kontrastaufgabe, Tafelstrich, Verdunklung und spontaner Text.",
   );
 } finally {
   await browser.close();

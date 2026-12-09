@@ -1,0 +1,102 @@
+import type { Item } from "./model";
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export function outerBox(it: Item): Box {
+  const r = (it.rotation * Math.PI) / 180,
+    c = Math.abs(Math.cos(r)),
+    s = Math.abs(Math.sin(r)),
+    w = it.w * c + it.h * s,
+    h = it.w * s + it.h * c;
+  return { x: it.x + (it.w - w) / 2, y: it.y + (it.h - h) / 2, w, h };
+}
+export function bounds(items: Item[]): Box {
+  const boxes = items.map(outerBox);
+  let x = Infinity,
+    y = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const b of boxes) {
+    x = Math.min(x, b.x);
+    y = Math.min(y, b.y);
+    right = Math.max(right, b.x + b.w);
+    bottom = Math.max(bottom, b.y + b.h);
+  }
+  return { x, y, w: right - x, h: bottom - y };
+}
+export function scaled(it: Item, box: Box, ratio: number) {
+  return {
+    x: box.x + (it.x - box.x) * ratio,
+    y: box.y + (it.y - box.y) * ratio,
+    w: it.w * ratio,
+    h: it.h * ratio,
+    ...(it.size ? { size: Math.min(4096, Math.max(1, it.size * ratio)) } : {}),
+    ...(it.kind === "shape" && it.strokeWidth
+      ? { strokeWidth: Math.min(4096, it.strokeWidth * ratio) }
+      : {}),
+  };
+}
+export function fitRatio(items: Item[], value: number) {
+  return Math.max(
+    ...items.map((it) => Math.max(0.01 / it.w, 0.01 / it.h)),
+    Math.min(value, ...items.map((it) => Math.min(1e6 / it.w, 1e6 / it.h))),
+  );
+}
+export function overlaps(a: Box, b: Box) {
+  return (
+    a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
+  );
+}
+export function snapAxis(
+  pos: number,
+  size: number,
+  extent: number,
+  others: { start: number; size: number }[],
+  threshold: number,
+  resize = false,
+  neighbors = others,
+) {
+  let best = threshold,
+    result: { line: number; delta: number } | undefined;
+  const match = (line: number, edge: number) => {
+    const delta = line - edge;
+    if (Math.abs(delta) < best) {
+      best = Math.abs(delta);
+      result = { line, delta };
+    }
+  };
+  const edges = resize ? [pos + size] : [pos, pos + size / 2, pos + size];
+  const align = (line: number) => edges.forEach((e) => match(line, e));
+  [0, extent / 2, extent].forEach(align);
+  for (const o of others)
+    [o.start, o.start + o.size / 2, o.start + o.size].forEach(align);
+  if (!resize) {
+    const sorted = [...neighbors].sort((a, b) => a.start - b.start);
+    for (let i = 1; i < sorted.length; i++) {
+      const a = sorted[i - 1],
+        b = sorted[i],
+        left = a.start + a.size,
+        gap = b.start - left;
+      if (gap <= 0) continue;
+      if (gap > size) match(left + (gap - size) / 2, pos);
+      match(b.start + b.size + gap, pos);
+      match(a.start - gap, pos + size);
+    }
+  }
+  return result;
+}
+export function slidePoint(
+  clientX: number,
+  clientY: number,
+  r: { left: number; top: number; width: number; height: number },
+  w: number,
+  h: number,
+) {
+  return {
+    x: ((clientX - r.left) * w) / r.width,
+    y: ((clientY - r.top) * h) / r.height,
+  };
+}

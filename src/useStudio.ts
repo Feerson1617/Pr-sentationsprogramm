@@ -4,6 +4,7 @@ import {
   layerCommands,
   type LayerCommand,
 } from "./layers";
+import { bounds, scaled, fitRatio } from "./geometry";
 import { useEffect, useRef, useState } from "react";
 import {
   type Doc,
@@ -13,7 +14,8 @@ import {
   type Clock,
   clockAction,
   copyItems,
-  uid,
+  documentIds,
+  reserveId,
   clone,
   startLive,
   endLive,
@@ -41,7 +43,11 @@ export function useStudio(initial: Workspace) {
       past: [],
       future: [],
     }),
-    clipboard = useRef<{ items: Item[]; media: Record<string, string> }>({
+    clipboard = useRef<{
+      source?: string;
+      items: Item[];
+      media: Record<string, string>;
+    }>({
       items: [],
       media: {},
     });
@@ -85,13 +91,13 @@ export function useStudio(initial: Workspace) {
     return writing.current;
   }
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  function update(fn: (w: Workspace) => Workspace) {
+  function update(fn: (w: Workspace) => Workspace, batch = false) {
     const next = fn(latest.current);
     latest.current = next;
     setW(next);
     pending.current = true;
     status("Speichert …");
-    if (window.folioDesktop?.save) {
+    if (window.folioDesktop?.save || batch) {
       if (!delay.current)
         delay.current = setTimeout(() => {
           delay.current = undefined;
@@ -153,23 +159,25 @@ export function useStudio(initial: Workspace) {
     history.current = { past: [], future: [] };
     clear();
   }
-  function replace(d: Doc) {
-    update((state) =>
-      state.live
-        ? {
-            ...state,
-            live: {
-              ...state.live,
-              doc: d,
-              index: Math.min(state.live.index, d.slides.length - 1),
+  function replace(d: Doc, batch = false) {
+    update(
+      (state) =>
+        state.live
+          ? {
+              ...state,
+              live: {
+                ...state.live,
+                doc: d,
+                index: Math.min(state.live.index, d.slides.length - 1),
+              },
+            }
+          : {
+              ...state,
+              entries: state.entries.map((e) =>
+                e.doc.id === d.id ? { ...e, doc: d, touched: Date.now() } : e,
+              ),
             },
-          }
-        : {
-            ...state,
-            entries: state.entries.map((e) =>
-              e.doc.id === d.id ? { ...e, doc: d, touched: Date.now() } : e,
-            ),
-          },
+      batch,
     );
   }
   function change(fn: (d: Doc) => void) {
@@ -207,6 +215,37 @@ export function useStudio(initial: Workspace) {
     history.current.future = [];
     replace(d);
   }
+  function applyInk(slideId: string, stroke: Item | null, erased: Set<string>) {
+    const state = latest.current,
+      current =
+        state.live?.doc ??
+        state.entries.find((e) => e.doc.id === state.active)!.doc;
+    if (
+      current.id !== doc.id ||
+      !current.slides.some((sl) => sl.id === slideId)
+    )
+      return;
+    const slides = current.slides.map((sl) => {
+      if (stroke && sl.id === slideId)
+        return {
+          ...sl,
+          items: [...sl.items, stroke],
+          order: [...stackItems(current, sl).map((it) => it.id), stroke.id],
+        };
+      if (erased.size)
+        return {
+          ...sl,
+          items: sl.items.filter(
+            (it) => !erased.has(it.id) || it.kind !== "ink" || it.locked,
+          ),
+          order: sl.order?.filter((id) => !erased.has(id)),
+        };
+      return sl;
+    });
+    history.current.past = [...history.current.past.slice(-59), current];
+    history.current.future = [];
+    replace({ ...current, slides }, true);
+  }
   function editSlide(fn: (slide: Slide) => void) {
     change((d) => {
       const target = d.slides.find((a) => a.id === s.id);
@@ -226,7 +265,7 @@ export function useStudio(initial: Workspace) {
       clear();
     }
   }
-  function go(n: number) {
+  function go(n: number, step = 0) {
     const state = latest.current;
     const current =
       state.live?.doc ??
@@ -234,7 +273,7 @@ export function useStudio(initial: Workspace) {
     const target = Math.max(0, Math.min(current.slides.length - 1, n));
     clear();
     if (state.live)
-      update((w) => ({ ...w, live: { ...w.live!, index: target } }));
+      update((w) => ({ ...w, live: { ...w.live!, index: target, step } }));
     else setIndex(target);
   }
   const opening = useRef(0);
@@ -299,7 +338,39 @@ export function useStudio(initial: Workspace) {
         : ids,
     );
   }
+  function selectMany(ids: string[], add: boolean) {
+    const groups = new Set(
+      stack
+        .filter((it) => ids.includes(it.id) && it.group)
+        .map((it) => it.group),
+    );
+    const picked = stack
+      .filter((it) => ids.includes(it.id) || (it.group && groups.has(it.group)))
+      .map((it) => it.id);
+    selectIds((prev) => (add ? [...new Set([...prev, ...picked])] : picked));
+  }
+  function scaleGroup(ratio: number) {
+    editElements((items) => {
+      const parts = items.filter((it) => selected.includes(it.id));
+      if (!parts.length || parts.some((it) => it.locked)) return;
+      const box = bounds(parts),
+        r = fitRatio(parts, ratio);
+      for (const it of parts) Object.assign(it, scaled(it, box, r));
+    });
+  }
   function patch(p: Partial<Item>) {
+    if (
+      selected.length > 1 &&
+      [p.x, p.y, p.w, p.h].some((n) => n !== undefined)
+    ) {
+      const parts = stack.filter((i) => selected.includes(i.id));
+      if (parts.some((i) => i.locked)) return;
+      const box = bounds(parts);
+      if (p.w !== undefined || p.h !== undefined)
+        scaleGroup(p.w !== undefined ? p.w / box.w : p.h! / box.h);
+      else move((p.x ?? box.x) - box.x, (p.y ?? box.y) - box.y);
+      return;
+    }
     editElements((items) =>
       items.forEach((i) => {
         if (!selected.includes(i.id) || i.locked) return;
@@ -323,29 +394,38 @@ export function useStudio(initial: Workspace) {
       for (const obj of items)
         for (const key of [obj.asset, obj.pdfAsset])
           if (key) media[key] = doc.media[key];
-      clipboard.current = { items, media };
+      clipboard.current = { source: doc.id, items, media };
       return;
     }
     if (a === "paste" || a === "duplicate") {
+      const used = documentIds(doc),
+        mapping = new Map<string, string>();
       const els = copyItems(
         a === "paste"
           ? clipboard.current.items
           : stack.filter((i) => ids.has(i.id)),
         24,
+        used,
+        a === "duplicate" || clipboard.current.source === doc.id,
       );
       if (els.length) {
         change((d) => {
           if (a === "paste")
-            for (const obj of els) {
+            for (const obj of els)
               for (const field of ["asset", "pdfAsset"] as const) {
                 const key = obj[field];
                 if (!key) continue;
                 const data = clipboard.current.media[key];
-                if (Object.hasOwn(d.media, key) && d.media[key] !== data)
-                  obj[field] = uid();
+                if (!mapping.has(key))
+                  mapping.set(
+                    key,
+                    Object.hasOwn(d.media, key) && d.media[key] === data
+                      ? key
+                      : reserveId(used, key),
+                  );
+                obj[field] = mapping.get(key)!;
                 d.media[obj[field]!] = data;
               }
-            }
           d.slides[index].items.push(...els);
         });
         selectIds(els.map((i) => i.id));
@@ -381,7 +461,7 @@ export function useStudio(initial: Workspace) {
     editElements((items) => {
       const parts = items.filter((i) => movable.has(i.id));
       if (a === "group" && parts.length >= 2) {
-        const g = uid();
+        const g = reserveId(documentIds(doc));
         parts.forEach((i) => (i.group = g));
       }
       if (a === "ungroup") parts.forEach((i) => delete i.group);
@@ -423,6 +503,7 @@ export function useStudio(initial: Workspace) {
   }
   function move(dx: number, dy: number, id?: string) {
     const ids = id && !selected.includes(id) ? [id] : selected;
+    if (stack.some((i) => ids.includes(i.id) && i.locked)) return;
     editElements((items) =>
       items.forEach((i) => {
         if (ids.includes(i.id) && !i.locked) {
@@ -433,12 +514,13 @@ export function useStudio(initial: Workspace) {
     );
   }
   function newSlide(duplicate = false) {
+    const used = documentIds(doc);
     const v = duplicate
       ? {
           ...clone(s),
-          id: uid(),
+          id: reserveId(used),
           name: s.name + " – Kopie",
-          items: copyItems(s.items),
+          items: copyItems(s.items, 0, used),
         }
       : slide();
     if (duplicate && s.order) {
@@ -514,6 +596,8 @@ export function useStudio(initial: Workspace) {
     it,
     selected,
     selectIds,
+    selectMany,
+    scaleGroup,
     editing,
     setEditing,
     editText,
@@ -526,6 +610,7 @@ export function useStudio(initial: Workspace) {
     clear,
     change,
     editSlide,
+    applyInk,
     editElements,
     stack,
     undo,

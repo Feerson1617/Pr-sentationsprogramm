@@ -22,7 +22,7 @@ Object.assign(globalThis, {
     }
   },
 });
-async function verify(kind: string, value: unknown) {
+export async function verify(kind: string, value: unknown) {
   if (kind === "cover") {
     await verifiedDoc(value);
     return "";

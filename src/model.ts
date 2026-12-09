@@ -1,6 +1,7 @@
 import type { AppRef } from "./app-types";
+import type { Ink } from "./board";
 export type Mode = "editor" | "live";
-export type Kind = "text" | "shape" | "image" | "timer" | "app";
+export type Kind = "text" | "shape" | "image" | "timer" | "app" | "ink";
 export type Shape =
   "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
 export interface Item {
@@ -15,6 +16,9 @@ export interface Item {
   hidden: boolean;
   opacity: number;
   group?: string;
+  ink?: Ink;
+  cover?: boolean;
+  reveal?: number;
   app?: AppRef;
   temporary?: boolean;
   proportional?: boolean;
@@ -66,6 +70,7 @@ export interface Clock {
   span?: number;
 }
 export interface Live {
+  step?: number;
   doc: Doc;
   index: number;
   clocks: Record<string, Clock>;
@@ -154,13 +159,45 @@ export function blank(name = "Neue Präsentation"): Doc {
     slides: [slide("Titelfolie")],
   };
 }
-export function copyItems(items: Item[], offset = 0): Item[] {
+export function documentIds(doc: Doc) {
+  const used = new Set([doc.id, ...Object.keys(doc.media)]);
+  for (const sl of doc.slides) {
+    used.add(sl.id);
+    for (const obj of sl.items) {
+      used.add(obj.id);
+      if (obj.group) used.add(obj.group);
+    }
+  }
+  return used;
+}
+export function reserveId(used: Set<string>, preferred?: string) {
+  let value = preferred ?? uid();
+  while (used.has(value)) value = uid();
+  used.add(value);
+  return value;
+}
+export function copyItems(
+  items: Item[],
+  offset = 0,
+  used = new Set<string>(),
+  keepExternalTargets = true,
+): Item[] {
+  const ids = new Map(items.map((it) => [it.id, reserveId(used)]));
   const groups = new Map<string, string>();
   return items.map((it) => {
-    if (it.group && !groups.has(it.group)) groups.set(it.group, uid());
+    if (it.group && !groups.has(it.group))
+      groups.set(it.group, reserveId(used));
+    const copy = clone(it);
+    if (copy.targetIds) {
+      const [a, b] = copy.targetIds.map(
+        (k) => ids.get(k) ?? (keepExternalTargets ? k : undefined),
+      );
+      if (a && b) copy.targetIds = [a, b];
+      else delete copy.targetIds;
+    }
     return {
-      ...clone(it),
-      id: uid(),
+      ...copy,
+      id: ids.get(it.id)!,
       x: it.x + offset,
       y: it.y + offset,
       group: it.group ? groups.get(it.group) : undefined,
@@ -213,7 +250,7 @@ export function endLive(
     };
   const copy = {
     ...doc,
-    id: uid(),
+    id: reserveId(documentIds(doc)),
     name: name?.trim() || doc.name + " – Unterrichtsfassung",
   };
   return {
@@ -339,7 +376,7 @@ export function duplicateFolder(
     .map((e) => ({
       ...e,
       folder: ids.get(e.folder)!,
-      doc: { ...clone(e.doc), id: uid() },
+      doc: { ...clone(e.doc), id: reserveId(documentIds(e.doc)) },
       touched: Date.now(),
     }));
   return {

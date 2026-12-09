@@ -168,7 +168,7 @@ export function readDoc(value: unknown): Doc {
     for (const it of s.items) {
       unique(it.id);
       check(
-        ["text", "image", "shape", "timer", "app"].includes(it.kind),
+        ["text", "image", "shape", "timer", "app", "ink"].includes(it.kind),
         "Unbekannter Elementtyp.",
       );
       check(
@@ -183,6 +183,18 @@ export function readDoc(value: unknown): Doc {
           color(it.color) &&
           color(it.fill),
         "Ungültige Elementeigenschaften.",
+      );
+      check(
+        it.reveal === undefined ||
+          (Number.isSafeInteger(it.reveal) &&
+            it.reveal >= 0 &&
+            it.reveal <= 999),
+        "Ungültige Einblendreihenfolge.",
+      );
+      check(
+        it.cover === undefined ||
+          (it.kind === "shape" && typeof it.cover === "boolean"),
+        "Ungültige Abdeckung.",
       );
       if (it.group !== undefined) {
         check(id(it.group), "Ungültige Gruppe.");
@@ -245,6 +257,26 @@ export function readDoc(value: unknown): Doc {
               typeof it.proportional === "boolean") &&
             (it.temporary === undefined || typeof it.temporary === "boolean"),
           "Ungültige Anwendungsreferenz.",
+        );
+      } else if (it.kind === "ink") {
+        const ink = it.ink;
+        check(
+          ink &&
+            ["pen", "marker"].includes(ink.tool) &&
+            /^#[a-f0-9]{6}$/i.test(it.color) &&
+            inRange(ink.width, 0.01, 1e6) &&
+            inRange(ink.height, 0.01, 1e6) &&
+            inRange(it.strokeWidth, 0.1, 4096) &&
+            Array.isArray(ink.points) &&
+            ink.points.length > 0 &&
+            ink.points.every(
+              (p) =>
+                Array.isArray(p) &&
+                p.length === 2 &&
+                inRange(p[0], -0.01, ink.width + 0.01) &&
+                inRange(p[1], -0.01, ink.height + 0.01),
+            ),
+          "Ungültiger Tafelstrich.",
         );
       } else if (it.kind === "timer") {
         check(
@@ -460,7 +492,14 @@ export async function readWorkspace(
           touched: Date.now(),
         });
       }
-      live = { doc, index: w.live.index, clocks };
+      live = {
+        doc,
+        index: w.live.index,
+        clocks,
+        ...(Number.isSafeInteger(w.live.step) && inRange(w.live.step, 0, 999)
+          ? { step: w.live.step }
+          : {}),
+      };
     } catch (err) {
       issues.push("Lokale Live-Sitzung · " + String(err));
     }

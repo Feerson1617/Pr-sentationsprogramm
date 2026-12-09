@@ -1,3 +1,4 @@
+import { inkColor, linePath } from "./board";
 import { stackItems } from "./layers";
 import type { Doc } from "./model";
 
@@ -65,6 +66,18 @@ export async function cover(doc: Doc) {
         .forEach((line, i) =>
           c.fillText(line, 0, i * (it.size || 32) * (it.leading || 1.1), it.w),
         );
+    } else if (it.kind === "ink" && it.ink) {
+      const marker = it.ink.tool === "marker";
+      c.scale(it.w / it.ink.width, it.h / it.ink.height);
+      c.strokeStyle = inkColor(it.color, marker);
+      c.lineWidth = it.strokeWidth ?? 1;
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      if (marker) {
+        c.globalCompositeOperation = "darken";
+        c.globalAlpha *= 0.7;
+      }
+      c.stroke(new Path2D(linePath(it.ink.points)));
     } else if (it.kind === "app") {
       c.fillStyle = "#e5ede6";
       c.fillRect(0, 0, it.w, it.h);

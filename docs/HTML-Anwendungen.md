@@ -31,3 +31,9 @@ HTML-, Ordner- und ZIP-Importe werden zunächst außerhalb der Materialsammlung 
 Die Basiskarte bleibt erhalten. Änderungen und Löschungen werden als unveränderliche Nachfolger mit Vorgängerbezug gespeichert. Nach der Synchronisierung unabhängiger Änderungen zeigt die Bibliothek die Parallelfassungen an. Über **Diese Parallelfassung verwenden** lässt sich eine Auswahl zusammenführen. Die Gesamtsicherung umfasst die Kartenhistorie und die Anwendungsrevisionen. Bei einer beschädigten Karte zeigt die Sammlung den Dateinamen an. Der Originalbuild kann als neue Karte importiert werden. Für eine Wiederherstellung mit derselben Kartenkennung steht die geprüfte Bibliothekssicherung zur Verfügung.
 
 **Seitenverhältnis beibehalten** merkt sich beim Aktivieren die aktuelle Anwendungsfläche. Der Browserinhalt skaliert einschließlich seiner Eingabekoordinaten proportional. Ohne diese Einstellung passt sich der Viewport der jeweiligen Elementgröße an. Maximieren hebt das Fenster vorübergehend über den Folienstapel, ohne eine Dokumentänderung auszulösen.
+
+## Direkt auf der Folie ablegen
+
+Eine lokale HTML-Datei, ein Ordner oder ein ZIP lässt sich im Editor und in der Live-Präsentation an der gewünschten Stelle ablegen. Folio übernimmt die Ressourcen in die Bibliothek der Präsentation. Ein direkt abgelegtes Projekt benötigt keine persönliche Anwendungskarte. Mehrere HTML-Seiten führen zur Auswahl des Einstiegs. Verweist eine einzelne HTML-Datei auf lokale Ressourcen, kann die Lehrkraft den zugehörigen Ordner freigeben. Für dynamisch geladene Dateien den vollständigen Projektordner oder sein ZIP ablegen.
+
+Objektkopien starten eine eigene Instanz derselben unveränderlichen Revision. Laufende Gerätefreigaben gehören zur jeweiligen Instanz. Stift und Marker können oberhalb einer Anwendung liegen. Beim Schreiben erhält die Tafel die Zeigereingaben. Nach Wahl von **Auswählen** gilt wieder die normale Ebenenreihenfolge.

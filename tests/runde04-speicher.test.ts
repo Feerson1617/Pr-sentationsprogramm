@@ -179,3 +179,58 @@ test("Gesamtsicherung und Wiederherstellung öffnen eine Unterrichtsstunde mit a
   assert.deepEqual(await checked.readiness(w.entries[0].doc), []);
   await revision(join(restored, ".folio-apps"), b.rev);
 });
+test("CA-01 · Originalbuild repariert ein beschädigtes Manifest unter derselben Revision", async (t) => {
+  const f = await fixture(t);
+  await fs.writeFile(join(f.src, "index.html"), "Erste Fassung");
+  const a = await importBuild(f.apps, f.src),
+    file = join(f.apps, "revisions", a.rev),
+    data = await fs.readFile(file);
+  await fs.writeFile(join(f.src, "index.html"), "Zweite Fassung");
+  const b = await importBuild(f.apps, f.src);
+  await fs.writeFile(file, "abgebrochene Synchronisierung");
+  await fs.writeFile(join(f.src, "index.html"), "Erste Fassung");
+  assert.equal((await importBuild(f.apps, f.src)).rev, a.rev);
+  assert.deepEqual(await fs.readFile(file), data);
+  await revision(f.apps, b.rev);
+});
+test("CA-02 · Bergung trennt beschädigte Kartenoriginale von lesbaren Anwendungen und Präsentationen", async (t) => {
+  const f = await fixture(t);
+  await fs.writeFile(join(f.src, "index.html"), "Unterricht");
+  const build = await f.invoke("apps-choose", "folder"),
+    c = card(build);
+  await f.invoke("apps-card", c, build.token);
+  const d = blank("Kurs");
+  d.slides[0].items.push(item("app", { app: c }));
+  await f.library.save({
+    changes: [
+      {
+        type: "project",
+        id: d.id,
+        value: { doc: d, folder: "", favorite: false, touched: 1 },
+      },
+    ],
+    active: d.id,
+    live: null,
+  });
+  const id = randomUUID(),
+    bytes = Buffer.from([0, 255, 1]);
+  await fs.writeFile(join(f.apps, "cards", id), bytes);
+  await assert.rejects(f.library.copyTo(f.dir));
+  const target = await f.library.copyTo(f.dir, { salvage: true });
+  const report = JSON.parse(
+    await fs.readFile(join(target, "Bergungsbericht.json"), "utf8"),
+  );
+  const issue = report.find((r) => r.datei.includes(id));
+  assert.ok(issue);
+  assert.deepEqual(
+    await fs.readFile(join(target, "Originale", issue.sha256 + ".bin")),
+    bytes,
+  );
+  const recovered = await new LibraryStore(
+    join(target, "Material"),
+    join(f.dir, "Leser"),
+  ).open();
+  assert.deepEqual(recovered.issues, []);
+  assert.equal(recovered.entries[0].doc.id, d.id);
+  await revision(join(target, "Material", ".folio-apps"), build.rev);
+});

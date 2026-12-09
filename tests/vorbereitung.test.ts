@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blank, slide, item, clone } from "../src/model";
+import { blank, slide, item, clone, copyItems } from "../src/model";
 import {
   applyFormat,
   captureFormat,
@@ -101,4 +101,86 @@ test("Formatübertragung erhält Inhalt, Sperre, Identität, Geometrie und Laufz
   assert.deepEqual(orig, text);
   applyFormat(target, captureFormat(text));
   assert.equal(target.seconds, 61);
+});
+test("CA-03 · Medien treffen auf Dokument-, Folien-, Objekt- und Gruppenkennungen", () => {
+  const target = blank(),
+    s = target.slides[0],
+    obj = item("shape", { group: "unterricht" });
+  s.items.push(obj);
+  const source = blank();
+  for (const id of [target.id, s.id, obj.id, obj.group]) {
+    source.media[id] = "data:image/png;base64,QQ==";
+    source.slides[0].items.push(item("image", { asset: id }));
+  }
+  insertSlides(target, captureSlides(source, [source.slides[0].id]), 1);
+  const keys = [
+    target.id,
+    ...Object.keys(target.media),
+    ...target.slides.flatMap((sl) => [
+      sl.id,
+      ...sl.items.flatMap((it) => (it.group ? [it.id, it.group] : [it.id])),
+    ]),
+  ];
+  assert.equal(keys.length, new Set(keys).size);
+  for (const it of target.slides[1].items)
+    assert.equal(target.media[it.asset], source.media[obj.id]);
+});
+test("Ausrichten am gedrehten Gruppenrahmen, sechs Bildschirmpixel Toleranz, Mitte, Kanten und Abstände", async () => {
+  const { bounds, scaled, snapAxis, slidePoint } =
+    await import("../src/geometry");
+  const a = item("shape", { x: 10, y: 15, w: 60, h: 20, rotation: 90 }),
+    b = item("timer", { x: 100, y: 25, w: 80, h: 80 });
+  const box = bounds([a, b]);
+  assert.equal(box.x, 30);
+  assert.equal(box.y, -5);
+  assert.equal(box.w, 150);
+  assert.equal(box.h, 110);
+  const ratio = 1.5;
+  const x = scaled(a, box, ratio),
+    y = scaled(b, box, ratio);
+  assert.equal(y.x - x.x, (b.x - a.x) * ratio);
+  for (const scale of [0.5, 1, 1.8]) {
+    const delta = 5 / scale;
+    const fit = snapAxis(640 - 75 + delta, 150, 1280, [], 6 / scale);
+    assert.equal(fit.line, 640);
+    assert.ok(Math.abs(fit.delta + delta) < 0.001);
+    assert.equal(
+      snapAxis(640 - 75 + 7 / scale, 150, 1280, [], 6 / scale),
+      undefined,
+    );
+  }
+  assert.equal(
+    snapAxis(
+      113,
+      30,
+      500,
+      [
+        { start: 50, size: 30 },
+        { start: 82, size: 30 },
+      ],
+      4,
+    ).line,
+    112,
+  );
+  assert.deepEqual(
+    slidePoint(
+      200,
+      190,
+      { left: 40, top: 70, width: 640, height: 480 },
+      960,
+      720,
+    ),
+    { x: 240, y: 180 },
+  );
+});
+
+test("Objektkopien binden Verweise innerhalb der Auswahl neu und lösen fremde Ziele beim Projektwechsel", () => {
+  const a = item("shape"),
+    b = item("timer"),
+    line = item("shape", { shape: "arrow", targetIds: [a.id, b.id] });
+  const [ac, bc, lc] = copyItems([a, b, line], 24, new Set(), false);
+  assert.deepEqual(lc.targetIds, [ac.id, bc.id]);
+  assert.deepEqual(line.targetIds, [a.id, b.id]);
+  assert.equal(copyItems([line], 24, new Set(), false)[0].targetIds, undefined);
+  assert.deepEqual(copyItems([line])[0].targetIds, [a.id, b.id]);
 });

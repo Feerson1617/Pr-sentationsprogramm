@@ -1,4 +1,25 @@
-# Prüfbericht zu Folio 0.4.0
+# Prüfbericht zu Folio 0.5.0
+
+## Entwicklungsrunde 05
+
+Ausgangspunkt ist `ca197ee32e9b4936cb99ef20961954b6873c9577`. Das nachgereichte Prüfarchiv enthält die 13 Fälle aus `additional-ca.mjs` und die 16 Fälle aus `additional218.mjs`. Auf dem Ausgangsstand bestehen 26 von 29. CA-01, CA-02 und CA-03 reproduzieren die gemeldeten Fehler. Nach der Korrektur bestehen alle 29 sowie die 89 früheren unabhängigen Fälle. Sie sind in den 172 bestandenen automatisierten Tests enthalten. Die Testdefinitionen der beiden nachgereichten Dateien wurden mit den Originalen byteweise verglichen. Im Sichtprüfungspaket liegen die Prüfsummen und beide Laufprotokolle.
+
+| Gegenstand | Durchgeführte Prüfung | Beleg im Sichtprüfungspaket |
+| --- | --- | --- |
+| Kopieren und Dateiablage | Betriebssystemdateien über Chromiums Drag-Schnittstelle in das laufende Electron-Fenster gezogen. Bild und ausgewählte PDF-Seite gemeinsam abgelegt, abgebrochen, zurückgenommen und wiederhergestellt. HTML bei vergrößerter Ansicht, ZIP und kompletter Ordner im Live-Betrieb. Eine relative Beilage blieb nach Entfernen des Quellordners verfügbar. | Editor-Grundlagen.txt, Editor-Dateiablage-Gruppen.webm |
+| Gruppieren und Ausrichten | Auswahlrahmen, Gruppe proportional skaliert, an der Folienmitte eingerastet und per Alt frei verschoben. Kopieren zwischen 4:3 und 16:9, Kontextmenü, Fixieren, erneutes Öffnen und PDF mit extrahierbarem Originaltext. | Editor-Gruppe.png, Gruppe-Einrasten.png, Gruppe-4zu3.pdf |
+| Unterricht | Arbeitsblatt und Bild importiert. Stift, Marker, Radierer und Laser bedient. Hilfe und Timer gemeinsam, danach die Lösung eingeblendet. Zurückgeschaltet, Abdeckung verschoben, Bildschirm abgedunkelt. Laufender Timer, separat gespeicherte Unterrichtsfassung, erneutes Öffnen und PDF geprüft. | Tafel-Bedienung.txt, Tafel-Markierungen.png, Tafel-Unterricht.webm, Tafel-Unterricht.pdf |
+| Schrift unter dem Marker | Beim ersten PDF-Vergleich verblassten Buchstaben unter zwei Markerstrichen. Nach Umstellung auf direkt komponierte Vektorstriche bleiben 796 von 796 geprüften dunklen Schriftpixeln dunkel. 1.492 helle Hintergrundpixel zeigen die Markierung. | Tafel-Bedienung.txt, testbarer Vergleich in tests/marker-pdf.py |
+| Überlagerte Webanwendung | Reales Sinnblick-Augenmodell mit 197.384 gerenderten Dreiecken. Am selben Punkt traf die Eingabe erst den darüberliegenden Strich, nach dem Verschieben der Ebene die Anwendung. Die Instanz blieb nach dem Folienwechsel bedienbar. | Anwendungen-WebGL.txt, Tafel-WebGL.png, Anwendung-Unterricht.webm |
+| Dauerlast | 320 Stiftstriche mit 960 Punkten in 7,785 s. 95 Prozent der Gesten dauerten höchstens 40 ms, einschließlich Teststeuerung. 61 gemessene IndexedDB-Schreiboperationen. Belegter JavaScript-Heap vor/nach der Folge 5/16 MiB. Nach erneutem Laden waren alle Striche vorhanden. | Tafel-Last.json |
+| PDF und bisherige Bedienung | Die unabhängig mitgelieferten PDF-Prüfungen sowie die bisherigen Editor-, Layout-, Migrations-, Timer-, Kamera-, Transfer- und Wiederherstellungstests wurden wiederholt. | PDF-unabhaengig.txt, Regression-*.txt, Vorbereitung.txt, Revisionspruefung.txt |
+| Auslieferungsstand | Apple-Silicon-Bundle und ASAR byteweise gegen Build und Laufzeitabhängigkeiten geprüft. Das ASAR wurde unter Linux-Electron mit ausschließlich Loopback gestartet. Browser-ZIP separat ausgepackt und offline geprüft. Der SCORM-1.2-Pilot verwendet den lokalen Testplayer. | macOS-Bundle.txt, ASAR-offline.txt, Browserpaket-offline.txt, SCORM-Pilot.txt |
+
+Die Laufzeitaufnahmen stammen von Linux mit Chromium beziehungsweise Electron. Zeiger, Stift und Touch wurden über die Browser-Teststeuerung eingegeben. Die Zeitwerte messen einschließlich Ereigniszustellung und Teststeuerung. Eine physische Messung von Stift-zu-Bild-Latenz am Smartboard, die Bedienung im Finder auf Apple Silicon, ein realer Präsentationsklicker, Savannenruhe mit echtem Mikrofon und die Schul-iPad-Abnahme in itslearning stehen aus.
+
+## Protokolle früherer Entwicklungsrunden
+
+Die folgenden Zahlen und Dateinamen gehören zu den damaligen Sichtprüfungspaketen. Der seinerzeit offene Originalabgleich aus Runde 04 ist oben für Runde 05 dokumentiert.
 
 ## Entwicklungsrunde 04
 

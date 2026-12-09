@@ -97,9 +97,15 @@ async function cardVersions(root, id) {
         ]
       : [];
   });
-  return { heads, items, issues, files };
+  return {
+    heads,
+    items,
+    issues,
+    files,
+    missingParents: [...parents].filter((key) => !versions.has(key)),
+  };
 }
-async function readCards(root) {
+async function readCards(root, damaged) {
   const items = [],
     issues = [],
     files = [];
@@ -114,6 +120,11 @@ async function readCards(root) {
       const result = await cardVersions(root, id);
       items.push(...result.items);
       issues.push(...result.issues);
+      for (const key of result.missingParents)
+        damaged?.set(
+          ".folio-apps/card-history/" + id + "/" + key,
+          "Übergeordnete Kartenrevision fehlt.",
+        );
       files.push(...result.files);
     } catch {
       issues.push(
@@ -227,8 +238,10 @@ function attachApps({
           }),
     });
     if (choice.canceled) return null;
-    const source = choice.filePaths[0],
-      target = root(),
+    return prepareSource(choice.filePaths[0]);
+  });
+  async function prepareSource(source) {
+    const target = root(),
       token = randomUUID();
     const prepared = await prepareBuild(await localStage(), source);
     pending.set(token, { ...prepared, target });
@@ -238,6 +251,18 @@ function attachApps({
       pages: prepared.pages,
       name: basename(source).replace(/\.(zip|html?)$/i, ""),
     };
+  }
+  handle("apps-drop", (source) => prepareSource(source));
+  serial("apps-embed", async (selections) => {
+    const sources = new Map(),
+      target = root();
+    for (const { token, entry } of selections) {
+      const build = pending.get(token);
+      if (!build || build.target !== target || !build.pages.includes(entry))
+        throw Error("Importauswahl ist abgelaufen.");
+      sources.set(build.rev, build.stage);
+    }
+    await publish(target, sources, [...sources.keys()]);
   });
   serial("apps-card", async (raw, token) => {
     const build = token ? pending.get(token) : undefined,
@@ -287,13 +312,37 @@ function attachApps({
     importPortable(root(), path, verify),
   );
 }
-async function copyResources(source, target, expected) {
+async function copyResources(source, target, expected, damaged) {
   const root = join(source, ".folio-apps"),
     out = target && join(target, ".folio-apps"),
     required = new Set(expected);
-  const { items: list, issues, files } = await readCards(root);
-  if (issues.length)
+  const { items: list, issues, files } = await readCards(root, damaged);
+  if (issues.length && !damaged)
     throw Error("Sicherung unvollständig · " + issues.join(" · "));
+  const reject = (rel, error) => {
+    if (!damaged) throw error instanceof Error ? error : Error(String(error));
+    damaged.set(".folio-apps/" + rel, String(error.message ?? error));
+  };
+  if (damaged && issues.length) {
+    const healthy = new Set(files.map(([rel]) => rel));
+    for (const id of await namesIn(join(root, "cards")))
+      if (!id.startsWith(".") && !healthy.has("cards/" + id))
+        reject("cards/" + id, "Beschädigte Basiskarte");
+    for (const id of await namesIn(join(root, "card-history"))) {
+      if (id.startsWith(".")) continue;
+      if (!healthy.has("cards/" + id))
+        reject("cards/" + id, "Fehlende oder beschädigte Basiskarte");
+      for (const name of await namesIn(join(root, "card-history", id)))
+        if (
+          !name.startsWith(".") &&
+          !healthy.has("card-history/" + id + "/" + name)
+        )
+          reject(
+            "card-history/" + id + "/" + name,
+            "Unlesbare oder nicht zuordenbare Kartenrevision",
+          );
+    }
+  }
   for (const c of list) required.add(c.rev);
   // Retain inactive revisions too. Local history and exported lesson copies may still use them.
   const stored = await fs.readdir(join(root, "revisions")).catch((e) => {
@@ -304,19 +353,36 @@ async function copyResources(source, target, expected) {
   const inventory = [],
     blobs = new Set();
   for (const rev of required) {
-    const m = await revision(root, rev);
-    for (const c of list.filter((card) => card.rev === rev))
-      if (!m.files.some(([name]) => name === c.entry))
-        throw Error("Gesicherte Anwendung hat keinen HTML-Einstiegspunkt.");
-    for (const [, d] of m.files) blobs.add(d);
-    const raw = await fs.readFile(
-      await ordinary(root, join(root, "revisions", rev)),
-    );
+    let raw;
+    try {
+      const m = await revision(root, rev);
+      for (const [, d] of m.files) blobs.add(d);
+      for (const c of list.filter((card) => card.rev === rev))
+        if (!m.files.some(([name]) => name === c.entry))
+          reject("cards/" + c.id, "HTML-Einstiegspunkt fehlt.");
+      raw = await fs.readFile(
+        await ordinary(root, join(root, "revisions", rev)),
+      );
+      if (hash(raw) !== rev)
+        throw Error("Manifest während der Sicherung geändert.");
+    } catch (error) {
+      reject("revisions/" + rev, error);
+      continue;
+    }
     if (out) await writeAtomic(join(out, "revisions"), rev, raw);
     inventory.push(["revisions/" + rev, rev]);
   }
+  if (damaged)
+    for (const d of await namesIn(join(root, "blobs")))
+      if (!d.startsWith(".")) blobs.add(d);
   for (const d of blobs) {
-    const file = await verifyBlob(root, d);
+    let file;
+    try {
+      file = await verifyBlob(root, d);
+    } catch (error) {
+      reject("blobs/" + d, error);
+      continue;
+    }
     if (out) {
       await fs.mkdir(join(out, "blobs"), { recursive: true });
       await fs.copyFile(file, join(out, "blobs", d));
@@ -325,6 +391,7 @@ async function copyResources(source, target, expected) {
     inventory.push(["blobs/" + d, d]);
   }
   for (const [rel, data] of files) {
+    if (damaged?.has(".folio-apps/" + rel)) continue;
     if (out)
       await writeAtomic(
         require("node:path").dirname(join(out, rel)),
