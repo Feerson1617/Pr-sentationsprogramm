@@ -43,6 +43,7 @@ export const kindNames = {
   shape: "Form",
   timer: "Countdown",
   app: "Anwendung",
+  camera: "Dokumentenkamera",
   ink: "Zeichnung",
 };
 export const kindIcons = {
@@ -51,6 +52,7 @@ export const kindIcons = {
   shape: Shapes,
   timer: Timer,
   app: Shapes,
+  camera: ImageIcon,
   ink: Shapes,
 };
 function Swatches({ value, set }: { value: string; set: (v: string) => void }) {
@@ -322,7 +324,7 @@ export function Inspector({
                         Transparente Textfläche
                       </button>
                     </>
-                  ) : it.kind === "ink" ? (
+                  ) : it.kind === "camera" ? null : it.kind === "ink" ? (
                     <label className="field">
                       Strichfarbe
                       <input

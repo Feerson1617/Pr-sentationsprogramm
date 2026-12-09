@@ -326,23 +326,10 @@ button.primary:hover {
   outline: none;
   user-select: text;
 }
-.resize {
-  position: absolute;
-  right: -8px;
-  bottom: -8px;
-  width: 18px;
-  height: 18px;
-  background: white;
-  border: 2px solid #365542;
-  border-radius: 3px;
-  cursor: nwse-resize;
-  touch-action: none;
-}
-.resize:after {
-  content: "";
-  position: absolute;
-  inset: -10px;
-}
+.transform-frame { position:absolute; pointer-events:none; outline:1.5px solid #527862; z-index:2147483645; }
+.transform-frame .resize { position:absolute; width:calc(12 * var(--screen-pixel,1px)); height:calc(12 * var(--screen-pixel,1px)); padding:0; transform:translate(-50%,-50%); pointer-events:auto; background:#fff; border:2px solid #365542; border-radius:3px; touch-action:none; }
+.transform-frame .resize::after {content:"";position:absolute;inset:calc(-4 * var(--screen-pixel,1px));}
+@media (any-pointer:coarse){.transform-frame .resize::after{inset:calc(-16 * var(--screen-pixel,1px));}}
 .lock-mark {
   position: absolute;
   right: 2px;
@@ -1526,3 +1513,16 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .group-bounds .resize{pointer-events:auto}
 
 .folio-file-drag .paper iframe { pointer-events: none; }
+.document-camera,.camera-poster{width:100%;height:100%;position:relative;background:#e5ede6;overflow:hidden}
+.camera-poster{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.45em;font-size:clamp(12px,4cqw,26px);color:#365542}
+.camera-poster svg{width:1.55em;height:1.55em}
+.document-camera{container-type:size}
+.document-camera video,.document-camera canvas{display:block;width:100%;height:100%;object-fit:contain;background:#152219}
+.document-camera video[hidden]{display:none}
+.camera-tools{position:absolute;bottom:5px;left:5px;max-width:calc(100% - 10px);display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.camera-tools button{border:1px solid #aeb9af;border-radius:6px;min-width:32px;min-height:32px;color:#254630;background:#fcfcfaf2;display:grid;place-items:center}
+.camera-tools svg{width:18px;height:18px}
+.camera-options{position:absolute;left:0;bottom:100%;background:#fcfcfa;color:#23372a;border:1px solid #b5c3b9;border-radius:6px;padding:6px;max-height:calc(100cqh - 48px);overflow:auto;width:min(220px,90cqw)}
+.camera-options label{display:flex;flex-direction:column;font-size:13px}
+.document-camera>small{position:absolute;top:3px;left:3px;right:3px;color:#582d18;background:#fff9eb;font-size:13px}
+@media(any-pointer:coarse){.camera-tools button{min-width:44px;min-height:44px}}

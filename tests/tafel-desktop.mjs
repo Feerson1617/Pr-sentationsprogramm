@@ -190,7 +190,8 @@ try {
   await paper.locator("circle[visibility=visible]").waitFor();
   await click("Auswählen");
   assert.equal(await ink.count(), 3);
-  // One movable mask in the normal presentation, without changing tools.
+  // An intentional tool selection enables moving the mask.
+  await click("Werkzeuge einblenden");
   const cover = paper.locator("[data-cover=true]"),
     before = await cover.evaluate((el) => el.style.left);
   const cr = await cover.boundingBox();

@@ -14,6 +14,10 @@ declare global {
   interface Window {
     folioFlushForClose?: () => Promise<boolean>;
     folioDesktop?: {
+      camera: {
+        acquire(): Promise<string>;
+        release(token: string): Promise<void>;
+      };
       apps: import("./app-types").ApplicationLibrary;
       onVerify(
         callback: (

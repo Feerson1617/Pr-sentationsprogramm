@@ -193,12 +193,17 @@ if (!app.requestSingleInstanceLock()) {
       ipcMain.handle(channel, async (e, ...args) => {
         if (
           e.sender !== main?.webContents ||
+          e.senderFrame !== main.webContents.mainFrame ||
           e.senderFrame.url !== "folio://studio/index.html"
         )
           throw Error("Unbekannte Ansicht.");
         return fn(...args);
       });
-    instances = require("./app-host.cjs").appHost(() => main);
+    const camera = require("./document-camera.cjs").documentCamera(
+      () => main,
+      handle,
+    );
+    instances = require("./app-host.cjs").appHost(() => main, camera);
     library = require("./library-ipc.cjs").attachLibrary({
       app,
       dialog,

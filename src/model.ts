@@ -1,7 +1,8 @@
 import type { AppRef } from "./app-types";
 import type { Ink } from "./board";
 export type Mode = "editor" | "live";
-export type Kind = "text" | "shape" | "image" | "timer" | "app" | "ink";
+export type Kind =
+  "text" | "shape" | "image" | "timer" | "app" | "ink" | "camera";
 export type Shape =
   "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
 export interface Item {
@@ -131,18 +132,20 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
           leading: 1.15,
           weight: 400,
         }
-      : kind === "timer"
-        ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
-        : kind === "shape"
-          ? {
-              w: 260,
-              h: 160,
-              shape: "rect",
-              fill: "#cf7955",
-              stroke: "#93462c",
-              strokeWidth: 0,
-            }
-          : { w: 420, h: 320, fit: "contain" };
+      : kind === "camera"
+        ? { w: 480, h: 320 }
+        : kind === "timer"
+          ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
+          : kind === "shape"
+            ? {
+                w: 260,
+                h: 160,
+                shape: "rect",
+                fill: "#cf7955",
+                stroke: "#93462c",
+                strokeWidth: 0,
+              }
+            : { w: 420, h: 320, fit: "contain" };
   return { ...base, ...spec, ...props };
 }
 export function slide(name = "Neue Folie"): Slide {

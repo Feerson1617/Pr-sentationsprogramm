@@ -135,7 +135,7 @@ try {
   const stopTimerVideo = await record(cdp, evidence + "/Live-Countdown.webm");
   await page.waitForTimeout(400);
   assert.equal(await clock.getAttribute("data-layout"), "round");
-  const handle = paper.locator('[data-item="' + id + '"] .resize'),
+  const handle = paper.locator('[data-grip="e"]'),
     h = await handle.boundingBox();
   const scale = (await paper.boundingBox()).width / 1280;
   await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);

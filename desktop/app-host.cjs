@@ -13,7 +13,7 @@ const {
 } = require("./app-resources.cjs");
 const policy =
   "default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self' folio://studio";
-function appHost(window) {
+function appHost(window, camera = () => false) {
   const sessions = new Map(),
     ses = session.defaultSession;
   const guest = (url) => {
@@ -109,17 +109,20 @@ function appHost(window) {
     const a = guest(url);
     return a && types.length && types.every((t) => a.allowed.has(t));
   };
-  ses.setPermissionCheckHandler((_wc, permission, origin, detail) =>
+  ses.setPermissionCheckHandler((wc, permission, origin, detail) =>
     permission === "fullscreen"
       ? origin.startsWith("folio://studio")
       : permission === "media" &&
-        !!granted(origin, [
-          detail.mediaType === "audioCapture"
-            ? "audio"
-            : detail.mediaType === "videoCapture"
-              ? "video"
-              : detail.mediaType,
-        ]),
+        (((detail.mediaType === "video" ||
+          detail.mediaType === "videoCapture") &&
+          camera(wc, origin)) ||
+          !!granted(origin, [
+            detail.mediaType === "audioCapture"
+              ? "audio"
+              : detail.mediaType === "videoCapture"
+                ? "video"
+                : detail.mediaType,
+          ])),
   );
   ses.setPermissionRequestHandler(async (wc, permission, cb, detail) => {
     if (permission === "fullscreen") {
@@ -129,6 +132,16 @@ function appHost(window) {
     const url = detail.requestingUrl,
       a = guest(url),
       types = detail.mediaTypes || [];
+    if (
+      permission === "media" &&
+      detail.isMainFrame &&
+      types.length === 1 &&
+      types[0] === "video" &&
+      camera(wc, url)
+    ) {
+      cb(true);
+      return;
+    }
     if (
       permission !== "media" ||
       wc !== window()?.webContents ||

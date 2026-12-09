@@ -130,6 +130,7 @@ export function removeSlides(doc: Doc, ids: string[]) {
 }
 
 const styleFields = {
+  camera: ["opacity"],
   ink: ["color", "opacity"],
   text: [
     "font",

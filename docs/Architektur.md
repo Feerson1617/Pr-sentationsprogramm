@@ -39,7 +39,7 @@ Die Desktopbibliothek veröffentlicht einzelne portable Projekt- und Ordnerrevis
 
 PDF.js liefert Vorschauen. Originalressourcen und Seitenangaben sind separat referenziert. Der native PDF-Export verbindet die vom gemeinsamen Renderer gedruckten Folio-Ebenen mit direkt eingebetteten Quellseiten. [Ausgabepfade, Schriften und Grenzen](Schriften-und-PDF.md)
 
-PPTX-Import, externe Diagrammverbindungen und die mobile Fernbedienung haben eigene künftige Adapter am Dokument- beziehungsweise Befehlsmodell. Die Kameraerprobung liegt vollständig außerhalb des App-Builds.
+PPTX-Import, externe Diagrammverbindungen und die mobile Fernbedienung haben eigene künftige Adapter am Dokument- beziehungsweise Befehlsmodell. Die lokale Dokumentenkamera nutzt den gemeinsamen Objektrahmen. Die QR-Kopplung mit einem fremden Gerät wird getrennt erprobt.
 
 Die HTML-Schnittstelle verwendet dieselbe Ebenensteuerung. Bibliotheksimport, Berechtigungen und Lebensdauer laufender Instanzen sind in getrennten Desktopdiensten umgesetzt. [Integrationsplan und Abnahmekriterien](HTML-Anwendungen.md)
 
@@ -74,3 +74,15 @@ Der Unterrichtsbereitschaftscheck prüft die Ressourcen des gewählten Projekts 
 `ink` speichert Werkzeug, Farbe, Breite, lokale Stützpunkte und Ursprungsmaße. Die gemeinsame Objektgeometrie positioniert den SVG-Strich in der Folie und im Druck. Beim Zeichnen sammelt die Eingabefläche Pointer-Ereignisse und aktualisiert die Vorschau pro Bildschirmbild. Ein abgeschlossener Strich beziehungsweise Radierzug erzeugt einen Historieneintrag. Zeitnah aufeinanderfolgende Tafeländerungen teilen sich einen Speichervorgang. Laserpunkt und Verdunklung leben im Ansichtsstatus.
 
 `reveal` gibt den Einblendschritt eines Objekts an. Fehlende Angabe und null bedeuten sofortige Sichtbarkeit. Der aktuelle Schritt gehört zur Live-Sitzung und bleibt bei Wiederaufnahme erhalten. Die Sichtbarkeit ändert sich am bestehenden Element. Einblendungen, Tafelpalette und Verdunklung erhalten die laufende Anwendung und den Timer. Abdeckungen verwenden normale Formelemente und deren Ebenensteuerung.
+
+## Gemeinsamer Transformationsrahmen
+
+`src/transform.ts` berechnet aus der Ausgangsauswahl, dem aktiven Griff und der Zeigerbewegung ein Änderungsset pro Objekt-ID. Bei einem Einzelobjekt folgt der Rahmen den lokalen gedrehten Achsen. Die vier Eckgriffe projizieren den Zug auf die Diagonale. Die Seitengriffe projizieren ihn auf eine lokale Achse. Gegenanker, Textgröße und Formkontur leiten sich aus demselben Ausgangszustand ab. Der Renderer verwendet die berechneten Werte während des Ziehens und beim Loslassen. Eine abgeschlossene Bewegung erzeugt genau eine Dokumentänderung.
+
+Die Mehrfachauswahl umfasst auch versteckte und noch ausstehende Gruppenmitglieder. Ein fixiertes Mitglied schützt die Auswahl vor einem gemeinsamen Zug. Bei seitlichen Zügen ändern sich der Abstand der Objektmittelpunkte und die Ausdehnung entlang der bearbeiteten Achse. Gedrehte Mitglieder behalten ihren Winkel. Wo sich die Änderung geometrisch nur durch eine Scherung erreichen ließe, begrenzt Folio die Größenänderung des Mitglieds und korrigiert die Position am gemeinsamen Gegenanker. Beim Einrasten prüft Folio die tatsächliche Endposition des aktiven Griffs. Fokusverlust, Pointer-Cancel und Wechsel der Bearbeitungsfläche verwerfen die Vorschau.
+
+Widget-IDs bleiben beim Transformieren erhalten. Das responsive Layout erhält die tatsächliche Anzeigegröße. Timer-Endzeit, laufender Anwendungsframe und Kameraaufnahme gehören jeweils ihrer bestehenden Instanz. In der Live-Präsentation steuert die Werkzeugleiste die Bearbeitung. Eine Generationskennung unterscheidet auch aufeinanderfolgende Unterrichtssitzungen derselben Projekt-ID. Der Dateiimport prüft sie vor der Ressourcenübernahme und vor der Dokumentänderung.
+
+## Kameralaufzeit
+
+`DocumentCamera` hält Stream, Kamerawahl und Canvas ausschließlich in der aktiven Ansicht. `capture.ts` trennt die browserfähige Videoaufnahme von der zusätzlichen nativen Freigabe. Der Electron-Hauptprozess beschränkt die zeitlich begrenzte Freigabe auf das Studiofenster und einen Videoeingang. Unterrichtsanwendungen behalten ihren eigenen Freigabepfad. Die Aufnahme endet beim Beenden, Gerätewechsel oder Abbau der Instanz. Ein bewusst eingefrorenes Bild bleibt bis zum Wechsel der Ansicht im Arbeitsspeicher. Statische Ansichten, Referentenansicht und PDF verwenden einen Kameraplatzhalter. Eine ausdrückliche Bildübernahme durchläuft die normale Medientabelle und Undo-Historie. Das Dateischema akzeptiert beim Kameraobjekt ausschließlich Präsentationseigenschaften. [Mobiler HTTPS- und WebRTC-Prototyp](Mobilgeraete.md)

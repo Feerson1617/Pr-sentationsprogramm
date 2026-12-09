@@ -154,7 +154,7 @@ try {
   await p.keyboard.press(cmd + "+g");
   await sel.first().waitFor();
   await p.screenshot({ path: "evidence/Editor-Gruppe.png" });
-  const handle = title("Gruppe proportional skalieren"),
+  const handle = scope.locator('[data-grip="se"]'),
     r = await handle.boundingBox();
   await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
   await p.mouse.down();
@@ -168,7 +168,7 @@ try {
   near(b2[0] - a2[0], (b[0] - a[0]) * ratio);
   // Move the entire group towards the slide centre inside the six-pixel snap band.
   const gw = Math.max(a2[0] + a2[2], b2[0] + b2[2]) - a2[0],
-    start = [a2[0] + 3, a2[1] + 3],
+    start = [a2[0] + 36, a2[1] + 24],
     r0 = await scope.boundingBox(),
     factor = r0.width / 960;
   const targetX = 480 - gw / 2,
@@ -187,8 +187,8 @@ try {
   await drag([60, 55], [150, 142]);
   const altBefore = await pos(els.nth(0));
   await drag(
-    [altBefore[0] + 4, altBefore[1] + 4],
-    [altBefore[0] + 4 + delta, altBefore[1] + 24],
+    [altBefore[0] + 36, altBefore[1] + 24],
+    [altBefore[0] + 36 + delta, altBefore[1] + 44],
     true,
   );
   near((await pos(els.nth(0)))[0], altBefore[0] + delta);
@@ -205,9 +205,10 @@ try {
   await open("Ziel");
   await p.keyboard.press(cmd + "+v");
   await stableCount(2);
-  await sel
-    .first()
-    .click({ button: "right", position: { x: 4, y: 4 }, force: true });
+  const clickedGroup = await sel.first().boundingBox();
+  await p.mouse.click(clickedGroup.x + 44, clickedGroup.y + 26, {
+    button: "right",
+  });
   await button("Kopieren").click();
   await p.keyboard.press(cmd + "+v");
   await stableCount(4);
@@ -295,7 +296,7 @@ try {
     frameRect.y + frameRect.height * inFrame[1],
   );
   await widget.getByText("Dunkel", { exact: true }).waitFor();
-  await p.getByTitle("Werkzeuge einblenden").click();
+  await p.getByTitle("Werkzeuge ausblenden").waitFor();
   await p.getByTitle("Auswählen oder verschieben · Lernmodell").click();
   await p.keyboard.press(cmd + "+d");
   await stableCount(5);
@@ -319,6 +320,51 @@ try {
   assert.equal(
     await readFile(html, "utf8"),
     await readFile("tests/anwendungen/kontrast.html", "utf8"),
+  );
+  // Finish the file reader after changing from a live copy back to the same document ID.
+  await p.evaluate(() => {
+    const original = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (blob) {
+      FileReader.prototype.readAsDataURL = original;
+      window.completeDroppedImage = () => original.call(this, blob);
+    };
+  });
+  await scope.evaluate(
+    (el, bytes) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(
+        new File([new Uint8Array(bytes)], "Verspätet.png", {
+          type: "image/png",
+        }),
+      );
+      const r = el.getBoundingClientRect();
+      el.dispatchEvent(
+        new DragEvent("drop", {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+          clientX: r.left + r.width / 2,
+          clientY: r.top + r.height / 2,
+        }),
+      );
+    },
+    Array.from(await readFile(png)),
+  );
+  await p.waitForFunction(
+    () => typeof window.completeDroppedImage === "function",
+  );
+  await title("Live-Präsentation beenden").click();
+  await button("Änderungen verwerfen").click();
+  await p.locator(".studio:not(.live) .paper").waitFor();
+  const beforeDelayed = await els.count();
+  await p.evaluate(() => window.completeDroppedImage());
+  await p
+    .getByText(/Dateiablage abgebrochen/)
+    .first()
+    .waitFor();
+  assert.equal(await els.count(), beforeDelayed);
+  console.log(
+    "PASS Verzögerter Dateiimport nach Sitzungswechsel im selben Projekt verworfen.",
   );
   await stop();
   console.log(

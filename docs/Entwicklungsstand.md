@@ -10,12 +10,12 @@
 | Text, Geometrie und Bilder | Direkt editierbarer Text mit Absätzen, Listen, gemischter Hervorhebung, acht mitgelieferte Schriftfamilien, Größe, Stärke, Zeilenabstand, Hintergrund und Ausrichtung. Sechs Formtypen mit Farbe und Kontur. PNG, JPEG, WebP und SVG per Datei oder Drop. Einpassen, freies Skalieren und anpassbarer Ausschnitt im Rahmen. |
 | Live-Präsentation | Vollbild, reduzierter Zugriff über Plus oder T, direkte Bearbeitung, spontane Ergänzungen einschließlich neuer Folien, echte Widget-Bedienung und separate Referentenansicht. Automatische Sitzungssicherung und die drei Abschlussentscheidungen. |
 | Digitale Tafel | Stift und transparenter Marker als Vektorobjekte, Strichradierer und flüchtiger Laser auf Medien, PDF-Seiten und Anwendungen. Abdeckungen frei verschieben, Einblendschritte vor- und zurückschalten, Bildschirm mit B abdunkeln. |
-| Dateiablage und Gruppen | Zielgenaue Mehrfachablage, portable Ressourcen und ein Rückgängig-Schritt. Auswahlrahmen, projektübergreifende Objektkopie, Gruppenrahmen mit proportionalem Eckgriff, magnetische Kanten, Mittellinien und gleiche Abstände. |
+| Dateiablage und Gruppen | Zielgenaue Mehrfachablage, portable Ressourcen und ein Rückgängig-Schritt. Auswahlrahmen, projektübergreifende Objektkopie, gemeinsamer Rahmen mit vier Eck- und vier Seitengriffen, magnetische Kanten, Mittellinien und gleiche Abstände. |
 | Countdown | Ein Widget mit zentralem Fortschrittsring, automatischer breiter Bedienform, Minuten-/Sekundenschritten und Haltewiederholung. Start, Pause, Fortsetzen, Zurücksetzen, optionale akustische Meldung und folienübergreifender Betrieb. |
 | PDF | PDF-Original mit Seitenreferenz und Vorschau. Import als Folien oder frei platzierbare Elemente. Native Vektorkomposition und dokumentierter Rasterersatz. Statischer Export einer Auswahl oder des ganzen Projekts in Dokumentreihenfolge. Eigene Texte bleiben durchsuchbar. |
 | Anwendungsbibliothek | HTML, Ordner und ZIP importieren, versionieren, auf Folien verwenden, freigeben, als Unterrichtspaket übertragen und im PDF statisch darstellen. |
 | Schul-iPad | Lokal geprüfter SCORM-1.2-Pilot mit einem SCO und derselben Live-Oberfläche. itslearning-Abnahme steht aus. |
-| Kameraerprobung | Separater Browserprototyp für Gerätewahl, Livebild, flüchtiges Standbild, Trennen und ausdrücklichen PNG-Export. |
+| Kameraerprobung | Integriertes Kameraobjekt mit Gerätewahl, flüchtigem Standbild, Drehung, Ausschnitt und ausdrücklicher Bildübernahme. Separater Prototyp für lokale HTTPS-Kopplung und WebRTC. |
 
 Das Beispielprojekt „Licht und Schatten“ kombiniert lokal eingebettete Architekturillustration, Bildbetrachtung, geometrische Kontraste, eine zeitgesteuerte Arbeitsphase und einen Rückblick. Die Darstellung der Beispielarchitektur wurde für diese Präsentation generiert. Alle Nachweise im Sichtprüfungspaket stammen aus der laufenden Anwendung.
 

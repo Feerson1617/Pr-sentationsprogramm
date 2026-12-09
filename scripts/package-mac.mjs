@@ -43,8 +43,9 @@ try {
     extendInfo: {
       NSMicrophoneUsageDescription:
         "Folio verwendet das Mikrofon nur mit deiner Freigabe für eine laufende Unterrichtsanwendung.",
+      NSCameraUseContinuityCameraDeviceType: true,
       NSCameraUsageDescription:
-        "Folio verwendet die Kamera nur mit deiner Freigabe für eine laufende Unterrichtsanwendung.",
+        "Folio verwendet die Kamera mit deiner Freigabe für die Dokumentenkamera oder eine laufende Unterrichtsanwendung.",
     },
     appBundleId: "de.folio.unterricht",
     asar: true,

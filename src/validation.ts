@@ -168,7 +168,9 @@ export function readDoc(value: unknown): Doc {
     for (const it of s.items) {
       unique(it.id);
       check(
-        ["text", "image", "shape", "timer", "app", "ink"].includes(it.kind),
+        ["text", "image", "shape", "timer", "app", "ink", "camera"].includes(
+          it.kind,
+        ),
         "Unbekannter Elementtyp.",
       );
       check(
@@ -277,6 +279,29 @@ export function readDoc(value: unknown): Doc {
                 inRange(p[1], -0.01, ink.height + 0.01),
             ),
           "Ungültiger Tafelstrich.",
+        );
+      } else if (it.kind === "camera") {
+        const fields = [
+          "id",
+          "kind",
+          "x",
+          "y",
+          "w",
+          "h",
+          "rotation",
+          "locked",
+          "hidden",
+          "opacity",
+          "color",
+          "fill",
+          "group",
+          "global",
+          "temporary",
+          "reveal",
+        ];
+        check(
+          Object.keys(it).every((k) => fields.includes(k)),
+          "Die Dokumentenkamera enthält unbekannte oder flüchtige Daten.",
         );
       } else if (it.kind === "timer") {
         check(

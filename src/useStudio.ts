@@ -4,7 +4,8 @@ import {
   layerCommands,
   type LayerCommand,
 } from "./layers";
-import { bounds, scaled, fitRatio } from "./geometry";
+import { bounds } from "./geometry";
+import { resizeSelection } from "./transform";
 import { useEffect, useRef, useState } from "react";
 import {
   type Doc,
@@ -155,7 +156,9 @@ export function useStudio(initial: Workspace) {
     selectIds([]);
     setEditing(null);
   }
+  const session = useRef(0);
   function resetHistory() {
+    session.current++;
     history.current = { past: [], future: [] };
     clear();
   }
@@ -349,15 +352,6 @@ export function useStudio(initial: Workspace) {
       .map((it) => it.id);
     selectIds((prev) => (add ? [...new Set([...prev, ...picked])] : picked));
   }
-  function scaleGroup(ratio: number) {
-    editElements((items) => {
-      const parts = items.filter((it) => selected.includes(it.id));
-      if (!parts.length || parts.some((it) => it.locked)) return;
-      const box = bounds(parts),
-        r = fitRatio(parts, ratio);
-      for (const it of parts) Object.assign(it, scaled(it, box, r));
-    });
-  }
   function patch(p: Partial<Item>) {
     if (
       selected.length > 1 &&
@@ -366,9 +360,17 @@ export function useStudio(initial: Workspace) {
       const parts = stack.filter((i) => selected.includes(i.id));
       if (parts.some((i) => i.locked)) return;
       const box = bounds(parts);
-      if (p.w !== undefined || p.h !== undefined)
-        scaleGroup(p.w !== undefined ? p.w / box.w : p.h! / box.h);
-      else move((p.x ?? box.x) - box.x, (p.y ?? box.y) - box.y);
+      if (p.w !== undefined || p.h !== undefined) {
+        const changes = resizeSelection(parts, p.w !== undefined ? "e" : "s", {
+          x: (p.w ?? box.w) - box.w,
+          y: (p.h ?? box.h) - box.h,
+        }).changes;
+        editElements((items) =>
+          items.forEach((it) => {
+            if (changes.has(it.id)) Object.assign(it, changes.get(it.id));
+          }),
+        );
+      } else move((p.x ?? box.x) - box.x, (p.y ?? box.y) - box.y);
       return;
     }
     editElements((items) =>
@@ -442,7 +444,7 @@ export function useStudio(initial: Workspace) {
       );
       return;
     }
-    if (!arr.length) return;
+    if (!arr.length || arr.length !== ids.size) return;
     const movable = new Set(arr.map((i) => i.id));
     if (Object.hasOwn(layerCommands, a)) {
       change((d) => setLayer(d, d.slides[index], ids, a as LayerCommand));
@@ -597,7 +599,7 @@ export function useStudio(initial: Workspace) {
     selected,
     selectIds,
     selectMany,
-    scaleGroup,
+    session,
     editing,
     setEditing,
     editText,

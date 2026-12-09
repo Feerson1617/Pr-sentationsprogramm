@@ -1,3 +1,4 @@
+import { Camera } from "lucide-react";
 import { Applications } from "./Applications";
 import { pilotMode } from "./scorm";
 import { flushSync } from "react-dom";
@@ -527,7 +528,15 @@ export function App({ initial }: { initial: Workspace }) {
     position: { x: number; y: number },
   ) {
     try {
-      const result = await readDrop(files, doc, ask, position);
+      const ticket = st.session.current;
+      const check = () => {
+        if (ticket !== st.session.current)
+          throw Error(
+            "Dateiablage abgebrochen. Die Präsentation oder Unterrichtssitzung hat gewechselt.",
+          );
+      };
+      const result = await readDrop(files, doc, ask, position, check);
+      check();
       if (!result) return;
       st.change((d) => {
         const target = d.slides.findIndex((sl) => sl.id === s.id);
@@ -538,6 +547,7 @@ export function App({ initial }: { initial: Workspace }) {
         d.slides.splice(target + 1, 0, ...result.slides);
       });
       if (result.items.length) {
+        if (liveMode) setTools(true);
         st.clear();
         st.selectIds(result.items.map((it) => it.id));
       } else if (result.slides.length) go(index + 1);
@@ -575,7 +585,9 @@ export function App({ initial }: { initial: Workspace }) {
       const api = window.folioDesktop;
       if (
         api?.printLayers &&
-        d.slides.some((sl) => sl.items.some((it) => it.pdfAsset))
+        d.slides.some((sl) =>
+          sl.items.some((it) => it.pdfAsset || it.ink?.tool === "marker"),
+        )
       ) {
         let bytes: Uint8Array | undefined;
         try {
@@ -752,6 +764,7 @@ export function App({ initial }: { initial: Workspace }) {
         reveal();
         return;
       }
+      if (liveMode && !tools) return;
       if (!liveMode && e.key === "F5") {
         e.preventDefault();
         present();
@@ -784,7 +797,14 @@ export function App({ initial }: { initial: Workspace }) {
         e.preventDefault();
         if (k === "z" || k === "y") st.undo(e.shiftKey || k === "y");
         else if (k === "a")
-          st.selectIds(st.stack.filter((i) => !i.hidden).map((i) => i.id));
+          st.selectMany(
+            st.stack
+              .filter(
+                (i) => !i.hidden && (!liveMode || (i.reveal ?? 0) <= step),
+              )
+              .map((i) => i.id),
+            false,
+          );
         else action("duplicate");
         return;
       }
@@ -819,6 +839,7 @@ export function App({ initial }: { initial: Workspace }) {
       }
     };
     const copy = (e: ClipboardEvent) => {
+      if (liveMode && !tools) return;
       const el = e.target instanceof Element ? e.target : null;
       if (
         !menuCopy.current &&
@@ -856,6 +877,7 @@ export function App({ initial }: { initial: Workspace }) {
       e.preventDefault();
     };
     const paste = (e: ClipboardEvent) => {
+      if (liveMode && !tools) return;
       const target = e.target instanceof Element ? e.target : null;
       if (
         library ||
@@ -906,15 +928,17 @@ export function App({ initial }: { initial: Workspace }) {
     selected,
     select: st.select,
     selectMany: st.selectMany,
-    scaleGroup: st.scaleGroup,
+    transform: (changes: import("./transform").Changes) =>
+      st.editElements((items) => {
+        if (items.some((i) => changes.has(i.id) && i.locked)) return;
+        for (const it of items) {
+          const patch = changes.get(it.id);
+          if (patch) Object.assign(it, patch);
+        }
+      }),
     pasteMenu: (x: number, y: number) => openContext("item", x, y),
     clear: st.clear,
     move: st.move,
-    resize: (id: string, w: number, h: number) =>
-      st.editElements((items) => {
-        const i = items.find((i) => i.id === id);
-        if (i && !i.locked) Object.assign(i, { w, h });
-      }),
     text: st.editText,
     editing,
     setEditing: st.setEditing,
@@ -1059,6 +1083,16 @@ export function App({ initial }: { initial: Workspace }) {
         <Pencil />
         <span>Zeichnen</span>
       </button>
+      {!pilotMode() && (
+        <button
+          className="tool"
+          title="Dokumentenkamera hinzufügen"
+          onClick={() => add("camera")}
+        >
+          <Camera />
+          <span>Kamera</span>
+        </button>
+      )}
       <button className="tool" title="Abdeckung hinzufügen" onClick={addCover}>
         <Layers2 />
         <span>Abdeckung</span>
@@ -1300,12 +1334,17 @@ export function App({ initial }: { initial: Workspace }) {
                 >
                   <div
                     className="scale-layer"
-                    style={{ transform: `scale(${scale})` }}
+                    style={
+                      {
+                        transform: `scale(${scale})`,
+                        "--screen-pixel": 1 / scale + "px",
+                      } as React.CSSProperties
+                    }
                   >
                     <SlideSurface
                       doc={doc}
                       slide={s}
-                      edit={edit}
+                      edit={!liveMode || tools ? edit : undefined}
                       step={liveMode ? step : undefined}
                       boardInput={
                         boardTool === "select"
@@ -1318,6 +1357,35 @@ export function App({ initial }: { initial: Workspace }) {
                                 : [2, 5, 10])[weight - 1],
                               commit: (stroke, removed) =>
                                 st.applyInk(s.id, stroke, removed),
+                            }
+                      }
+                      camera={
+                        pilotMode()
+                          ? undefined
+                          : {
+                              session: st.session.current,
+                              adopt: (source, data) => {
+                                const asset = uid(),
+                                  image = item("image", {
+                                    asset,
+                                    x: source.x,
+                                    y: source.y,
+                                    w: source.w,
+                                    h: source.h,
+                                    rotation: source.rotation,
+                                    fit: "contain",
+                                  });
+                                st.change((d) => {
+                                  const target = d.slides.find(
+                                    (sl) => sl.id === s.id,
+                                  );
+                                  if (!target) return;
+                                  d.media[asset] = data;
+                                  target.items.push(image);
+                                });
+                                if (liveMode) setTools(true);
+                                st.selectIds([image.id]);
+                              },
                             }
                       }
                       clocks={clocks}
@@ -1506,6 +1574,7 @@ export function App({ initial }: { initial: Workspace }) {
                               : {
                                   shape: obj.cover ? "Abdeckung" : "Form",
                                   ink: "Zeichnung",
+                                  camera: "Dokumentenkamera",
                                   app: "Anwendung",
                                   timer: "Countdown",
                                   image: obj.pdfAsset ? "PDF-Seite" : "Bild",

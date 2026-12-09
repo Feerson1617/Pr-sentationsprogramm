@@ -161,7 +161,7 @@ try {
       throw error;
     }
   }
-  await switchContrast();
+  await frame.getByRole("button").press("Enter");
   await frame.getByText("Dunkel", { exact: true }).waitFor();
   const original = await p
     .locator("iframe[title=Kontrast]")
@@ -276,6 +276,67 @@ try {
     );
     const visual = p.locator(".paper [data-kind=app]");
     await p.getByTitle("Auswählen oder verschieben · Auge in 3D").click();
+    const beforeFrames = await modelFrame
+      .locator("canvas")
+      .evaluate((el) => ({ url: location.href, t: performance.timeOrigin }));
+    for (const dir of ["nw", "n", "ne", "e", "se", "s", "sw", "w"]) {
+      const handle = p.locator('.paper [data-grip="' + dir + '"]'),
+        r = await handle.boundingBox(),
+        x = r.x + r.width / 2,
+        y = r.y + r.height / 2;
+      await p.keyboard.down("Alt");
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(
+        x + (dir.includes("e") ? 5 : dir.includes("w") ? -5 : 0),
+        y + (dir.includes("s") ? 5 : dir.includes("n") ? -5 : 0),
+        { steps: 3 },
+      );
+      await p.mouse.up();
+      await p.keyboard.up("Alt");
+    }
+    assert.deepEqual(
+      await modelFrame
+        .locator("canvas")
+        .evaluate((el) => ({ url: location.href, t: performance.timeOrigin })),
+      beforeFrames,
+    );
+    console.log(
+      "PASS Acht Griffe am laufenden WebGL-Modell, gleicher Frame und Zustand.",
+    );
+    const cmd = process.platform === "darwin" ? "Meta" : "Control";
+    await p.getByTitle("Text hinzufügen").click();
+    await p.locator(".paper").focus();
+    await p.keyboard.press(cmd + "+a");
+    await p.keyboard.press(cmd + "+g");
+    assert.ok((await p.locator(".paper .element.selected").count()) >= 2);
+    const groupGrip = p.locator('.paper [data-grip="se"]'),
+      groupBox = await groupGrip.boundingBox();
+    await p.keyboard.down("Alt");
+    await p.mouse.move(
+      groupBox.x + groupBox.width / 2,
+      groupBox.y + groupBox.height / 2,
+    );
+    await p.mouse.down();
+    await p.mouse.move(groupBox.x + 24, groupBox.y + 18, { steps: 4 });
+    await p.mouse.up();
+    await p.keyboard.up("Alt");
+    assert.deepEqual(
+      await modelFrame
+        .locator("canvas")
+        .evaluate(() => ({ url: location.href, t: performance.timeOrigin })),
+      beforeFrames,
+    );
+    assert.equal(
+      await modelFrame.locator("#whole-button").getAttribute("aria-pressed"),
+      "true",
+    );
+    await p.keyboard.press(cmd + "+z");
+    await p.keyboard.press(cmd + "+z");
+    await p.keyboard.press(cmd + "+z");
+    console.log(
+      "PASS Folienübergreifendes WebGL-Modell mit Text gruppiert, proportional gezogen und rückgängig gemacht. Gleicher Frame und Modellzustand.",
+    );
     const cdp = await p.context().newCDPSession(p),
       stop = await record(cdp, "evidence/Anwendung-Unterricht.webm");
     await p.getByTitle("Tafel", { exact: true }).click();
@@ -306,7 +367,7 @@ try {
             ?.getAttribute("data-kind"),
         [cx, cy],
       );
-    if ((await atCursor()) !== "ink") {
+    if ((await atCursor()) !== "app") {
       console.log(
         "Treffziel",
         await p.evaluate(
@@ -317,12 +378,32 @@ try {
         await p.locator(".paper [data-kind=ink]").count(),
       );
     }
-    assert.equal(await atCursor(), "ink");
+    assert.equal(await atCursor(), "app");
     await p.screenshot({ path: "evidence/Tafel-WebGL.png" });
-    await p.mouse.click(cx, cy, { button: "right" });
+    await p.getByTitle("Werkzeuge einblenden").click();
+    const line = p.locator(".paper [data-kind=ink] path").last();
+    const strokePoint = await line.evaluate(async (path) => {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      const pt = path
+        .getPointAtLength(path.getTotalLength() * 0.5)
+        .matrixTransform(path.getScreenCTM());
+      return [
+        pt.x,
+        pt.y,
+        document
+          .elementFromPoint(pt.x, pt.y)
+          ?.closest("[data-kind]")
+          ?.getAttribute("data-kind"),
+      ];
+    });
+    assert.equal(strokePoint[2], "ink");
+    await p.mouse.click(strokePoint[0], strokePoint[1], { button: "right" });
     await p
       .getByRole("button", { name: "Ganz nach hinten", exact: true })
       .click();
+    await p.getByTitle("Werkzeuge ausblenden").click();
     assert.equal(await atCursor(), "app");
     assert.equal(
       await modelFrame.locator("#whole-button").getAttribute("aria-pressed"),

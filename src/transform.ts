@@ -1,0 +1,206 @@
+import { bounds, outerBox, scaled, snapAxis, type Box } from "./geometry";
+import type { Item } from "./model";
+
+export const grips = {
+  nw: [-1, -1],
+  n: [0, -1],
+  ne: [1, -1],
+  e: [1, 0],
+  se: [1, 1],
+  s: [0, 1],
+  sw: [-1, 1],
+  w: [-1, 0],
+} as const;
+export type Grip = keyof typeof grips;
+export type Frame = Box & { rotation: number };
+type Point = { x: number; y: number };
+export type Guides = { x?: number; y?: number };
+export type Changes = Map<string, Partial<Item>>;
+export function selectionFrame(items: Item[]): Frame {
+  if (items.length === 1) {
+    const { x, y, w, h, rotation } = items[0];
+    return { x, y, w, h, rotation };
+  }
+  return { ...bounds(items), rotation: 0 };
+}
+function rotate(x: number, y: number, degrees: number): Point {
+  const rad = (degrees * Math.PI) / 180,
+    c = Math.cos(rad),
+    s = Math.sin(rad);
+  return { x: x * c - y * s, y: x * s + y * c };
+}
+export function gripPoint(f: Frame, hx: number, hy: number): Point {
+  const v = rotate((hx * f.w) / 2, (hy * f.h) / 2, f.rotation);
+  return { x: f.x + f.w / 2 + v.x, y: f.y + f.h / 2 + v.y };
+}
+function proportionalStyle(it: Item, ratio: number): Partial<Item> {
+  const { size, strokeWidth } = scaled(it, it, ratio);
+  return {
+    ...(size !== undefined ? { size } : {}),
+    ...(strokeWidth !== undefined ? { strokeWidth } : {}),
+  };
+}
+// Keep the orthogonal extent of a rotated member when stretching a group.
+// A 45-degree rectangle cannot change just one projected axis without shear.
+function groupDimensions(it: Item, sx: number, sy: number) {
+  if (Math.abs(sx - sy) < 1e-10) return { w: it.w * sx, h: it.h * sy };
+  const angle = (it.rotation * Math.PI) / 180,
+    c = Math.abs(Math.cos(angle)),
+    s = Math.abs(Math.sin(angle)),
+    det = c * c - s * s;
+  if (Math.abs(det) < 1e-8) return { w: it.w, h: it.h };
+  const b = outerBox(it),
+    dw = b.w * (sx - 1),
+    dh = b.h * (sy - 1);
+  const w = (c * dw - s * dh) / det,
+    h = (c * dh - s * dw) / det;
+  const limit = Math.min(
+    1,
+    w < 0 ? (it.w - 0.01) / -w : Infinity,
+    h < 0 ? (it.h - 0.01) / -h : Infinity,
+  );
+  return {
+    w: Math.max(0.01, it.w + w * limit),
+    h: Math.max(0.01, it.h + h * limit),
+  };
+}
+function frameAt(
+  items: Item[],
+  frame: Frame,
+  hx: number,
+  hy: number,
+  ratio: number,
+) {
+  const sx = hx ? ratio : 1,
+    sy = hy ? ratio : 1,
+    anchor = gripPoint(frame, -hx, -hy);
+  const offset = rotate(
+    (hx * frame.w * sx) / 2,
+    (hy * frame.h * sy) / 2,
+    frame.rotation,
+  );
+  const w = frame.w * sx,
+    h = frame.h * sy,
+    x = anchor.x + offset.x - w / 2,
+    y = anchor.y + offset.y - h / 2;
+  const changes: Changes = new Map();
+  if (items.length === 1) {
+    const it = items[0];
+    changes.set(it.id, {
+      x,
+      y,
+      w,
+      h,
+      ...(hx && hy ? proportionalStyle(it, ratio) : {}),
+    });
+  } else {
+    for (const it of items) {
+      const size = groupDimensions(it, sx, sy);
+      const ix = x + (it.x + it.w / 2 - frame.x) * sx - size.w / 2,
+        iy = y + (it.y + it.h / 2 - frame.y) * sy - size.h / 2;
+      changes.set(it.id, {
+        x: ix,
+        y: iy,
+        ...size,
+        ...(hx && hy ? proportionalStyle(it, ratio) : {}),
+      });
+    }
+    const actual = bounds(
+      items.map((it) => ({ ...it, ...changes.get(it.id) })),
+    );
+    const other = gripPoint({ ...actual, rotation: 0 }, -hx, -hy);
+    for (const patch of changes.values()) {
+      patch.x! += anchor.x - other.x;
+      patch.y! += anchor.y - other.y;
+    }
+  }
+  return changes;
+}
+export interface SnapScene {
+  width: number;
+  height: number;
+  others: Box[];
+  tolerance: number;
+}
+export function resizeSelection(
+  items: Item[],
+  grip: Grip,
+  delta: Point,
+  snap?: SnapScene,
+) {
+  const frame = selectionFrame(items),
+    [hx, hy] = grips[grip];
+  const vector = rotate(hx * frame.w, hy * frame.h, frame.rotation),
+    length = Math.hypot(vector.x, vector.y);
+  const min = Math.max(
+    0.01 / (hx ? frame.w : Infinity),
+    0.01 / (hy ? frame.h : Infinity),
+    ...items.map((it) =>
+      Math.max(
+        hx ? Math.min(it.w, it.kind === "timer" ? 104 : 1) / it.w : 0,
+        hy ? Math.min(it.h, it.kind === "timer" ? 104 : 1) / it.h : 0,
+      ),
+    ),
+  );
+  const max = Math.min(
+    ...items.map((it) =>
+      Math.min(hx ? 1e6 / it.w : Infinity, hy ? 1e6 / it.h : Infinity),
+    ),
+  );
+  let ratio = Math.max(
+    min,
+    Math.min(
+      max,
+      1 + (delta.x * vector.x + delta.y * vector.y) / (length * length),
+    ),
+  );
+  let changes = frameAt(items, frame, hx, hy, ratio);
+  const guides: Guides = {};
+  if (snap) {
+    const actualPoint = (patches: Changes) =>
+      gripPoint(
+        selectionFrame(items.map((it) => ({ ...it, ...patches.get(it.id) }))),
+        hx,
+        hy,
+      );
+    const point = actualPoint(changes),
+      probe = 0.001,
+      near = actualPoint(frameAt(items, frame, hx, hy, ratio + probe));
+    let best = snap.tolerance,
+      chosen = ratio;
+    const matches: { axis: "x" | "y"; line: number }[] = [];
+    for (const axis of ["x", "y"] as const) {
+      const extent = axis === "x" ? "w" : "h",
+        slope = (near[axis] - point[axis]) / probe;
+      if (Math.abs(slope) < 1e-6) continue;
+      const match = snapAxis(
+        point[axis],
+        0,
+        axis === "x" ? snap.width : snap.height,
+        snap.others.map((b) => ({ start: b[axis], size: b[extent] })),
+        snap.tolerance,
+        true,
+      );
+      if (!match) continue;
+      matches.push({ axis, line: match.line });
+      const adjustment = match.delta / slope,
+        cost = Math.abs(adjustment) * length;
+      if (
+        cost < best &&
+        ratio + adjustment >= min &&
+        ratio + adjustment <= max
+      ) {
+        best = cost;
+        chosen = ratio + adjustment;
+      }
+    }
+    if (chosen !== ratio) {
+      ratio = chosen;
+      changes = frameAt(items, frame, hx, hy, ratio);
+    }
+    const end = actualPoint(changes);
+    for (const { axis, line } of matches)
+      if (Math.abs(end[axis] - line) < 0.01) guides[axis] = line;
+  }
+  return { changes, guides };
+}

@@ -1,4 +1,23 @@
-# Prüfbericht zu Folio 0.5.0
+# Prüfbericht zu Folio 0.6.0
+
+## Entwicklungsrunde 06
+
+Ausgangspunkt ist `0979b9311b05bb553799f5963196a1e3c6cb6b7c`. Die vier Testdefinitionen aus dem übergebenen Archiv wurden mit dem Original verglichen. Auf dem Ausgangsstand reproduzierte 097-01 den zu großen Trefferbereich des Radierers. Auf dem Lieferstand bestehen die vier Originalfälle und die vollständige Suite mit 185 Tests. Die unabhängige PDF-Prüfung erhielt alle 868 dunklen Schriftpixel ihrer Markierungsreferenz.
+
+| Praktische Prüfung | Ergebnis | Datei im Sichtprüfungspaket |
+| --- | --- | --- |
+| Transformieren | Vier Ecken, vier Seiten, feste Gegenanker, gedrehte Elemente, gemeinsame Gruppe aus Form, Text, Bild, Timer, Stift und PDF. Vergleich der laufenden Vorschau mit dem Zustand nach dem Loslassen, auch für Schriftgröße und Kontur. Test mit zwei Editor-Zoomstufen, Pointer-Cancel, Fokusverlust, Undo/Redo und erneutem Öffnen. | Acht-Griffe.webm, Gemischte-Gruppe.webm, Gedrehte-Form.png, Griffabnahme.txt |
+| Countdown | Laufenden Countdown in Editor und Live breitgezogen und wieder zusammengeschoben. Zusätzliche Zeitbedienung erscheint und verschwindet bei laufender Uhr. | Timer-Live-Griffe.webm, Timer-Seitengriff.png |
+| HTML und Tafel | Am laufenden Augenmodell mit Three.js alle acht Griffe bedient. Frame-Instanz und Modellansicht blieben auch beim Gruppieren mit Text, Ziehen und Rückgängigmachen erhalten. | Anwendungen-WebGL.txt, Anwendung-Unterricht.webm |
+| Dateiablage | Gemischte Dateien, Folienkoordinaten bei Zoom, vollständiger Ordner, Kopie und Projektwechsel. Verzögertes Lesen bis nach dem Wechsel von der Live-Kopie zum selben Editorprojekt führte zum Abbruch des Imports. | Editor-Grundlagen.txt, Editor-Dateiablage-Gruppen.webm |
+| Marker ohne PDF-Quelle | Zwei Seiten aus Folio-Text mit und ohne überlagerte Markierungen als natives PDF ausgegeben. Alle 1.465 ausgewerteten dunklen Schriftpixel blieben dunkel, 2.875 helle Hintergrundpixel trugen die Markierung. | Marker-ohne-PDF.pdf, Griffabnahme.txt |
+| Lokale Dokumentenkamera | Im Electron-Fenster die Freigabe abgelehnt und erneut erteilt. Mit simulierter Videoquelle eingefroren, gedreht, zugeschnitten, Aufnahme beendet, Geräteverlust simuliert und als Bild übernommen. Vor der Übernahme blieb die Medientabelle leer. Das statische PDF enthielt nur den Namen. Kamera-Kopien starteten ohne Stream. Der alte Track endete beim Sitzungswechsel. | Dokumentenkamera.webm, Kamera-Standbild.png, Dokumentenkamera.txt, Kamera-Export.pdf |
+| Mobile Kopplung | Lokales HTTPS, QR-Grafik, einmalige Einladung, Verbrauch des Tokens, Zustimmung auf beiden Geräten und Freigabe der Videoquelle in zwei Chromium-Kontexten geprüft. Die verwaltete Richtlinie `WebRtcIPHandling=disable_non_proxied_udp` lieferte auf beiden Seiten null direkte ICE-Kandidaten. Folio gab die Kamera frei und meldete die verfügbare lokale Alternative. Die Bildübertragung zwischen physischen Geräten ist offen. | Mobilkamera-HTTPS.txt |
+| Auslieferung | ARM64-Dateien und Ad-hoc-Codesignaturen überprüft. Das gepackte ASAR mit Linux-Electron in einem eigenen Netzraum ausgeführt. Browserpaket nach dem Entpacken über Python-HTTP und SCORM-Pilot mit lokalem Test-LMS geprüft. | macOS-Bundle.txt, ASAR-offline.txt, Browserpaket-offline.txt, SCORM-Pilot.txt |
+
+Die Laufzeitaufnahmen stammen aus Linux-Electron. Physische Mac-, USB- und Integrationskamera, Gatekeeper, Smartboard, Beamer, Savannenruhe mit realem Mikrofon sowie Safari, MDM und itslearning im Schulnetz benötigen eine Geräteabnahme. Das Apple-Silicon-Bundle wurde unter Linux gebaut. Eine Developer-ID-Signatur, Notarisierung und die macOS-seitige ASAR-Integritätsdurchsetzung erfordern eigene Verteilungstests. Der persönliche Mac-Desktop war in dieser Umgebung nicht zugänglich.
+
+Die älteren Abschnitte dokumentieren den jeweiligen historischen Prüfstand.
 
 ## Entwicklungsrunde 05
 

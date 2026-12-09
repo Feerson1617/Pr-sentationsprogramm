@@ -1,5 +1,9 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("folioDesktop", {
+  camera: {
+    acquire: () => ipcRenderer.invoke("camera-acquire"),
+    release: (token) => ipcRenderer.invoke("camera-release", token),
+  },
   apps: {
     permissions: (callback) => {
       const handler = (_event, token, types) => callback(token, types);

@@ -1,19 +1,26 @@
+import { DocumentCamera } from "./camera/DocumentCamera";
+import {
+  grips,
+  resizeSelection,
+  selectionFrame,
+  type Grip,
+  type Changes,
+  type Guides,
+} from "./transform";
 import { BoardInput, type BoardInputProps } from "./BoardInput";
 import { inkColor, linePath } from "./board";
 import {
   bounds,
   outerBox,
-  scaled,
   snapAxis,
   overlaps,
-  fitRatio,
   slidePoint,
   type Box,
 } from "./geometry";
 import { Application } from "./Application";
 import { useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LockKeyhole } from "lucide-react";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
 import { cleanHTML } from "./storage";
@@ -25,10 +32,10 @@ type Edit = {
   select: (id: string, multi: boolean) => void;
   clear: () => void;
   selectMany: (ids: string[], add: boolean) => void;
-  scaleGroup: (ratio: number) => void;
+  transform: (changes: Changes) => void;
   pasteMenu?: (x: number, y: number) => void;
   move: (dx: number, dy: number, id: string) => void;
-  resize: (id: string, w: number, h: number) => void;
+
   text: (id: string, html: string) => void;
   editing: string | null;
   setEditing: (id: string | null) => void;
@@ -82,7 +89,9 @@ function ShapeArt({ it }: { it: Item }) {
         >
           <path d={`M 1 ${h / 2} H ${w - 4}`} />
           {it.shape === "arrow" && (
-            <path d={`M ${w - 18} ${h / 2 - 9} l 14 9 -14 9`} />
+            <path
+              d={`M ${w - 4 - 3.5 * (it.strokeWidth || 4)} ${h / 2 - 2.25 * (it.strokeWidth || 4)} l ${3.5 * (it.strokeWidth || 4)} ${2.25 * (it.strokeWidth || 4)} ${-3.5 * (it.strokeWidth || 4)} ${2.25 * (it.strokeWidth || 4)}`}
+            />
           )}
         </g>
       ) : (
@@ -171,6 +180,7 @@ export function SlideSurface({
   operate,
   applications,
   boardInput,
+  camera,
   step,
 }: {
   doc: Doc;
@@ -182,28 +192,27 @@ export function SlideSurface({
     max: string;
     tools: boolean;
   };
+  camera?: { session: number; adopt: (it: Item, data: string) => void };
   step?: number;
   boardInput?: Omit<BoardInputProps, "items">;
   operate?: (id: string, op: TimerOp, delta?: number) => void;
 }) {
   const board = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<{
-    id: string;
-    resize: boolean;
-    x: number;
-    y: number;
-    dx: number;
-    dy: number;
+  const drag = useRef<{
+    parts: Item[];
+    grip?: Grip;
+    pointer: number;
+    start: { x: number; y: number };
   } | null>(null);
-  const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+  const [preview, setPreview] = useState<Changes>(new Map());
+  const [guides, setGuides] = useState<Guides>({});
   const items = stackItems(doc, slide);
-  const picked = items.filter(
-      (i) =>
-        edit?.selected.includes(i.id) &&
-        !i.hidden &&
-        (step === undefined || (i.reveal ?? 0) <= step),
-    ),
-    group = picked.length > 1 ? bounds(picked) : null;
+  const visible = (it: Item) =>
+    !it.hidden && (step === undefined || (it.reveal ?? 0) <= step);
+  const picked = items.filter((it) => edit?.selected.includes(it.id));
+  const frame = picked.some(visible)
+    ? selectionFrame(picked.map((it) => ({ ...it, ...preview.get(it.id) })))
+    : null;
   const [marquee, setMarquee] = useState<{
     x: number;
     y: number;
@@ -237,24 +246,102 @@ export function SlideSurface({
   const touchMenu = useTouchMenu((target, x, y) => {
     const id = target.closest<HTMLElement>("[data-item]")?.dataset.item;
     if (edit && id) {
-      setDrag(null);
+      cancel();
       edit.menu(id, x, y);
     }
   });
-  function down(e: React.PointerEvent, it: Item, resize = false) {
-    if (!edit || edit.editing === it.id || e.button !== 0) return;
-    e.stopPropagation();
-    const multi = e.shiftKey || e.metaKey || e.ctrlKey;
-    if (multi || !edit.selected.includes(it.id)) edit.select(it.id, multi);
-    if (
-      it.locked ||
-      multi ||
-      (edit.selected.includes(it.id) && picked.some((i) => i.locked)) ||
-      it.id === applications?.max
-    )
+  function cancel() {
+    drag.current = null;
+    setPreview(new Map());
+    setGuides({});
+    setMarquee(null);
+  }
+  useEffect(() => {
+    cancel();
+    const blur = () => cancel();
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", blur);
+    return () => {
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", blur);
+    };
+  }, [doc.id, slide.id, !!edit, !!boardInput, step]);
+  function down(e: React.PointerEvent, it: Item, grip?: Grip) {
+    if (!edit || edit.editing === it.id || e.button !== 0 || drag.current)
       return;
+    e.stopPropagation();
+    const multi = !grip && (e.shiftKey || e.ctrlKey || e.metaKey);
+    const already = edit.selected.includes(it.id);
+    if (multi || !already) edit.select(it.id, multi);
+    const parts = already
+      ? picked
+      : items.filter(
+          (i) => i.id === it.id || (!!it.group && i.group === it.group),
+        );
+    if (multi || parts.some((i) => i.locked || i.id === applications?.max))
+      return;
+    if (grip) e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    setDrag({ id: it.id, resize, x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+    drag.current = { parts, grip, pointer: e.pointerId, start: point(e) };
+  }
+  function calculate(e: React.PointerEvent) {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointer !== e.pointerId || !board.current) return;
+    const { parts, grip, start } = gesture,
+      p = point(e),
+      delta = { x: p.x - start.x, y: p.y - start.y };
+    const scale = board.current.getBoundingClientRect().width / doc.width;
+    const snap =
+      edit?.snap && !e.altKey && Math.hypot(delta.x, delta.y) * scale > 3;
+    const ids = new Set(parts.map((i) => i.id));
+    const others = snap
+      ? items.filter((i) => !ids.has(i.id) && visible(i)).map(outerBox)
+      : [];
+    if (grip)
+      return resizeSelection(
+        parts,
+        grip,
+        delta,
+        snap
+          ? {
+              width: doc.width,
+              height: doc.height,
+              others,
+              tolerance: 6 / scale,
+            }
+          : undefined,
+      );
+    const guides: Guides = {};
+    if (snap) {
+      const box = bounds(parts);
+      for (const axis of ["x", "y"] as const) {
+        const dim = axis === "x" ? "w" : "h",
+          across = axis === "x" ? "y" : "x",
+          span = axis === "x" ? "h" : "w",
+          start = box[across] + delta[across];
+        const project = (b: Box) => ({ start: b[axis], size: b[dim] });
+        const neighbors = others.filter(
+          (o) => o[across] < start + box[span] && o[across] + o[span] > start,
+        );
+        const match = snapAxis(
+          box[axis] + delta[axis],
+          box[dim],
+          axis === "x" ? doc.width : doc.height,
+          others.map(project),
+          6 / scale,
+          false,
+          neighbors.map(project),
+        );
+        if (match) {
+          delta[axis] += match.delta;
+          guides[axis] = match.line;
+        }
+      }
+    }
+    const changes: Changes = new Map(
+      parts.map((it) => [it.id, { x: it.x + delta.x, y: it.y + delta.y }]),
+    );
+    return { changes, guides };
   }
   function motion(e: React.PointerEvent) {
     if (marquee) {
@@ -262,91 +349,13 @@ export function SlideSurface({
       setMarquee({ ...marquee, endX: p.x, endY: p.y });
       return;
     }
-    if (!drag || !board.current) return;
-    const s = board.current.getBoundingClientRect().width / doc.width;
-    let dx = (e.clientX - drag.x) / s,
-      dy = (e.clientY - drag.y) / s;
-    const it = items.find((i) => i.id === drag.id)!;
-    if (drag.resize && it.kind === "app" && it.proportional) {
-      const ratio = Math.max(
-        24 / it.w,
-        16 / it.h,
-        1 + (Math.abs(dx / it.w) > Math.abs(dy / it.h) ? dx / it.w : dy / it.h),
-      );
-      dx = it.w * (ratio - 1);
-      dy = it.h * (ratio - 1);
+    const next = calculate(e);
+    if (next) {
+      setPreview(next.changes);
+      setGuides(next.guides);
     }
-    const guide: { x?: number; y?: number } = {};
-    const box: Box = group ?? outerBox(it);
-    if (edit?.snap && !e.altKey && Math.hypot(dx, dy) * s > 3) {
-      const others = items
-        .filter(
-          (i) =>
-            i.id !== it.id &&
-            !edit.selected.includes(i.id) &&
-            !i.hidden &&
-            (step === undefined || (i.reveal ?? 0) <= step),
-        )
-        .map(outerBox);
-      const axis = (
-        k: "x" | "y",
-        length: "w" | "h",
-        delta: number,
-        extent: number,
-      ) => {
-        const across = k === "x" ? "y" : "x",
-          span = k === "x" ? "h" : "w",
-          start = box[across] + (k === "x" ? dy : dx);
-        const project = (o: Box) => ({ start: o[k], size: o[length] });
-        const neighbors = others.filter(
-          (o) => o[across] < start + box[span] && o[across] + o[span] > start,
-        );
-        return snapAxis(
-          box[k] + (drag.resize ? 0 : delta),
-          box[length] + (drag.resize ? delta : 0),
-          extent,
-          others.map(project),
-          6 / s,
-          drag.resize,
-          neighbors.map(project),
-        );
-      };
-      const x = axis("x", "w", dx, doc.width),
-        y = axis("y", "h", dy, doc.height);
-      if (x) {
-        dx += x.delta;
-        guide.x = x.line;
-      }
-      if (y) {
-        dy += y.delta;
-        guide.y = y.line;
-      }
-    }
-    if (drag.resize && (group || it.proportional)) {
-      const ratio = fitRatio(
-        group ? picked : [it],
-        1 +
-          (Math.abs(dx / box.w) > Math.abs(dy / box.h)
-            ? dx / box.w
-            : dy / box.h),
-      );
-      dx = box.w * (ratio - 1);
-      dy = box.h * (ratio - 1);
-      if (
-        guide.x !== undefined &&
-        Math.abs(box.x + box.w + dx - guide.x) > 0.01
-      )
-        delete guide.x;
-      if (
-        guide.y !== undefined &&
-        Math.abs(box.y + box.h + dy - guide.y) > 0.01
-      )
-        delete guide.y;
-    }
-    setGuides(guide);
-    setDrag({ ...drag, dx, dy });
   }
-  function finish() {
+  function finish(e: React.PointerEvent) {
     if (rect && marquee && edit) {
       if (rect.w + rect.h > 2)
         edit.selectMany(
@@ -363,19 +372,21 @@ export function SlideSurface({
       setMarquee(null);
     }
 
-    if (drag && edit && (drag.dx || drag.dy)) {
-      const it = items.find((i) => i.id === drag.id)!;
-      if (drag.resize && group) edit.scaleGroup(1 + drag.dx / group.w);
-      else if (drag.resize)
-        edit.resize(
-          it.id,
-          Math.max(it.kind === "timer" ? 104 : 24, it.w + drag.dx),
-          Math.max(it.kind === "timer" ? 104 : 16, it.h + drag.dy),
-        );
-      else edit.move(drag.dx, drag.dy, it.id);
-    }
-    setDrag(null);
-    setGuides({});
+    if (drag.current?.pointer !== e.pointerId) return;
+    const parts = drag.current.parts,
+      next = calculate(e);
+    if (
+      next &&
+      parts.some((it) =>
+        Object.entries(next.changes.get(it.id) ?? {}).some(
+          ([k, v]) =>
+            typeof v === "number" &&
+            Math.abs(v - Number(it[k as keyof Item])) > 1e-7,
+        ),
+      )
+    )
+      edit?.transform(next.changes);
+    cancel();
   }
   return (
     <div
@@ -412,10 +423,9 @@ export function SlideSurface({
       }}
       onPointerMove={motion}
       onPointerUp={finish}
-      onPointerCancel={() => {
-        setMarquee(null);
-        setDrag(null);
-        setGuides({});
+      onPointerCancel={cancel}
+      onLostPointerCapture={(e) => {
+        if (drag.current?.pointer === e.pointerId) cancel();
       }}
     >
       {slide.bgAsset && (
@@ -427,18 +437,17 @@ export function SlideSurface({
         />
       )}
       {paint
-        .filter((it) => !it.hidden || (it.kind === "app" && applications))
-        .map((it) => {
-          const selected = !!edit?.selected.includes(it.id),
-            moving =
-              !!drag &&
-              (it.id === drag.id || (selected && !drag.resize)) &&
-              !it.locked;
-          const changingSize = drag?.resize && it.id === drag.id;
-          const groupPreview =
-            drag?.resize && group && selected
-              ? scaled(it, group, 1 + drag.dx / group.w)
-              : null;
+        .filter(
+          (it) =>
+            !it.hidden ||
+            (it.kind === "app" && applications) ||
+            (it.kind === "camera" && camera),
+        )
+        .map((original) => {
+          const it = preview.has(original.id)
+            ? { ...original, ...preview.get(original.id) }
+            : original;
+          const selected = !!edit?.selected.includes(it.id);
           return (
             <div
               key={it.id}
@@ -474,18 +483,10 @@ export function SlideSurface({
                     : undefined,
                 mixBlendMode: it.ink?.tool === "marker" ? "darken" : undefined,
                 zIndex: containsApp ? z.get(it.id) : undefined,
-                left: it.x + (moving && !drag?.resize ? drag!.dx : 0),
-                top: it.y + (moving && !drag?.resize ? drag!.dy : 0),
-                width: Math.max(1, it.w + (changingSize ? drag!.dx : 0)),
-                height: Math.max(1, it.h + (changingSize ? drag!.dy : 0)),
-                ...(groupPreview
-                  ? {
-                      left: groupPreview.x,
-                      top: groupPreview.y,
-                      width: groupPreview.w,
-                      height: groupPreview.h,
-                    }
-                  : {}),
+                left: it.x,
+                top: it.y,
+                width: it.w,
+                height: it.h,
                 transform: `rotate(${it.rotation}deg)`,
                 ...(it.id === applications?.max
                   ? {
@@ -524,6 +525,13 @@ export function SlideSurface({
                       objectFit: it.fit,
                       objectPosition: `${it.cropX ?? 50}% ${it.cropY ?? 50}%`,
                     }}
+                  />
+                ) : it.kind === "camera" ? (
+                  <DocumentCamera
+                    key={camera?.session}
+                    adopt={
+                      camera ? (data) => camera.adopt(it, data) : undefined
+                    }
                   />
                 ) : it.kind === "app" && it.app ? (
                   <Application
@@ -574,41 +582,72 @@ export function SlideSurface({
                   ⠿
                 </button>
               )}
-              {selected &&
-                !group &&
-                it.id !== applications?.max &&
-                (it.locked ? (
-                  <LockKeyhole className="lock-mark" />
-                ) : (
-                  <button
-                    className="resize"
-                    title="Größe ändern"
-                    aria-label="Größe ändern"
-                    onPointerDown={(e) => down(e, it, true)}
-                  />
-                ))}
+              {selected && it.locked && <LockKeyhole className="lock-mark" />}
             </div>
           );
         })}
-      {group && edit && !boardInput && (
-        <div
-          className="group-bounds"
-          style={{
-            left: group.x + (drag && !drag.resize ? drag.dx : 0),
-            top: group.y + (drag && !drag.resize ? drag.dy : 0),
-            width: group.w + (drag?.resize ? drag.dx : 0),
-            height: group.h + (drag?.resize ? drag.dy : 0),
-          }}
-        >
-          {!picked.some((i) => i.locked) && (
-            <button
-              className="resize"
-              title="Gruppe proportional skalieren"
-              onPointerDown={(e) => down(e, picked[0], true)}
-            />
-          )}
-        </div>
-      )}
+      {frame &&
+        edit &&
+        !boardInput &&
+        !picked.some((i) => i.locked || i.id === applications?.max) && (
+          <div
+            className="transform-frame"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              edit.menu(picked[0].id, e.clientX, e.clientY);
+            }}
+            style={{
+              left: frame.x,
+              top: frame.y,
+              width: frame.w,
+              height: frame.h,
+              transform: "rotate(" + frame.rotation + "deg)",
+            }}
+          >
+            {(Object.keys(grips) as Grip[]).map((grip) => {
+              const [hx, hy] = grips[grip];
+              const label =
+                (hx && hy ? "Proportional skalieren" : "Größe ändern") +
+                " · " +
+                {
+                  nw: "oben links",
+                  n: "oben",
+                  ne: "oben rechts",
+                  e: "rechts",
+                  se: "unten rechts",
+                  s: "unten",
+                  sw: "unten links",
+                  w: "links",
+                }[grip];
+              return (
+                <button
+                  key={grip}
+                  className="resize"
+                  data-grip={grip}
+                  title={label}
+                  aria-label={label}
+                  style={{
+                    left: (hx + 1) * 50 + "%",
+                    top: (hy + 1) * 50 + "%",
+                    cursor:
+                      {
+                        nw: "nwse",
+                        ne: "nesw",
+                        sw: "nesw",
+                        se: "nwse",
+                        n: "ns",
+                        s: "ns",
+                        w: "ew",
+                        e: "ew",
+                      }[grip] + "-resize",
+                  }}
+                  onPointerDown={(e) => down(e, picked[0], grip)}
+                />
+              );
+            })}
+          </div>
+        )}
       {rect && (
         <div
           className="selection-rect"

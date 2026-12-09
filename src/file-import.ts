@@ -109,6 +109,7 @@ export async function readDrop(
   doc: Doc,
   ask: Ask,
   pos: { x: number; y: number },
+  check = () => {},
 ) {
   const result: ImportResult = { media: {}, items: [], slides: [] },
     api = window.folioDesktop?.apps;
@@ -206,7 +207,17 @@ export async function readDrop(
       }
     }
     for (const [n, it] of result.items.entries())
-      Object.assign(it, { x: pos.x + n * 16, y: pos.y + n * 16 });
+      Object.assign(it, {
+        x: Math.max(
+          0,
+          Math.min(doc.width - Math.min(48, it.w), pos.x + n * 16),
+        ),
+        y: Math.max(
+          0,
+          Math.min(doc.height - Math.min(48, it.h), pos.y + n * 16),
+        ),
+      });
+    check();
     if (selections.length) await api!.embed(selections);
     return result;
   } finally {

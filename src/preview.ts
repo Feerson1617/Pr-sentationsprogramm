@@ -78,12 +78,19 @@ export async function cover(doc: Doc) {
         c.globalAlpha *= 0.7;
       }
       c.stroke(new Path2D(linePath(it.ink.points)));
-    } else if (it.kind === "app") {
+    } else if (it.kind === "app" || it.kind === "camera") {
       c.fillStyle = "#e5ede6";
       c.fillRect(0, 0, it.w, it.h);
       c.fillStyle = "#25382b";
       c.font = "28px sans-serif";
-      c.fillText(it.app?.name ?? "Anwendung", 8, 36, it.w - 16);
+      c.fillText(
+        it.kind === "camera"
+          ? "Dokumentenkamera"
+          : (it.app?.name ?? "Anwendung"),
+        8,
+        36,
+        it.w - 16,
+      );
     } else if (it.kind === "shape") {
       c.fillStyle = it.fill;
       c.fillRect(0, 0, it.w, it.h);

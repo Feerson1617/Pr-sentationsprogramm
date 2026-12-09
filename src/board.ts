@@ -73,24 +73,65 @@ export function inkColor(color: string, marker: boolean) {
       .join("")
   );
 }
-function segDistance(a: Point, b: Point, p: Point) {
+// Exact Euclidean distance to an axis-aligned ellipse. The closest point
+// outside the ellipse has a unique nonnegative Lagrange multiplier.
+function ellipseHit(x: number, y: number, rx: number, ry: number, r: number) {
+  x = Math.abs(x);
+  y = Math.abs(y);
+  if (x > rx + r || y > ry + r) return false;
+  if ((x / rx) ** 2 + (y / ry) ** 2 <= 1) return true;
+  const a = rx * rx,
+    b = ry * ry;
+  let low = 0,
+    high = Math.hypot(rx * x, ry * y);
+  for (let i = 0; i < 48; i++) {
+    const k = (low + high) / 2;
+    if (((rx * x) / (k + a)) ** 2 + ((ry * y) / (k + b)) ** 2 > 1) low = k;
+    else high = k;
+  }
+  return (
+    Math.hypot((x * high) / (a + high), (y * high) / (b + high)) <= r + 1e-8
+  );
+}
+// A stretched round stroke segment is an ellipse swept along a line.
+// Its boundary consists of two parallel tangents and elliptical end caps.
+function capsuleHit(
+  a: Point,
+  b: Point,
+  p: Point,
+  rx: number,
+  ry: number,
+  r: number,
+) {
   const dx = b[0] - a[0],
     dy = b[1] - a[1],
-    t = Math.max(
-      0,
-      Math.min(
-        1,
-        ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1),
-      ),
-    );
-  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
+    len = Math.hypot(dx, dy),
+    x = p[0] - a[0],
+    y = p[1] - a[1];
+  if (len) {
+    const nx = -dy / len,
+      ny = dx / len,
+      d = x * nx + y * ny,
+      h = Math.hypot(rx * nx, ry * ny);
+    if (Math.abs(d) > h + r + 1e-8) return false;
+    const side = Math.sign(d),
+      tx = x - (side * rx * rx * nx) / h,
+      ty = y - (side * ry * ry * ny) / h;
+    const along = (tx * dx + ty * dy) / len;
+    if (along >= 0 && along <= len) return true;
+  }
+  return (
+    ellipseHit(x, y, rx, ry, r) ||
+    ellipseHit(p[0] - b[0], p[1] - b[1], rx, ry, r)
+  );
 }
 function cross(a: Point, b: Point, p: Point) {
   return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 }
 export function eraseHit(it: Item, start: Point, end: Point, radius: number) {
   const ink = it.ink;
-  if (it.kind !== "ink" || it.locked || it.hidden || !ink) return false;
+  if (it.kind !== "ink" || it.locked || it.hidden || it.opacity === 0 || !ink)
+    return false;
   const a = (-it.rotation * Math.PI) / 180,
     cos = Math.cos(a),
     sin = Math.sin(a);
@@ -103,7 +144,9 @@ export function eraseHit(it: Item, start: Point, end: Point, radius: number) {
     q = local(end),
     sx = it.w / ink.width,
     sy = it.h / ink.height;
-  const reach = radius + ((it.strokeWidth ?? 1) * Math.max(sx, sy)) / 2;
+  const rx = ((it.strokeWidth ?? 1) * sx) / 2,
+    ry = ((it.strokeWidth ?? 1) * sy) / 2;
+  const reach = radius;
   if (
     Math.max(p[0], q[0]) < -reach ||
     Math.min(p[0], q[0]) > it.w + reach ||
@@ -117,12 +160,10 @@ export function eraseHit(it: Item, start: Point, end: Point, radius: number) {
     if (
       (cross(prev, curr, p) * cross(prev, curr, q) < 0 &&
         cross(p, q, prev) * cross(p, q, curr) < 0) ||
-      Math.min(
-        segDistance(prev, curr, p),
-        segDistance(prev, curr, q),
-        segDistance(p, q, curr),
-        segDistance(p, q, prev),
-      ) <= reach
+      capsuleHit(prev, curr, p, rx, ry, radius) ||
+      capsuleHit(prev, curr, q, rx, ry, radius) ||
+      capsuleHit(p, q, prev, rx, ry, radius) ||
+      capsuleHit(p, q, curr, rx, ry, radius)
     )
       return true;
     prev = curr;
