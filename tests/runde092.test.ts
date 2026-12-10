@@ -168,7 +168,7 @@ test("091-15 · Sichtbare Reihen, Einheiten, Quellenkopie und Null bleiben unter
   c.visibleSeries = [1];
   t.table = structure(t.table!, "cols", 2, -1);
   syncCharts(d);
-  assert.deepEqual(c.visibleSeries, []);
+  assert.equal(c.visibleSeries, undefined);
   assert.ok(validChart(c));
-  assert.match(displayedSeries(c).summary, /0 von 1/);
+  assert.deepEqual(displayedSeries(c).indices, [0]);
 });

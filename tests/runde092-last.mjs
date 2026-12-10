@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 const [bundle, phase = "nachher"] = process.argv.slice(2),
   tmp = await mkdtemp(join(tmpdir(), "folio-start-")),
   root = join(tmp, "Material"),
-  out = resolve("evidence/runde092", phase),
+  out = resolve(process.env.FOLIO_EVIDENCE_ROOT ?? "evidence/runde092", phase),
   run = Date.now(),
   log = join(out, "Livephasen-" + run + ".jsonl");
 await mkdir(root);

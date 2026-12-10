@@ -1,6 +1,6 @@
 # Folio
 
-**Entwicklung 0.9.2 für Apple Silicon.** Eine vorbereitete Versuchstabelle wird ab der aktivierten Tabelle mit zwei Klicks zum Diagramm. Auch eine zunächst leere Messreihe folgt späteren Eingaben im Unterricht. Bei gemischten Kategorien bleibt die Kontrollgruppe sichtbar. Sind nur einzelne Reihen oder Einheiten dargestellt, steht die Auswahl direkt am Diagramm und im PDF. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
+**Entwicklung 0.9.3 für Apple Silicon.** Folio zeigt Altersgruppen wie „10-19“ als Kategorien an. Eine vorbereitete Messspalte bleibt auch dann mit dem Diagramm verbunden, wenn ihre ersten Einträge „fehlt“ lauten. Wird die einzige dargestellte Reihe entfernt, zeigt das Diagramm die verbleibenden kompatiblen Reihen. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
 
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 

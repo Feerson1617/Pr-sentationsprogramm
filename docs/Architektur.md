@@ -1,5 +1,15 @@
 # Architektur
 
+## Nachkorrektur 0.9.3
+
+Der Renderer trennt im gemeinsamen Diagrammlayout die X-Prüfung nach Skala. Numerische Linien und XY-Punkte erfordern ein endliches numerisches X. Ausdrücklich kategoriale Linien übernehmen nichtleere Beschriftungen wörtlich. In der automatischen Erkennung sind geschlossene Zahlenintervalle mit Binde-, Gedanken- oder Minuszeichen Kategorien. Die numerische Prüfung des Y-Messwerts bleibt auf allen Achsen gleich.
+
+Der Zuordnungsvorschlag bewertet die Spaltenrolle getrennt vom Zellinhalt. Hinweise auf die unabhängige Variable in der Überschrift haben Vorrang. Messüberschriften und Maßeinheiten erhalten die Bindung einer Reihe auch bei Text anstelle erster Messwerte. Unbekannte Angaben können die Zuordnung öffnen. Notizen und unbenutzte Spalten ergeben für sich keine Messreihe.
+
+Beim Entfernen einer Reihe werden explizite Indizes nachgeführt. Entfällt die letzte gewählte Reihe, fällt die Ansicht auf die automatische Auswahl zurück. Dieselbe Regel greift bei alten leeren Auswahlen oder wenn die gewählten Reihen zur aktuell dargestellten Einheit nicht passen. Verfügbare Rohwerte bleiben unverändert. Die abgeleitete Bibliotheksvorschau hat eine neue Versionskennung.
+
+Vollbildbefehle erhalten im Renderer eine laufende Nummer. Nur der zuletzt erteilte Befehl darf nach einer verspäteten Antwort den Fensterzustand aufräumen. Bei abgebrochenem nativem Start ordnet Folio die Rückkehr auch dann an, wenn die Antwort auf den Eintritt noch aussteht. Ein selbst geöffneter macOS-Vollbild-Space bleibt durch den bestehenden Adapter geschützt.
+
 ## Diagrammlayout und Live-Vorbereitung ab 0.9.2
 
 `chartLayout` berechnet aus Daten, Einheit, Reihenauswahl, Schriftmaßen und Objektbreite den Platz für Titel, Status, Achsen, Legende und Zeichenfläche. `chartMinHeight` übernimmt diese Untergrenze für Objektgeometrie und Transformation. `ChartArt` verwendet dieselben Koordinaten für Editor, Live, Vorschau und PDF. Der gezeichnete Bereich behält mindestens 52 Folieneinheiten Höhe. Die Bibliothek erzeugt ihre abgeleiteten Vorschaubilder bei Bedarf neu.

@@ -59,7 +59,7 @@ const {
   resolveReference,
 } = require("./revisions.cjs");
 const catalogVersion = 2;
-const previewVersion = 11;
+const previewVersion = 12;
 const { summary } = require("./catalog.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)

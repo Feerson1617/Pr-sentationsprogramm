@@ -457,17 +457,18 @@ export function ChartPanel({
           <button
             title="Datenreihe entfernen"
             disabled={!active[1] || active[1] >= count || count <= 2}
-            onClick={() =>
+            onClick={() => {
+              const surviving = c.visibleSeries
+                ?.filter((k) => k !== active[1] - 1)
+                .map((k) => (k >= active[1] ? k - 1 : k));
               update({
-                visibleSeries: c.visibleSeries
-                  ?.filter((k) => k !== active[1] - 1)
-                  .map((k) => (k >= active[1] ? k - 1 : k)),
+                visibleSeries: surviving?.length ? surviving : undefined,
                 colors: c.colors?.filter((_, k) => k !== active[1] - 1),
                 data: c.data.map((row) =>
                   row.filter((_, i) => i !== active[1]),
                 ),
-              })
-            }
+              });
+            }}
           >
             <Minus />
             Reihe

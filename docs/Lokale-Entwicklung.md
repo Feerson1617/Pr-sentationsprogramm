@@ -1,5 +1,9 @@
 # Lokal auf dem Mac weiterentwickeln
 
+## Abnahme der Nachkorrektur 0.9.3
+
+`node --import tsx tests/runde093-desktop.mjs <App-Bundle> nachher` prüft die tatsächliche Diagrammbedienung, die Wiederherstellung und den PDF-Export. Für die Aufzeichnung und den PDF-Textvergleich müssen FFmpeg und Python mit PyMuPDF im Suchpfad stehen. `node --import tsx tests/runde093-vollbild.mjs <App-Bundle> nachher` hält im separaten Electron-Testprozess die Antwort nach dem tatsächlich ausgeführten Fensterwechsel zurück. Der native Adapter bleibt für die Änderung des Fensterzustands zuständig. Beide Skripte legen eigene Profile und Bibliotheken an und schreiben ihre Protokolle bzw. Aufnahmen unter `evidence/runde093`. Das Argument `vorher` dient der Reproduktion gegen 0.9.2.
+
 ## Die Abnahme von 0.9.2 wiederholen
 
 `npm test` deckt die Modell- und Dateiprüfungen ab. Nach `npm run mac:entwicklung` verwenden die Prüfungen `tests/runde092-desktop.mjs`, `tests/runde092-abbruch.mjs` und `tests/runde092-last.mjs` den Bundle-Pfad als erstes Argument. Die TypeScript-basierten Prüffälle mit `node --import tsx` starten. Der Lastversuch verwendet das synthetische PDF-Projekt aus `evidence/runde08/material/material-1.folio`. In `evidence/runde092` liegen Fensteraufnahmen, Zeitreihen und getrennte Protokolle. Für den optischen macOS-Hinweis prüft `tests/runde092-tooltips.mjs` ausschließlich Fenster des gestarteten Testprozesses. Optional lässt sich als zweites Argument eine einzelne Buttonbeschriftung angeben.

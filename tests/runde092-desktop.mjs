@@ -10,7 +10,7 @@ import { makeTable, pasteCells } from "../src/table.ts";
 import { emptyChart } from "../src/chart.ts";
 const [bundle, phase = "nachher"] = process.argv.slice(2),
   before = phase === "vorher",
-  out = resolve("evidence/runde092", phase),
+  out = resolve(process.env.FOLIO_EVIDENCE_ROOT ?? "evidence/runde092", phase),
   prof = await mkdtemp(join(tmpdir(), "folio-versuch-")),
   root = join(prof, "Material");
 await mkdir(out, { recursive: true });

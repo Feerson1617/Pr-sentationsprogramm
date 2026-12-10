@@ -1,5 +1,11 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.3
+
+Die Nachkorrektur auf Basis von `6147c9b3` behebt die drei unabhängigen Sollabweichungen 092-08 bis 092-10. Klassenintervalle bleiben als Kategorien sichtbar. Bei der Tabellenzuordnung berücksichtigt Folio die Überschriften der Achse und der Messspalten auch dann, wenn noch keine gültigen Messwerte vorliegen. Fällt die ganze explizite Reihenauswahl weg, greift die normale Auswahl der verfügbaren Reihen derselben Einheit.
+
+Die Vorbereitung einer Präsentation lässt sich auch bei bereits vollzogenem nativen Vollbildwechsel mit noch ausstehender Antwort abbrechen. Die korrigierte App gibt den Editor im normalen Fenster frei. Eine verspätete Antwort des abgebrochenen Versuchs kann einen neu gestarteten Vortrag nicht aus dem Vollbild holen. Die bestehenden Zeitlimits und Unterrichtswerkzeuge bleiben unverändert.
+
 ## Stand 0.9.2
 
 Die Runde stabilisiert die vier vorhandenen Diagrammtypen und den Start der Präsentation. Ausgangsstand ist `19048aa8`. Eine gemeinsame Berechnung reserviert Platz für Messwerte, Titel, Achsen und Legende. Bei großen Datensätzen beginnt die Ansicht mit höchstens zwölf kompatiblen Reihen. Die Lehrkraft kann die Auswahl ändern. Das Diagramm nennt eine eingeschränkte Auswahl auch im PDF.

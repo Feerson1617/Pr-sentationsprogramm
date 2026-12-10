@@ -1,5 +1,14 @@
 # Folio · Soll-Ist-Matrix
 
+## Nachkorrektur 0.9.3
+
+| Soll | Umsetzung | Abnahme |
+| --- | --- | --- |
+| 092-08 · Klassen vollständig darstellen | Kategoriale Linien verwenden Beschriftungen als Text. Die automatische Achse erkennt Zahlenintervalle. Numerische Achsen und XY prüfen weiterhin die Koordinaten. | Drei Altersklassen mit den Messwerten 4, 7 und 3 im nativen Fenster. Zusätzliche Modellfälle für Jahresbereiche, typografische Striche, gemischte Kategorien und ungültige Y-Werte. |
+| 092-09 · Messspalten mit Fehlwerten erhalten | Überschriften und Einheiten bestimmen die Vorauswahl mit. Die Zeit bleibt X, A und B bleiben Messreihen. Eine reine Notiztabelle bietet keine Messreihe als Vorgabe an. | Vier unabhängige Fehlwertvarianten. Später eingetragene Null im laufenden nativen Unterricht. |
+| 092-10 · Verbleibende Messwerte anzeigen | Nach Wegfall der letzten Auswahl werden kompatible Reihen automatisch sichtbar. | Verknüpfte und eigenständige Grafik, Einheitenwechsel, Undo/Redo, Neustart und frühere Version als Arbeitskopie. |
+| Verspätete Vollbildantwort | Der abgebrochene Start wird aufgeräumt. Die spätere Antwort kann neuere Vollbildbefehle nicht zurücknehmen. | Vier im nativen Prozess gesteuerte Antwortfolgen, jeweils mit Prüfung des tatsächlichen macOS-Fensterzustands. |
+
 ## Stabilisierung 0.9.2
 
 | Anforderung | Ergebnis | Nachweis |

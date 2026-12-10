@@ -1,7 +1,7 @@
 {
   "name": "folio-unterricht",
   "productName": "Folio",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "private": true,
   "description": "Lokales Präsentationsstudio für den Unterricht",
   "main": "desktop/main.cjs",

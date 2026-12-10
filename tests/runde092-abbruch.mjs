@@ -7,7 +7,7 @@ import { item, blank } from "../src/model.ts";
 const [bundle, phase = "nachher"] = process.argv.slice(2),
   tmp = await mkdtemp(join(tmpdir(), "folio-abbruch-")),
   root = join(tmp, "Material"),
-  out = resolve("evidence/runde092", phase),
+  out = resolve(process.env.FOLIO_EVIDENCE_ROOT ?? "evidence/runde092", phase),
   d = blank("Abbruchversuch");
 await mkdir(root);
 await mkdir(out, { recursive: true });

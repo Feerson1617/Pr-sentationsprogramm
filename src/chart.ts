@@ -94,9 +94,10 @@ function refresh(chart: Chart, t?: TableData) {
       : (previous[i === 0 ? 0 : 1 + b.series.indexOf(series[i - 1])] ?? ""),
   );
   if (chart.visibleSeries && series.length !== b.series.length) {
-    chart.visibleSeries = series.flatMap((id, k) =>
+    const surviving = series.flatMap((id, k) =>
       chart.visibleSeries!.includes(b.series.indexOf(id)) ? [k] : [],
     );
+    chart.visibleSeries = surviving.length ? surviving : undefined;
   }
   chart.data = [labels, ...data];
   if (chart.colors && series.length !== b.series.length)
@@ -208,10 +209,12 @@ export function suggest(
   const allText =
     rest.length > 0 && cols.every((c) => numberValue(val(first, c)) === null);
   const missing = (v: string) =>
-    /^(?:|fehlt|fehlend|k\.?\s?a\.?|n\/?a|n\.?\s?v\.?|[-–—?]+)$/i.test(v);
+    /^(?:|fehlt|fehlend|nicht gemessen|#NV|#N\/A|k\.?\s?a\.?|n\/?a|n\.?\s?v\.?|[-–—?]+)$/i.test(
+      v,
+    );
   // The heading itself needs evidence. Later numbers alone also follow control samples.
   const categoryHeading =
-    /^(?:x|t|art|kategorie|probe|versuch|gruppe|name|ort|klasse|jahr|zeit|datum|bedingung|versuchsbedingung|messgröße|messung|material|typ|tierart)(?:$|\s*[([/])/i;
+    /^(?:x|t|art|kategorie|altersgruppe|jahresbereich|probe|versuch|gruppe|name|ort|klasse|jahr|zeit|datum|bedingung|versuchsbedingung|messgröße|messung|material|typ|tierart)(?:$|\s*[([/])/i;
   const note = (v: string) =>
     /^(?:notiz|bemerkung|kommentar|anmerkung|beobachtung|beschreibung|hinweis|text)(?:en|e)?(?:$|\s)/i.test(
       v,
@@ -222,36 +225,48 @@ export function suggest(
       v,
     ) ||
     /^[A-Z][0-9]*$/u.test(v);
+  const axisHeading =
+    /^(?:zeit|time|dauer|abstand|strecke|weg|x|jahr|tag|monat|frequenz|altersgruppe|kategorie|datum)\b/iu;
   const header =
     allText &&
     (categoryHeading.test(val(first, cols[0])) ||
       !!unitOf(val(first, cols[0]))) &&
-    cols
-      .slice(1)
-      .some(
-        (c) =>
-          !missing(val(first, c)) &&
-          !!val(first, c) &&
-          !note(val(first, c)) &&
-          (measured(val(first, c)) ||
-            rest.some((r) => numberValue(val(r, c)) !== null)),
+    cols.slice(1).some((c) => {
+      const label = val(first, c);
+      if (!label || missing(label)) return false;
+      if (note(label)) return axisHeading.test(val(first, cols[0]));
+      return (
+        measured(label) || rest.some((r) => numberValue(val(r, c)) !== null)
       );
+    });
   const body = rows.slice(header ? 1 : 0);
   const score = (c: number) =>
     body.filter((r) => numberValue(val(r, c)) !== null).length;
   const word = (c: number) =>
     body.some((r) => val(r, c) !== "" && numberValue(val(r, c)) === null);
-  const notes = (c: number) => header && note(val(first, c)) && score(c) === 0;
-  const prepared = (c: number) =>
-    header &&
-    !!val(first, c) &&
-    !notes(c) &&
-    measured(val(first, c)) &&
-    body.every((r) => !val(r, c));
-  const categories = cols.filter((c) => !notes(c) && word(c) && score(c) === 0);
+  const notes = (c: number) => header && note(val(first, c));
+  const axisCols = header
+    ? cols.filter((c) => axisHeading.test(val(first, c)))
+    : [];
+  // A measurement header provides role evidence even before the first number arrives.
+  // Unknown cell text keeps the mapping reviewable without reassigning the column as X.
+  const measurementColumn = (c: number) =>
+    header && !notes(c) && measured(val(first, c));
+  const categories = cols.filter(
+    (c) =>
+      !notes(c) &&
+      !measurementColumn(c) &&
+      body.some(
+        (r) => !missing(val(r, c)) && xKind(val(r, c)) === "category",
+      ) &&
+      score(c) === 0,
+  );
   const x =
-    type !== "scatter" && categories.length === 1 ? categories[0] : cols[0];
-  const series = cols.filter((c) => c !== x && (score(c) > 0 || prepared(c)));
+    axisCols[0] ??
+    (type !== "scatter" && categories.length === 1 ? categories[0] : cols[0]);
+  const series = cols.filter(
+    (c) => c !== x && !notes(c) && (score(c) > 0 || measurementColumn(c)),
+  );
   const numeric =
     type === "scatter" ||
     (score(x) > 0 && !body.some((r) => xKind(val(r, x)) === "category"));
@@ -276,7 +291,10 @@ export function suggest(
       (c) =>
         c !== x &&
         !notes(c) &&
-        (word(c) || (header && !!val(first, c) && !score(c) && !prepared(c))),
+        (body.some(
+          (r) => !missing(val(r, c)) && numberValue(val(r, c)) === null,
+        ) ||
+          (header && !!val(first, c) && !score(c) && !measurementColumn(c))),
     ) ||
     (type === "scatter" && (!score(x) || word(x))) ||
     (numeric && word(x));
@@ -286,9 +304,7 @@ export function suggest(
       x,
       series: mixed
         ? series.filter((_, k) => units[k] === units.find(Boolean))
-        : series.length
-          ? series
-          : cols.filter((c) => c !== x),
+        : series,
       header,
       numeric,
     },
@@ -321,9 +337,10 @@ export function displayedSeries(c: Chart) {
   const available = names.flatMap((_, k) =>
     !mixed || units[k] === unit ? [k] : [],
   );
-  const indices = c.visibleSeries
-    ? available.filter((k) => c.visibleSeries!.includes(k))
-    : available.slice(0, 12);
+  const selected =
+    c.visibleSeries && available.filter((k) => c.visibleSeries!.includes(k));
+  // Older documents and changed units can leave a selection with no compatible member.
+  const indices = selected?.length ? selected : available.slice(0, 12);
   return {
     mixed,
     unit,
@@ -344,6 +361,9 @@ export function xKind(value: string) {
   const v = value.trim();
   if (!v) return "missing";
   if (numberValue(v) !== null) return "number";
+  // Closed numeric ranges (including years and signed endpoints) name categories.
+  if (/^[+−-]?\d+(?:[.,]\d+)?\s*[-–—−]\s*[+−-]?\d+(?:[.,]\d+)?$/u.test(v))
+    return "category";
   return /^(?:#(?:N\/A|NV|WERT!|VALUE!|ZAHL!|NUM!)|[+-]?(?:NaN|Inf(?:inity)?|∞)|[+−-]?[.,0-9][0-9eE+−.,\s-]*)$/i.test(
     v,
   )
@@ -401,14 +421,12 @@ export function chartLayout(c: Chart, w: number, h = 0) {
             ? selection.unit
             : ""));
   const skip = c.data.slice(1).flatMap((r, i) => {
+    if (numeric) return numberValue(r[0]) === null ? [i] : [];
+    if (c.type !== "line") return [];
+    // An explicitly categorical axis uses literal labels, irrespective of numeric syntax.
+    if (c.xScale !== "auto") return r[0].trim() ? [] : [i];
     const kind = xKind(r[0]);
-    return (
-      numeric
-        ? kind !== "number"
-        : c.type === "line" && (kind === "invalid" || kind === "missing")
-    )
-      ? [i]
-      : [];
+    return kind === "invalid" || kind === "missing" ? [i] : [];
   });
   const excluded = skip.filter((i) =>
     selection.indices.some((k) => numberValue(c.data[i + 1][k + 1]) !== null),

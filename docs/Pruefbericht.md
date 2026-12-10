@@ -1,4 +1,27 @@
-# Prüfbericht zu Folio 0.9.2
+# Prüfbericht zu Folio 0.9.3
+
+Ausgangsstand auf dem MacBook Air M1 war `6147c9b3fc4ee88fe7b2c266507629973a63d6de`. Das unabhängige Archiv wurde vor und nach der Korrektur mit denselben Solltests ausgewertet. Für die native Gegenprobe wurde die bisherige App vor dem Austausch separat aufbewahrt. Sämtliche Programmstarts, Dateiänderungen und Wiederherstellungen der Abnahme verwendeten eigene Testprofile und Testbibliotheken.
+
+| Unabhängiger Befund | 0.9.2 im nativen Fenster | 0.9.3 im nativen Fenster |
+| --- | --- | --- |
+| 092-08 · Kategoriale Altersgruppen | Kein Punkt für 10-19, 20-29 und 30-39. | Alle drei Punkte zu 4, 7 und 3 sichtbar. Die drei Klassenbeschriftungen blieben im nativen Vektor-PDF durchsuchbar. |
+| 092-09 · Fehlende Ergebnisse | Für „fehlt“ war die Spalte B als X vorausgewählt. | Zeit bleibt X. A und B werden ohne zusätzlichen Zuordnungsdialog gebunden. Der Eintrag „fehlt“ bleibt eine Lücke, eine später eingetragene Null erscheint in Live. |
+| 092-10 · Letzte gewählte Reihe entfernt | Keine sichtbaren Punkte, obwohl die übrige Reihe zwei Werte enthielt. Bei nur einer Reihe fehlte der direkte Auswahlweg. | Beide übrigen Messwerte sofort sichtbar, bei eigenständigen und gebundenen Diagrammen. Undo/Redo stellt die jeweils passende Auswahl wieder her. |
+
+### Verspätete Vollbildantworten
+
+Der Test verwendet das tatsächliche einfache macOS-Vollbild der Folio.app. Alle Fensterbefehle werden wirklich ausgeführt. Nur die Antwort an das Programm wird im Testprozess gezielt zurückgehalten. Bei 0.9.2 war der Editor nach Abbruch bereits freigegeben, während das Fenster bis zur verspäteten Antwort noch im Vollbild stand.
+
+Vier Abläufe mit 0.9.3 prüften einen Abbruch per Klick oder Esc sowie den Ablauf des bestehenden Zeitlimits. Die alte Bestätigung wurde während der nächsten Vorbereitung, während der neuen Live-Sitzung oder nach deren Ende freigegeben. Ein weiterer Fall lieferte während der neuen Sitzung eine späte Ablehnung. Das echte Fenster war nach Abbruch wieder im Editorzustand. Beim nächsten Start erreichte es Vollbild und blieb bis zum regulären Ende dort. Für jeden Ablauf wurden genau zwei Eintritte und zwei Austritte festgestellt. Kein veralteter Rückruf löste einen weiteren Fensterwechsel aus. Die Ursache des historischen 90-Sekunden-Einzelfalls bleibt rückwirkend offen.
+
+### Getrennte Prüfebenen
+
+- **Unabhängige Tests.** 14 von 17 aktuellen Fällen im Ausgangsstand, 17 von 17 nach der Korrektur. Zusammen mit den früheren unabhängigen Tests bestanden 280 von 283 teilweise überlappenden Fällen. Die drei unveränderten historischen Diagnosen R08-01, R08-A und 091-15 erwarten ausdrücklich ein ungültiges Tabellenmaß, eine unbeabsichtigte globale Vorlagenplatzierung beziehungsweise einen fehlenden Hinweis auf die Reihenauswahl. Alle aktuellen Solltests bestanden. Die SVG-Strukturtests verwenden den JSX-Adapter des Prüfarchivs. PDF-Referenztests und sechs lokale Signalisierungstests wurden ebenfalls ausgeführt.
+- **Lokale Modell- und Dateitests.** 242 von 242 bestanden. Neue Fälle unterscheiden kategoriale Klassen, ungültige X- oder Y-Zahlen und echte Nullwerte. Die Zuordnung wurde auch mit umgestellter Zeitspalte, Notizen, unbekanntem Platzhaltertext, unterschiedlichen Einheiten und ohne Messspalten geprüft. Die lokale Erwartung aus 0.9.2, nach einem Löschvorgang „0 von 1“ anzuzeigen, wurde durch die neue Sollanforderung ersetzt. Die unabhängigen Tests blieben unverändert.
+- **Native Bedienung und Speicherung.** Nach der Änderung von B (g) zu B (kg) zeigte das Diagramm die kompatible A-Reihe samt Einheitenhinweis. Undo stellte B wieder her. Nach dem Löschen wurden beide Quelltypen gespeichert, die App beendet und erneut geöffnet. Eine frühere Version wurde über die Bibliothek als Kopie geöffnet. Die Kopie behielt den Messwert 1, das weiterbearbeitete Ausgangsprojekt den Messwert 88. Das Sichtpaket enthält die Vorher-/Nachher-Bilder, eine Bedienungsaufzeichnung und Laufprotokolle.
+- **Bereitstellung und Geräte.** Updateversuch mit unverändertem Originalprojekt, Ordnern, Favoriten, Materialpfad und Testeinstellung. Den Stand der tatsächlich entpackten Mac-, Browser- und SCORM-Archive dokumentieren die Lieferprotokolle im Sichtpaket. Touch-Eingaben und LMS sind simuliert. Smartboard, Projektor, iPad und das tatsächliche Schul-LMS wurden in dieser Runde nicht physisch geprüft.
+
+## Historischer Prüfbericht zu Folio 0.9.2
 
 Geprüft auf dem MacBook Air M1 gegen den veröffentlichten Ausgangsstand `19048aa8b05b1b3aca226a81af5921871f065be6` und die installierte Entwicklungsfassung 0.9.2. Sämtliche Bedienungsversuche liefen mit isolierten Profilen und Testmaterial. Zum Nachvollziehen im Sichtprüfungsarchiv zuerst **Unterricht/Gruppenversuch.webm** und **Unterricht/Gruppenversuch.pdf** öffnen.
 

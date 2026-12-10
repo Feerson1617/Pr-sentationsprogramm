@@ -437,10 +437,12 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }
   const preparing = useRef<AbortController | null>(null),
-    finishing = useRef(false);
+    finishing = useRef(false),
+    screenRequest = useRef(0);
   function presentationScreen(
     mode: "enter" | "leave" | "toggle",
   ): Promise<boolean> {
+    ++screenRequest.current;
     const native = window.folioDesktop?.presentationScreen;
     if (native) return native(mode);
     const enter =
@@ -469,14 +471,11 @@ export function App({ initial }: { initial: Workspace }) {
     try {
       setBusy("Präsentation wird vorbereitet …");
       liveMark("Vollbild angefordert");
-      const transition = presentationScreen("enter").then((active) => {
+      const pending = presentationScreen("enter");
+      const request = screenRequest.current;
+      const transition = pending.then((active) => {
         entered = active;
-        if (
-          active &&
-          stale &&
-          !preparing.current &&
-          !document.querySelector(".studio.live")
-        )
+        if (active && stale && request === screenRequest.current)
           void presentationScreen("leave").catch(() => {});
       });
       await bounded(transition, 4500, "Der Vollbildwechsel", controller.signal);
@@ -505,7 +504,8 @@ export function App({ initial }: { initial: Workspace }) {
     } finally {
       stale = !started;
       controller.abort();
-      if (!started && entered)
+      // Native enter/leave are ordered commands. Undo the enter even if its reply is pending.
+      if (!started && (entered || window.folioDesktop?.presentationScreen))
         await bounded(
           presentationScreen("leave"),
           3500,

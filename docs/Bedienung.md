@@ -1,5 +1,11 @@
 # Kurze Bedienungswege
 
+## Klassen, ausstehende Messwerte und Reihenauswahl
+
+- Für Altersgruppen oder Jahresbereiche die Klassenbezeichnung unverändert in die X-Spalte eingeben. Auf einer kategorialen Linienachse erscheinen beispielsweise **10-19**, **20–29** und **30—39** als drei gleichberechtigte Gruppen. Auch die automatische Achse erkennt solche Intervalle. Die numerische Achse und das Punktdiagramm benötigen weiterhin einzelne numerische X-Werte.
+- Eine vorbereitete Spalte wie **B (g)** darf bis zur Messung **fehlt**, **–**, **nicht gemessen** oder **#NV** enthalten. Aus einer aktivierten Tabelle mit **Zeit (min)**, **A (g)** und **B (g)** entsteht das verknüpfte Diagramm mit den üblichen zwei Klicks. Fehlwerte ergeben Lücken. Eine später eingetragene **0** erscheint als Messwert. Bei unklaren Einträgen die vorausgewählten Spalten in **Daten zuordnen** prüfen.
+- Beim Löschen einer dargestellten Reihe bleiben die anderen ausgewählten Reihen sichtbar. Fällt die letzte Auswahl weg, zeigt Folio automatisch die verfügbaren kompatiblen Reihen, zunächst bis zu zwölf. **⌘Z** stellt die gelöschte Spalte und die frühere Auswahl zusammen wieder her. Auch ältere Dateien mit leerer Reihenauswahl öffnen sich mit den noch verfügbaren Werten.
+
 ## Einen vorbereiteten Gruppenversuch auswerten
 
 1. Die Tabelle beispielsweise mit **Zeit (min)**, **Probe A (g)** und **Probe B (g)** beschriften. Probe B darf vollständig leer sein. In der aktiven Tabelle **Diagramm aus Tabelle** und anschließend den Typ wählen.
