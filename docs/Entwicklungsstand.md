@@ -1,5 +1,11 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.0
+
+Die lokale Runde begann auf dem unabhängig geprüften Entwicklungsstand `06c40658`. Es lag kein zusätzlicher lokaler oder veröffentlichter Stand zu 0.8.3 vor. Auf die Bedienkorrekturen und die Vereinfachung des Bildzuschnitts folgte ein nativer Prototyp mit einer Tabelle und einer verbundenen Linie. Erst nach der praktischen Prüfung wurden Säule, Balken, XY, Datenzuordnung, direkte Dateneingabe und Export vervollständigt.
+
+Ein vollständiger Unterrichtsdurchlauf mit Messwerteingabe, zweistufiger Diagrammerstellung, Änderung der Quelltabelle, Typwechsel, Undo und gespeicherter Unterrichtskopie ist als Fensteraufnahme im Sichtprüfungspaket enthalten. Für die persönliche Erprobung stehen vier Diagrammtypen zur Verfügung. Spezialdiagramme und allgemeiner SCORM-Export bleiben spätere Themen.
+
 ## Stand 0.8.2
 
 In Live haben Präsentationstasten außerhalb der Texteingabe Vorrang. Formbeschriftungen unterstützen vertikale Ausrichtung. Der Editor und die Unterrichtsbereitschaft zeigen, wo Text abgeschnitten wird oder eine Tabelle den Folienrand überschreitet. Die Lehrkraft entscheidet, ob sie den Rahmen oder die Schrift ändert. Das persönliche Profil und der feste Startort gelten weiter. Die Abnahme mit einer physischen Präsentationsfernbedienung sowie die Unterrichtserprobung am Touchgerät stehen aus.

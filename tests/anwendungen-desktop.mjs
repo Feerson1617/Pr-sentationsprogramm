@@ -591,7 +591,10 @@ try {
   }
   await saveTo(path);
   await article.getByTitle("Projektaktionen").click();
-  await article.getByRole("button", { name: "Projekt exportieren" }).click();
+  await p
+    .getByRole("menu", { name: "Projektaktionen" })
+    .getByRole("button", { name: "Projekt exportieren" })
+    .click();
   const waitFile = async (f) => {
     for (let i = 0; i < 100; i++) {
       if (

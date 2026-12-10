@@ -5,6 +5,7 @@ import { structure, tableLimit } from "./table";
 import type { CellSelection } from "./TableElement";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  ChartColumn,
   Table2,
   Music,
   Film,
@@ -44,6 +45,7 @@ export const kindNames = {
   timer: "Countdown",
   app: "Anwendung",
   camera: "Dokumentenkamera",
+  chart: "Diagramm",
   table: "Tabelle",
   audio: "Audio",
   video: "Video",
@@ -56,6 +58,7 @@ export const kindIcons = {
   timer: Timer,
   app: Shapes,
   camera: ImageIcon,
+  chart: ChartColumn,
   table: Table2,
   audio: Music,
   video: Film,
@@ -272,7 +275,12 @@ export function Inspector({
           return (
             <IconButton
               key={String(a)}
-              title={"Textausrichtung " + a}
+              title={
+                "Textausrichtung " +
+                { left: "links", center: "mittig", right: "rechts" }[
+                  a as "left" | "right" | "center"
+                ]
+              }
               onClick={() => patch({ align: a as Item["align"] })}
             >
               <Icon />
@@ -549,7 +557,7 @@ export function Inspector({
                 />
               </label>
             </fieldset>
-            {count === 1 && (
+            {count === 1 && it.kind !== "image" && (
               <section className="kind-properties">
                 <fieldset disabled={it.locked}>
                   {it.kind === "table" && t ? (
@@ -802,33 +810,6 @@ export function Inspector({
                           onChange={(e) => patch({ sound: e.target.checked })}
                         />
                       </label>
-                    </>
-                  ) : it.kind === "image" ? (
-                    <>
-                      <select
-                        aria-label="Bildanpassung"
-                        value={it.fit}
-                        onChange={(e) =>
-                          patch({ fit: e.target.value as Item["fit"] })
-                        }
-                      >
-                        <option value="contain">Einpassen</option>
-                        <option value="cover">Rahmen ausfüllen</option>
-                        <option value="fill">Frei skalieren</option>
-                      </select>
-                      {it.fit === "cover" &&
-                        ["cropX", "cropY"].map((k, i) => (
-                          <label className="field" key={k}>
-                            {i ? "Vertikaler" : "Horizontaler"} Ausschnitt
-                            <input
-                              type="range"
-                              min="0"
-                              max="100"
-                              value={it[k as "cropX"] ?? 50}
-                              onChange={(e) => patch({ [k]: +e.target.value })}
-                            />
-                          </label>
-                        ))}
                     </>
                   ) : (
                     <>

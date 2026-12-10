@@ -1,3 +1,4 @@
+import { validChart, syncCharts } from "./chart";
 import { fitTableFrame } from "./table-layout";
 import { validDesign } from "./design";
 import { cleanLinks } from "./slide-transfer";
@@ -184,6 +185,7 @@ export function readDoc(value: unknown): Doc {
           "camera",
           "audio",
           "video",
+          "chart",
           "table",
         ].includes(it.kind),
         "Unbekannter Elementtyp.",
@@ -230,6 +232,7 @@ export function readDoc(value: unknown): Doc {
         check(
           image(it.asset!) &&
             allowed(it.fit, ["contain", "cover", "fill"]) &&
+            optionalRange(it.cropZoom, 1, 8) &&
             [it.cropX, it.cropY].every((n) => optionalRange(n, 0, 100)),
           "Ungültiges Bild oder fehlende Ressource.",
         );
@@ -245,6 +248,8 @@ export function readDoc(value: unknown): Doc {
               it.pdfPage! >= 1,
             "Fehlende PDF-Seite.",
           );
+      } else if (it.kind === "chart") {
+        check(validChart(it.chart), "Ungültige Diagrammdaten.");
       } else if (it.kind === "table") {
         check(
           validTable(it.table) &&
@@ -412,6 +417,7 @@ export function readDoc(value: unknown): Doc {
         d.template.category.length <= 120),
     "Ungültige Folienvorlage.",
   );
+  syncCharts(d);
   syncLines(d);
   // Drop envelope fields supplied by an external library. A new publication
   // always gets its revision from the storage adapter.

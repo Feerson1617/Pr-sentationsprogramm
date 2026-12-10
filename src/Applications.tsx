@@ -174,6 +174,7 @@ export function Applications({
                   {card.category && <small>{card.category}</small>}
                 </button>
                 <button
+                  title={"Favorit " + card.name}
                   aria-label={"Favorit " + card.name}
                   aria-pressed={card.favorite}
                   onClick={() =>
@@ -185,6 +186,7 @@ export function Applications({
                   {card.favorite ? "★" : "☆"}
                 </button>
                 <button
+                  title={"Verwalten " + card.name}
                   aria-label={"Verwalten " + card.name}
                   onClick={() =>
                     edit(

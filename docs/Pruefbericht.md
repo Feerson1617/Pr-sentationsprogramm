@@ -1,4 +1,36 @@
-# Prüfbericht zu Folio 0.8.2
+# Prüfbericht zu Folio 0.9.0
+
+## Ausgangslage
+
+Geprüft wurde auf dem MacBook Air M1 unter macOS 27.2.1. Der lokale Entwicklungsbranch und GitHub standen bei Beginn auf `06c4065806921b2606e39d00686ebc63017770f4`. Der Arbeitsbaum war sauber. Es lag keine zusätzliche Umsetzung von 0.8.3 vor. Das unabhängige Archiv zu diesem Commit diente als Prüfmaterial. Testläufe verwendeten getrennte Profile und künstliche Bibliotheken. Den vollständigen Liefercommit nennt die `COMMIT.txt` in jedem Archiv.
+
+| Abschnitt | Tatsächlich ausgeführt | Ergebnis |
+| --- | --- | --- |
+| A · Bedienkorrekturen | Im nativen Fenster ein gekürztes Textfeld geprüft und Live gestartet. Vier Pfeilrichtungen am Objekt und in Tabellenzellen sowie Foliennavigation geprüft. Getrennte Prüfung des exakt passenden Bibliothekstexts mit abschließendem Leerzeichen. | Vorwarnung nennt das Textfeld. Live zeigt keine Markierung. Die Navigation bleibt kontextabhängig. Nachgestellte Leerzeichen erzeugen keine zusätzliche Zeile. |
+| B · Bild und Menüs | Formenmenü im nativen Fenster geöffnet, Fensterbreite von 1060 auf 880 Punkte geändert und die sichtbaren Trefferflächen geprüft. Hauptmenü, Kontextmenü, Escape und Außenklick bedient. Bild vergrößert, im Rahmen verschoben und vollständig eingepasst. | Keine abgeschnittenen Auswahlflächen. Das Bild bleibt erhalten. Der PDF-Rundlauf enthält weiterhin importierte Originalseiten und durchsuchbaren Text. |
+| C · Kleiner Prototyp | Vor der Erweiterung im sauberen Live-Modus eine Tabelle aktiviert, den Diagrammbefehl und die Linie gewählt, anschließend einen vorhandenen Wert korrigiert. | Die tatsächlich gezeichneten Linienkoordinaten änderten sich. |
+| C · Unterrichtsablauf | Messwerte und neue Zeile in der Tabelle ergänzt, Grafik verschoben und vergrößert, Linie in XY geändert, ungültigen Wert korrigiert, Undo/Redo, Weiterblättern und Unterrichtskopie geprüft. Kopie aus dem isolierten Materialbestand nach Neuladen geöffnet. | Fensteraufnahme in `Nachweise/Unterricht/Unterricht.webm`. Die X-Werte 0, 1,5 und 10 lagen im korrekten Abstandsverhältnis. Bei ungültigem Y verschwand nur der betreffende Punkt. |
+| C · Quellobjekt und Übertragung | Verbundene Gruppe in der App dupliziert, Quelltabelle gelöscht, Verbindung manuell gelöst und beide Vorgänge rückgängig gemacht. Zusätzlich Kopien, Folienvorlagen, gemeinsame und feste Bereiche im Modell geprüft. | Die duplizierte Grafik verwendet ihre eigene Tabellenkopie. Ohne Quelle bleibt der Datenstand erhalten. Undo stellt die ursprüngliche Bindung wieder her. |
+| C · Direkte Eingabe | Im Diagrammdatenfeld einen mehrzeiligen Zellblock eingefügt, Säulen- und Balkendarstellung, eine Reihe mit Null, negativen Wert, ungültige Zahl sowie Hinzufügen und Entfernen von Messzeilen bedient. | Sofortiges Zeichnen ohne Aktualisierungsschaltfläche. Ungültige Eingaben bleiben im Datenfeld sichtbar. |
+| Ausgabe und Profil | Nativen PDF-Export der Unterrichtskopie auf Text, Zeichenpfade und eingebettete Bilder untersucht. Update von 0.8.2 auf 0.9.0 mit derselben Testbibliothek und demselben Testprofil ausgeführt. Finder-Alias über LaunchServices gestartet. | PDF enthält Titel, Einheiten, Achsentexte und Vektorpfade. Auf der Testseite war kein Bildobjekt erforderlich. Materialpfad, unberührte Originaldatei, Ordner, Favorit, aktives Projekt und gespeicherter Testwert blieben erhalten. |
+
+### Bedienaufwand und Entscheidung für das Raster
+
+Bei bereits aktivierter Tabelle reichten im eindeutigen Fall **zwei Klicks**. Dieselbe Auswahl funktionierte mit zwei emulierten Touchereignissen im nativen Fenster. Eine rechteckige Teilmarkierung mit Überschriften wurde direkt übernommen. Drei numerische Spalten ohne Überschrift öffneten die kurze Zuordnung.
+
+Am Folienrand belegte die Viererauswahl im Raster rund **220 × 121 Fensterpunkte**. Die vier Ziele maßen mindestens **103 × 53 Punkte**. Eine kreisförmige Versuchsanordnung derselben Schaltflächen benötigte rund **248 × 198 Punkte**. Beide Anordnungen waren erreichbar. Das Raster beansprucht weniger Platz und lässt die deutschen Typnamen unmittelbar am Symbol stehen. Gemessen wurden Geometrie und Trefferflächen. Eine Nutzerstudie zu Bewegungsgeschwindigkeit oder Vorlieben war nicht Teil des Tests.
+
+### Regression und Grenzen
+
+Die lokale Modellsuite umfasst **228 bestandene Tests**. Nach A und B liefen die damals vorhandenen 223 Tests jeweils erfolgreich. Das unabhängige Archiv lieferte sechs überlappende Prüfmengen mit insgesamt 232 Ergebnissen einschließlich der sechs mobilen Python-Prüfungen. **230 bestanden**. Die beiden unveränderten historischen Diagnosen `R08-01` und `R08-A` erwarten ausdrücklich eine abgewiesene gleichmäßige Spaltenbreite beziehungsweise einen globalen Timer auf fremden Bestandsfolien. Das korrigierte Verhalten erfüllt diese alten Fehlererwartungen nicht. Alle **elf** neuen `082-*`-Originalprüfungen einschließlich `082-04` bestanden. Die unabhängigen PDF-Vergleiche liefen zusätzlich. Diese Zahlen sind keine Summe voneinander unabhängiger Produktmerkmale.
+
+Alle 28 bisherigen Laufzeitsuiten und der zusätzliche native 0.8.2-Nachtest endeten erfolgreich. Diese 29 Läufe und die gezielten Bedienprüfungen haben getrennte Protokolle im Sichtprüfungspaket. Dort stehen auch die Kontrollen der verpackten Browser-, Mac- und SCORM-Fassungen. Die Kamera-Regressionsläufe verwenden simulierte Videoeingänge. Der SCORM-Test verwendet ein lokales Test-LMS mit blockiertem externem Netzwerkzugriff.
+
+Nicht erneut physisch abgenommen wurden iPad bzw. Apple Pencil, Smartboard, Fernbedienung, Finder-Drag, Beamerbetrieb mit Monitorwechsel und das schulische LMS. Das native Fenster, seine veränderten Abmessungen sowie emulierte Touchereignisse sind davon getrennt ausgewiesen. Die Anzeigezeit der nativen Titelhinweise hängt von Browser und Betriebssystem ab.
+
+---
+
+# Historischer Prüfbericht zu Folio 0.8.2
 
 ## Gezielte Nachkorrektur auf dem MacBook Air M1
 

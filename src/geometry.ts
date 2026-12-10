@@ -19,6 +19,7 @@ export function validGeometry(it: Box & { rotation: number }) {
   );
 }
 export function dimensionFloor(it: Item, axis: "w" | "h") {
+  if (it.kind === "chart") return axis === "w" ? 220 : 160;
   if (it.kind === "table" && it.table)
     return frameFloor(it, axis === "w" ? "cols" : "rows");
   return Math.min(it[axis], it.kind === "timer" ? 104 : 1);

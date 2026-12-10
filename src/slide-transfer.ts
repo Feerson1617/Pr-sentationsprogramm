@@ -1,3 +1,4 @@
+import { remapChart, syncCharts } from "./chart";
 import { remapEnds, syncLines } from "./connectors";
 import { constrainGeometry } from "./geometry";
 import {
@@ -34,6 +35,7 @@ export function captureSlides(doc: Doc, ids: string[]): Doc {
         result.media[key] = doc.media[key];
     }
   }
+  syncCharts(result);
   syncLines(result);
   return result;
 }
@@ -110,6 +112,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
       if (it.group) it.group = groups.get(it.group);
       if (it.asset) it.asset = media.get(it.asset);
       if (it.pdfAsset) it.pdfAsset = media.get(it.pdfAsset);
+      remapChart(it, items);
       remapEnds(it, items);
       if (it.targetIds) {
         const [a, b] = it.targetIds.map((id) => items.get(id));
@@ -173,6 +176,7 @@ export function makeTemplate(
   return fresh;
 }
 const styleFields = {
+  chart: ["font", "color", "opacity"],
   table: [
     "font",
     "size",

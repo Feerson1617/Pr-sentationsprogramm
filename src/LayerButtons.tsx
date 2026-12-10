@@ -23,7 +23,12 @@ export function LayerButtons({
       {(Object.keys(layerCommands) as LayerCommand[]).map((cmd) => {
         const Icon = icons[cmd];
         return (
-          <button key={cmd} disabled={locked} onClick={() => act(cmd)}>
+          <button
+            title={layerCommands[cmd]}
+            key={cmd}
+            disabled={locked}
+            onClick={() => act(cmd)}
+          >
             <Icon />
             {layerCommands[cmd]}
           </button>

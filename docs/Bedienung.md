@@ -1,5 +1,24 @@
 # Kurze Bedienungswege
 
+## Messwerte im Unterricht visualisieren
+
+| Vorhaben | Kürzester Weg |
+| --- | --- |
+| Diagramm aus einer Folientabelle | Eine Zelle antippen. Auf das **Diagrammsymbol mit Plus** und anschließend auf den gewünschten Diagrammtyp tippen. Bei einer eindeutigen Tabelle sind das ab der aktiven Zelle zwei Klicks oder zwei Tipps. Die allgemeinen Live-Werkzeuge bleiben geschlossen. |
+| Nur einen Ausschnitt verwenden | Einen rechteckigen Zellbereich markieren oder die gewünschten Zeilen beziehungsweise Spalten am Rand wählen. Bei unklarer Zuordnung X-Spalte, Messreihen und Überschrift im kleinen Auswahlfeld bestätigen. |
+| Werte ergänzen | Direkt in die Quelltabelle schreiben. Eine neue Messzeile wird bei Verwendung der ganzen Tabelle automatisch berücksichtigt. Für einen markierten Teilbereich bleiben die gewählten Zeilen maßgeblich. |
+| Eigenständiges Diagramm | Unter **Einfügen → Diagramm** einen Typ wählen. Überschriften in die erste Eingabezeile, Messwerte darunter schreiben oder einen Zellblock aus der Zwischenablage einfügen. Tab und Pfeile wechseln die Zelle. Plus und Minus ändern Messzeilen und Reihen. |
+| Titel, Achsen und Einheiten | Diagramm doppelklicken. Ein Doppelklick auf einen vorhandenen Titel oder Achsentext führt direkt zu diesem Feld. Einheiten in die Überschriften der Tabelle oder die Achsenbeschriftung schreiben, etwa „Zeit (min)“. |
+| Daten später unabhängig bearbeiten | Im Objektkontextmenü **Verbindung zur Tabelle lösen** wählen. Die zuletzt angezeigten Daten bleiben erhalten. Rückgängig stellt die Verbindung wieder her. Beim Löschen der ganzen Quelltabelle erhält das Diagramm ebenfalls eine eigene Datenkopie. |
+
+Komma und Punkt sind als Dezimalzeichen möglich. Leere und ungültige Werte ergeben Lücken. Eine Null bleibt ein Messwert. Das Punktdiagramm verwendet für beide Achsen Zahlen. In Liniendiagrammen mit numerischer X-Achse sind die Abstände maßstabsgetreu. Kategorien sind für beschriftete Vergleiche geeignet. Die Verteilung der Messpunkte wird weder geglättet noch durch eine Trendlinie ergänzt.
+
+## Bilder und Tastatur
+
+Doppelklick auf ein Bild öffnet den Ausschnitt direkt im Rahmen. Den Inhalt ziehen, bei Bedarf vergrößern und mit dem Häkchen oder einem Außenklick schließen. **Ganzes Bild einpassen** zeigt wieder das Original. Eckgriffe skalieren proportional, Seitengriffe ändern den Rahmen. Importierte PDF-Seiten behalten ihre eigenen Seitenmaße und Darstellungswege.
+
+Im sauberen Live-Modus wechseln die Navigationstasten die Folie oder Einblendung. Bei geöffneter Objektbearbeitung verschieben alle vier Pfeiltasten die gewählte Auswahl. In einer aktiven Tabellenzelle navigieren sie durch die Tabelle. Bild auf und Bild ab bleiben außerhalb einer Texteingabe für die Präsentation verfügbar. Bei abgeschnittenen Textfeldern zeigt der Editor einen Hinweis. Vor dem Start und beim PDF-Export nennt Folio die betroffene Folie. Schriftgröße und Dokument bleiben unverändert.
+
 Für diese und künftige Runden gilt die in [AGENTS.md](../AGENTS.md) festgehaltene Usability-Maxime. Die Angaben beschreiben beobachtete Eingabewege. Lehrerurteile über Verständlichkeit und Ergonomie sind noch offen.
 
 | Bereich | Geprüfter oder verkürzter Bedienungsweg |

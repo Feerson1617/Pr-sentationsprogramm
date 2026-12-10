@@ -11,7 +11,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("ziel", type=Path)
-parser.add_argument("--nachweise", type=Path, default=root/"evidence/runde082/lieferung", help="Ordner mit den aktuellen kompakten Laufzeitnachweisen")
+parser.add_argument("--nachweise", type=Path, default=root/"evidence/runde09/lieferung", help="Ordner mit den aktuellen kompakten Laufzeitnachweisen")
 parser.add_argument("pakete", nargs="*", default=["entwicklung", "browser", "sicht"])
 args = parser.parse_args()
 target = args.ziel.resolve()

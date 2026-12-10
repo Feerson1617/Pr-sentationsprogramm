@@ -1,3 +1,4 @@
+import { emptyChart, remapChart, type Chart } from "./chart";
 import { fitTableFrame } from "./table-layout";
 import { remapEnds, syncLines, type Connector } from "./connectors";
 import { makeTable, type TableData } from "./table";
@@ -15,6 +16,7 @@ export type Kind =
   | "camera"
   | "audio"
   | "video"
+  | "chart"
   | "table";
 export type Shape =
   "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
@@ -36,6 +38,7 @@ export interface Item {
   reveal?: number;
   app?: AppRef;
   loop?: boolean;
+  chart?: Chart;
   table?: TableData;
   temporary?: boolean;
   proportional?: boolean;
@@ -56,6 +59,7 @@ export interface Item {
   pdfAsset?: string;
   pdfPage?: number;
   fit?: "contain" | "cover" | "fill";
+  cropZoom?: number;
   cropX?: number;
   cropY?: number;
   seconds?: number;
@@ -143,46 +147,48 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
     fill: "transparent",
   };
   const spec: Partial<Item> =
-    kind === "table"
-      ? {
-          w: 570,
-          h: 240,
-          size: 26,
-          font: fonts[0],
-          weight: 400,
-          align: "left",
-          stroke: "#68816e",
-          strokeWidth: 2,
-          fill: "#ffffff",
-          table: makeTable(3, 3),
-        }
-      : kind === "text"
+    kind === "chart"
+      ? { w: 520, h: 320, font: fonts[0], chart: emptyChart("line") }
+      : kind === "table"
         ? {
-            html: "Neuer Text",
-            h: 150,
-            size: 48,
+            w: 570,
+            h: 240,
+            size: 26,
             font: fonts[0],
-            leading: 1.15,
             weight: 400,
+            align: "left",
+            stroke: "#68816e",
+            strokeWidth: 2,
+            fill: "#ffffff",
+            table: makeTable(3, 3),
           }
-        : kind === "camera"
-          ? { w: 480, h: 320 }
-          : kind === "timer"
-            ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
-            : kind === "shape"
-              ? {
-                  w: 260,
-                  h: 160,
-                  shape: "rect",
-                  size: 26,
-                  font: fonts[0],
-                  weight: 400,
-                  align: "center",
-                  fill: "#cf7955",
-                  stroke: "#93462c",
-                  strokeWidth: 0,
-                }
-              : { w: 420, h: 320, fit: "contain" };
+        : kind === "text"
+          ? {
+              html: "Neuer Text",
+              h: 150,
+              size: 48,
+              font: fonts[0],
+              leading: 1.15,
+              weight: 400,
+            }
+          : kind === "camera"
+            ? { w: 480, h: 320 }
+            : kind === "timer"
+              ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
+              : kind === "shape"
+                ? {
+                    w: 260,
+                    h: 160,
+                    shape: "rect",
+                    size: 26,
+                    font: fonts[0],
+                    weight: 400,
+                    align: "center",
+                    fill: "#cf7955",
+                    stroke: "#93462c",
+                    strokeWidth: 0,
+                  }
+                : { w: 420, h: 320, fit: "contain" };
   const obj = { ...base, ...spec, ...props };
   fitTableFrame(obj);
   return obj;
@@ -232,6 +238,7 @@ export function copyItems(
       groups.set(it.group, reserveId(used));
     const copy = clone(it);
     if (!keepExternalTargets) delete copy.link;
+    remapChart(copy, ids, keepExternalTargets);
     remapEnds(copy, ids, keepExternalTargets);
     if (copy.targetIds) {
       const [a, b] = copy.targetIds.map(

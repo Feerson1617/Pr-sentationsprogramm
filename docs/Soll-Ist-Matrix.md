@@ -1,6 +1,18 @@
 # Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 08.2 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+## Runde 09
+
+| Anforderung | Stand | Nachweis oder Grenze |
+| --- | --- | --- |
+| Vier Pfeiltasten nach Bedienkontext, lesbare Vorschau und Textfeldwarnung | A | Native Zell-, Objekt- und Foliennavigation, Vorwarnung, saubere Präsentation und unabhängige Umbruchprüfung |
+| Menüs innerhalb des Fensters und beschriftete Icon-Schaltflächen | B | Formen-, Haupt- und Kontextmenü in veränderter Fensterbreite geprüft. Native Tooltips und Touchziele sind implementiert. Die physische Erprobung mit Smartboard und abweichender Monitoranordnung steht aus. |
+| Bildzuschnitt und Erhalt älterer Präsentationen | A | Doppelklick, Zoom, Verschieben, vollständiges Einpassen sowie PDF-Rundlauf am Mac |
+| Vier lokale Diagrammtypen und Dateneingabe | A | Native Säule, Balken, Linie und XY, Zahlen mit Punkt und Komma, Lücken, Null, Bereichszuordnung und Einfügen eines Zellblocks |
+| Dauerhafte Zuordnung zu Quellen und Bereichen | A | Stabile Kennungen, strukturelle Änderungen und Teilbereich, Kopie, Vorlagentransfer, Löschen, Undo und Wiederöffnen |
+| Unterrichtsablauf, Editor und Export | A | Fensteraufzeichnung, zwei Klicks bzw. emulierte Tipps ab aktivierter Tabelle, Unterrichtskopie, Vektor-PDF und offline eingebetteter SCORM-Pilot |
+| Geräte- und Schuleinsatz | B | Native Apple-Silicon-Fassung und Chromium-Touch geprüft. Physisches iPad, Smartboard, Fernbedienung und Schul-LMS gesondert erproben. |
+
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 09 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 

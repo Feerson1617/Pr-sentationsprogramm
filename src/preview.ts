@@ -54,6 +54,9 @@ export async function cover(doc: Doc) {
     w: number,
     h: number,
     fit = "cover",
+    cropX = 50,
+    cropY = 50,
+    zoom = 1,
   ) => {
     const img = new Image();
     img.src = doc.media[asset];
@@ -68,7 +71,13 @@ export async function cover(doc: Doc) {
         : Math.max(w / img.width, h / img.height);
     const dw = fit === "fill" ? w : ratio * img.width,
       dh = fit === "fill" ? h : ratio * img.height;
-    c.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    c.drawImage(
+      img,
+      x + ((w - dw * zoom) * cropX) / 100,
+      y + ((h - dh * zoom) * cropY) / 100,
+      dw * zoom,
+      dh * zoom,
+    );
     c.restore();
   };
   if (s.bgAsset) await picture(s.bgAsset, 0, 0, doc.width, doc.height);
@@ -83,7 +92,21 @@ export async function cover(doc: Doc) {
     c.rotate((it.rotation * Math.PI) / 180);
     c.translate(-it.w / 2, -it.h / 2);
     if (it.kind === "image" && it.asset)
-      await picture(it.asset, 0, 0, it.w, it.h, it.fit);
+      await picture(
+        it.asset,
+        0,
+        0,
+        it.w,
+        it.h,
+        it.fit,
+        it.cropX,
+        it.cropY,
+        it.cropZoom,
+      );
+    else if (it.chart)
+      await (
+        await import("./chart-preview")
+      ).drawChart(c, it, doc.design?.palette);
     else if (it.kind === "text") {
       const html = new DOMParser().parseFromString(
         (it.html || "").replace(/<br\s*\/?>/gi, "\n"),

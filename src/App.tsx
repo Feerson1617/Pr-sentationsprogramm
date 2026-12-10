@@ -1,3 +1,15 @@
+import { ChartPicker, MapColumns, ChartPanel } from "./ChartTools";
+import { inRange } from "./table-edit";
+import {
+  bind,
+  suggest,
+  emptyChart,
+  type Mapping,
+  type Chart,
+  type ChartType,
+} from "./chart";
+import { ChartLine } from "lucide-react";
+import { Floating } from "./Floating";
 import { readabilityIssues } from "./readability";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
@@ -351,15 +363,11 @@ export function App({ initial }: { initial: Workspace }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, [doc.width, doc.height, liveMode]);
-  useEffect(() => {
-    if (!menu) return;
-    const handler = (e: PointerEvent) => {
-      if (!(e.target as Element).closest(".popup-host")) setMenu("");
-    };
-    document.addEventListener("pointerdown", handler);
-    return () => document.removeEventListener("pointerdown", handler);
-  }, [menu]);
-  const pop = (n: string) => setMenu(menu === n ? "" : n);
+  const menuAnchor = useRef<HTMLElement | null>(null);
+  const pop = (n: string, anchor: HTMLElement) => {
+    menuAnchor.current = anchor;
+    setMenu(menu === n ? "" : n);
+  };
   function reveal() {
     setPalette(false);
     setBoardTool("select");
@@ -753,7 +761,7 @@ export function App({ initial }: { initial: Workspace }) {
       )
         return;
       const target = e.target as HTMLElement;
-      if (context || target.closest(".context-menu")) return;
+      if (context || target.closest(".floating")) return;
       if (
         target.closest("audio,video") &&
         [" ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
@@ -810,7 +818,9 @@ export function App({ initial }: { initial: Workspace }) {
         setPalette(false);
         return;
       }
-      if (command === "next" || command === "previous") {
+      const movingObject =
+        tools && selected.length > 0 && e.key.startsWith("Arrow");
+      if (!movingObject && (command === "next" || command === "previous")) {
         e.preventDefault();
         advance(command === "previous" ? -1 : 1);
         return;
@@ -1125,7 +1135,7 @@ export function App({ initial }: { initial: Workspace }) {
     const away = (e: PointerEvent) => {
       if (
         !(e.target instanceof Element) ||
-        e.target.closest(".table-object,.context-menu")
+        e.target.closest(".table-object,.floating")
       )
         return;
       const previous = document.activeElement;
@@ -1140,7 +1150,149 @@ export function App({ initial }: { initial: Workspace }) {
     document.addEventListener("pointerdown", away, true);
     return () => document.removeEventListener("pointerdown", away, true);
   }, [liveMode, tools, activeCell?.id]);
+  const [picker, setPicker] = useState<{
+    anchor: HTMLElement;
+    table?: Item;
+    range?: CellSelection | null;
+  } | null>(null);
+  const [mapping, setMapping] = useState<{
+    type: ChartType;
+    rows: number[];
+    cols: number[];
+    fixed: boolean;
+    initial: Mapping;
+  } | null>(null);
+  const [panel, setPanel] = useState<{ id: string; field?: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    setPanel(null);
+    setPicker(null);
+    setMapping(null);
+  }, [doc.id, s.id, liveMode, boardTool]);
+  const editingChart =
+    panel && st.stack.find((i) => i.id === panel.id && !i.locked);
+  const chartAnchor =
+    editingChart &&
+    area.current?.querySelector<HTMLElement>(
+      '[data-item="' + CSS.escape(editingChart.id) + '"]',
+    );
+  const closePicker = () => {
+    setMapping(null);
+    setPicker(null);
+  };
+  function insertChart(
+    type: ChartType,
+    m?: Mapping,
+    rows?: number[],
+    fixed = false,
+  ) {
+    const srcId = picker?.table?.id,
+      obj = item("chart");
+    styleItem(obj, doc.design);
+    st.change((d) => {
+      const sl = d.slides[index],
+        src = d.slides.flatMap((s) => s.items).find((o) => o.id === srcId);
+      if (src?.table && m && rows) {
+        obj.chart = bind(
+          src,
+          type,
+          m.x,
+          m.series,
+          m.header ? rows[0] : undefined,
+          fixed ? rows : undefined,
+          type === "scatter" || m.numeric,
+        );
+        const right = src.x + src.w + 16;
+        obj.x = Math.max(
+          0,
+          Math.min(
+            d.width - obj.w,
+            right + obj.w <= d.width ? right : src.x - obj.w - 16,
+          ),
+        );
+        obj.y = Math.max(0, Math.min(d.height - obj.h, src.y));
+      } else {
+        obj.chart = emptyChart(type);
+        Object.assign(obj, placeItem(obj, sl, d));
+      }
+      sl.items.push(obj);
+    });
+    closePicker();
+    setCell(null);
+    st.selectIds([obj.id]);
+    if (!srcId) setPanel({ id: obj.id });
+  }
+  function chooseChart(type: ChartType) {
+    if (!picker?.table?.table) {
+      insertChart(type);
+      return;
+    }
+    const t = picker.table.table,
+      range = picker.range;
+    let rows = t.rows.map((_, i) => i),
+      cols = t.cols.map((_, i) => i);
+    const multi =
+      range &&
+      (range.axis ||
+        (range.cells && range.cells.length > 1) ||
+        (range.anchor &&
+          (range.anchor[0] !== range.r || range.anchor[1] !== range.c)));
+    if (multi && range) {
+      rows = rows.filter((r) => cols.some((c) => inRange(range, r, c)));
+      cols = cols.filter((c) => rows.some((r) => inRange(range, r, c)));
+      if (rows.some((r) => cols.some((c) => !inRange(range, r, c)))) {
+        closePicker();
+        report(
+          "Bitte einen rechteckigen Zellbereich, ganze Zeilen oder Spalten auswählen.",
+        );
+        return;
+      }
+    }
+    if (cols.length < 2) {
+      closePicker();
+      report(
+        "Das Diagramm braucht eine Spalte für X oder Kategorien und mindestens eine Messreihe.",
+      );
+      return;
+    }
+    const guess = suggest(t, rows, cols, type),
+      fixed = !!multi && range?.axis !== "cols";
+    if (guess.ambiguous)
+      setMapping({ type, rows, cols, fixed, initial: guess.mapping });
+    else insertChart(type, guess.mapping, rows, fixed);
+  }
+  function patchChart(id: string, patch: Partial<Chart>) {
+    st.change((d) => {
+      const items = d.slides.flatMap((s) => s.items),
+        obj = items.find((i) => i.id === id);
+      if (!obj?.chart || obj.locked) return;
+      const c = obj.chart,
+        b = c.source,
+        source = b && items.find((i) => i.id === b.table),
+        t = source?.table;
+      if (patch.data && source?.locked) return;
+      if (patch.data && b && t?.rowIds && t.colIds) {
+        const ids = [b.x, ...b.series],
+          rs = t.rowIds.filter(
+            (r) => r !== b.header && (!b.rows || b.rows.includes(r)),
+          );
+        patch.data.forEach((row, y) => {
+          const r = t.rowIds!.indexOf(y === 0 ? (b.header ?? "") : rs[y - 1]);
+          if (r >= 0)
+            row.forEach((v, k) => {
+              const x = t.colIds!.indexOf(ids[k]);
+              if (x >= 0) t.cells[r][x].text = v;
+            });
+        });
+      } else Object.assign(c, patch);
+    });
+  }
   const tableControls: TableControls = {
+    diagram: (table, anchor) => {
+      setMapping(null);
+      setPicker({ table, anchor, range: activeCell });
+    },
     live: liveMode,
     cell: activeCell,
     clear: () => {
@@ -1193,13 +1345,18 @@ export function App({ initial }: { initial: Workspace }) {
         <button
           className="tool"
           title="Form hinzufügen"
-          onClick={() => pop("shapes")}
+          onClick={(e) => pop("shapes", e.currentTarget)}
         >
           <Shapes />
           <span>Form</span>
         </button>
-        {menu === "shapes" && (
-          <div className="popup shape-popup">
+        {menu === "shapes" && menuAnchor.current && (
+          <Floating
+            anchor={menuAnchor.current}
+            close={() => setMenu("")}
+            className="popup shape-popup"
+            label="Form auswählen"
+          >
             {Object.entries(shapeNames).map(([v, n]) => (
               <button key={v} onClick={() => add("shape", v as Shape)}>
                 {v === "ellipse" ? (
@@ -1216,7 +1373,7 @@ export function App({ initial }: { initial: Workspace }) {
                 {n}
               </button>
             ))}
-          </div>
+          </Floating>
         )}
       </div>
       <button
@@ -1256,6 +1413,17 @@ export function App({ initial }: { initial: Workspace }) {
       >
         <Table2 />
         <span>Tabelle</span>
+      </button>
+      <button
+        className="tool"
+        title="Diagramm hinzufügen"
+        onClick={(e) => {
+          setMapping(null);
+          setPicker({ anchor: e.currentTarget });
+        }}
+      >
+        <ChartLine />
+        <span>Diagramm</span>
       </button>
       {window.folioDesktop?.apps && (
         <>
@@ -1321,6 +1489,44 @@ export function App({ initial }: { initial: Workspace }) {
   );
   return (
     <>
+      {picker &&
+        (mapping && picker.table?.table ? (
+          <MapColumns
+            anchor={picker.anchor}
+            t={picker.table.table}
+            rows={mapping.rows}
+            cols={mapping.cols}
+            type={mapping.type}
+            initial={mapping.initial}
+            done={(m) =>
+              insertChart(mapping.type, m, mapping.rows, mapping.fixed)
+            }
+            close={closePicker}
+          />
+        ) : (
+          <ChartPicker
+            anchor={picker.anchor}
+            close={closePicker}
+            choose={chooseChart}
+          />
+        ))}
+      {editingChart?.chart && chartAnchor && (
+        <ChartPanel
+          key={editingChart.id}
+          anchor={chartAnchor}
+          c={editingChart.chart}
+          sourceLocked={doc.slides.some((sl) =>
+            sl.items.some(
+              (i) => i.id === editingChart.chart?.source?.table && i.locked,
+            ),
+          )}
+          field={panel?.field}
+          palette={doc.design?.palette}
+          update={(p) => patchChart(editingChart.id, p)}
+          close={() => setPanel(null)}
+          report={report}
+        />
+      )}
       <div
         className={"studio " + (liveMode ? "live" : "editor")}
         data-mode={liveMode ? "live" : "editor"}
@@ -1395,11 +1601,19 @@ export function App({ initial }: { initial: Workspace }) {
                 Live präsentieren
               </button>
               <div className="popup-host">
-                <IconButton title="Mehr" onClick={() => pop("more")}>
+                <IconButton
+                  title="Mehr"
+                  onClick={(e) => pop("more", e.currentTarget)}
+                >
                   <MoreHorizontal />
                 </IconButton>
-                {menu === "more" && (
-                  <div className="popup main-menu">
+                {menu === "more" && menuAnchor.current && (
+                  <Floating
+                    anchor={menuAnchor.current}
+                    close={() => setMenu("")}
+                    className="popup main-menu"
+                    label="Weitere Befehle"
+                  >
                     <button
                       disabled={!st.history.current.past.length}
                       onClick={() => {
@@ -1469,7 +1683,7 @@ export function App({ initial }: { initial: Workspace }) {
                         <Plus />
                       </IconButton>
                     </div>
-                  </div>
+                  </Floating>
                 )}
               </div>
             </div>
@@ -1571,6 +1785,7 @@ export function App({ initial }: { initial: Workspace }) {
                             }
                           : undefined
                       }
+                      onChartEdit={(id, field) => setPanel({ id, field })}
                       tableControls={tableControls}
                       uncovered={liveMode ? st.uncovered : undefined}
                       uncover={
@@ -1840,6 +2055,28 @@ export function App({ initial }: { initial: Workspace }) {
                 )}
                 {it && (
                   <>
+                    {it.chart && !it.locked && (
+                      <>
+                        <button
+                          onClick={() => {
+                            setContext(null);
+                            setPanel({ id: it.id });
+                          }}
+                        >
+                          Diagrammdaten bearbeiten
+                        </button>
+                        {it.chart.source && (
+                          <button
+                            onClick={() => {
+                              patchChart(it.id, { source: undefined });
+                              setContext(null);
+                            }}
+                          >
+                            Verbindung zur Tabelle lösen
+                          </button>
+                        )}
+                      </>
+                    )}
                     {context.hits.length > 1 && (
                       <details>
                         <summary>Element hier auswählen</summary>
@@ -1852,6 +2089,7 @@ export function App({ initial }: { initial: Workspace }) {
                               : {
                                   shape: obj.cover ? "Abdeckung" : "Form",
                                   ink: "Zeichnung",
+                                  chart: "Diagramm",
                                   table: "Tabelle",
                                   audio: "Audio",
                                   video: "Video",
@@ -2038,12 +2276,19 @@ export function App({ initial }: { initial: Workspace }) {
                   <div className="popup-host">
                     <IconButton
                       title="Dateiausgabe"
-                      onClick={() => pop("live-files")}
+                      onClick={(e) => pop("live-files", e.currentTarget)}
                     >
                       <MoreHorizontal />
                     </IconButton>
-                    {menu === "live-files" && (
-                      <div className="popup live-files">{fileActions}</div>
+                    {menu === "live-files" && menuAnchor.current && (
+                      <Floating
+                        anchor={menuAnchor.current}
+                        close={() => setMenu("")}
+                        className="popup live-files"
+                        label="Dateiausgabe"
+                      >
+                        {fileActions}
+                      </Floating>
                     )}
                   </div>
                   <IconButton title="Neue Folie" onClick={() => st.newSlide()}>

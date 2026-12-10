@@ -82,6 +82,16 @@ export function alterTracks(
   if (op === "duplicate") order.splice(selected.at(-1)! + 1, 0, ...selected);
   const parts =
     op === "delete" ? order.filter((i) => !selected.includes(i)) : order;
+  const key = axis === "rows" ? "rowIds" : "colIds",
+    keys = t[key];
+  if (keys) {
+    const seen = new Set<number>();
+    out[key] = parts.map((i) => {
+      if (i < 0 || seen.has(i)) return crypto.randomUUID();
+      seen.add(i);
+      return keys[i];
+    });
+  }
   out[axis] = parts.map((i) => tracks[i] ?? tracks[Math.max(0, at - 1)] ?? 1);
   const copy = (cell: TableCell, empty: boolean) =>
     empty ? { ...cell, text: "" } : { ...cell };

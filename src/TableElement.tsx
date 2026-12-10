@@ -1,3 +1,4 @@
+import { ChartColumnIncreasing, Plus } from "lucide-react";
 import { presentationKey } from "./board";
 import { clippedCells } from "./text-fit";
 import { gridStyle } from "./table-layout";
@@ -20,6 +21,7 @@ import { inRange, type Axis, type CellRange } from "./table-edit";
 import { TableEdges } from "./TableEdges";
 export type CellSelection = CellRange;
 export interface TableControls {
+  diagram?: (it: Item, anchor: HTMLElement) => void;
   live: boolean;
   cell: CellSelection | null;
   select: (
@@ -314,7 +316,9 @@ export function TableElement({
                   if (
                     !writable ||
                     editing === key ||
-                    (controls.live && presentationKey(e.key)) ||
+                    (controls.live &&
+                      !e.key.startsWith("Arrow") &&
+                      presentationKey(e.key)) ||
                     e.metaKey ||
                     e.ctrlKey ||
                     e.altKey ||
@@ -423,6 +427,27 @@ export function TableElement({
         >
           ↗
         </span>
+      )}
+      {writable && selected && controls.diagram && (
+        <button
+          className="table-chart"
+          style={
+            it.y > 60 && Math.abs(it.rotation % 360) < 5
+              ? {
+                  top: "auto",
+                  bottom: "calc(100% + 30 * var(--u))",
+                  right: "calc(35 * var(--u))",
+                }
+              : undefined
+          }
+          title="Diagramm aus Tabelle"
+          aria-label="Diagramm aus Tabelle"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => controls.diagram!(it, e.currentTarget)}
+        >
+          <ChartColumnIncreasing />
+          <Plus />
+        </button>
       )}
       {writable && selected && (
         <TableEdges

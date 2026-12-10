@@ -1637,3 +1637,17 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .readability-probe{position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;contain:layout style}
 
 .dialog-detail,.modal p[role="alert"]{white-space:pre-line;overflow-y:auto;max-height:42vh}
+
+.floating{position:fixed;right:auto;bottom:auto;z-index:100;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+.menu-commands{display:grid}.floating.lib-actions{display:grid;gap:0;min-width:175px}
+.image-frame{position:relative;width:100%;height:100%;overflow:hidden}
+.image-frame img{position:absolute;pointer-events:none}
+.image-frame.cropping{cursor:grab;outline:2px dashed var(--accent);outline-offset:-2px;touch-action:none}
+.crop-controls{position:absolute;right:2px;bottom:2px;display:flex;gap:2px;background:var(--panel);border-radius:4px;padding:2px}
+.crop-controls button{display:grid;place-items:center;padding:3px;color:var(--ink)}.crop-controls svg{width:17px;height:17px}
+.table-chart{--u:var(--screen-pixel,1px);position:absolute;z-index:5;right:calc(10 * var(--u));top:calc(4 * var(--u));height:calc(27 * var(--u));min-width:calc(37 * var(--u));padding:calc(3 * var(--u));gap:0;display:flex;background:var(--panel);color:var(--accent);border:1px solid var(--accent);border-radius:calc(5 * var(--u))}
+.table-chart svg{width:calc(17 * var(--u));height:100%}.table-chart svg+svg{width:calc(11 * var(--u))}
+.chart-picker{display:grid;grid-template-columns:repeat(2,minmax(88px,1fr));gap:3px;min-width:0}.chart-picker button{display:grid;place-items:center;justify-content:center;min-height:48px;gap:3px;padding:5px;font-size:12px}.chart-picker svg{width:24px;height:24px;color:var(--accent)}
+.chart-panel{width:340px;display:grid;gap:8px;padding:12px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 24px #121c152f;font-size:13px}.chart-panel header,.chart-panel label,.chart-colors,.chart-grid-actions,.chart-axes{display:flex;align-items:center;gap:5px}.chart-panel header{justify-content:space-between}.chart-panel input:not([type=checkbox]),.chart-panel select{min-width:0;width:100%;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:4px;padding:3px 4px}.chart-panel label>select,.chart-panel label>input:not([type=checkbox]){flex:1}.chart-grid{overflow:auto;max-height:160px}.chart-grid table{border-collapse:collapse}.chart-grid td{padding:1px}.chart-grid td input{min-width:72px!important}.chart-grid tr:first-child input{font-weight:bold}.chart-grid input[aria-invalid=true]{outline:2px solid #aa502e}.chart-panel svg{width:16px;height:16px}.chart-grid-actions button{font-size:11px;padding:1px;gap:0}.chart-axes label{min-width:0;flex:1;align-items:stretch;display:grid}.chart-colors{flex-wrap:wrap}.chart-colors input[type=color]{width:24px;height:24px;padding:1px}.chart-panel header button{min-height:28px}
+@media(any-pointer:coarse){.table-chart{height:calc(40 * var(--u));min-width:calc(44 * var(--u))}.chart-picker button{min-height:48px;min-width:88px}}
+.popup.floating,.context-menu.floating{width:max-content}.popup.shape-popup{width:178px;min-width:0}.floating button{max-width:100%}.chart-grid td{min-width:74px}

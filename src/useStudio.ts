@@ -1,4 +1,5 @@
 import { cleanLinks } from "./slide-transfer";
+import { syncCharts } from "./chart";
 import { syncLines } from "./connectors";
 import {
   stackItems,
@@ -242,6 +243,7 @@ export function useStudio(initial: Workspace) {
           }
         }
       }
+    syncCharts(d);
     syncLines(d);
     const globalIds = new Set(
       d.slides.flatMap((sl) =>

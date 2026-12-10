@@ -49,7 +49,7 @@ export function wrapCaption(
   const lines: string[] = [];
   for (const paragraph of text.replace(/\n$/, "").split("\n")) {
     let line = "";
-    for (const word of paragraph.split(/(\s+)/).filter(Boolean)) {
+    for (const word of paragraph.trimEnd().split(/(\s+)/).filter(Boolean)) {
       if (line && measure(line + word) > width) {
         lines.push(line.trimEnd());
         line = "";

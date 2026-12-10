@@ -19,3 +19,7 @@ Der allgemeine Browser-Build zeigt Anwendungen aus einer Desktopbibliothek über
 ## Runde 07
 
 Der Desktopimport großer Audio- und Videodateien benötigt die native Ressourcenverwaltung. Der SCORM-Pilot liefert seine eigenen Audio- und Videodateien mit. Tabellen und Verbindungen verwenden im Browser dieselbe Darstellung und Objektbearbeitung wie auf dem Mac.
+
+## Diagramme und Bildzuschnitt ab 0.9
+
+Die Browserfassung zeichnet Diagramme mit derselben lokalen SVG-Komponente wie die Mac-App. Folientabellen und Diagramme können auch ohne Netzverbindung erstellt und gemeinsam weiterbearbeitet werden. Die Schaltfläche mit Diagrammsymbol und Plus erscheint an der aktiven Tabelle. Die native Materialbibliothek und der Finder-Alias gehören zur Mac-Fassung.

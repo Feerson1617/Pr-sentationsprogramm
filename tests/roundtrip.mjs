@@ -175,8 +175,9 @@ try {
     buffer: Buffer.from(svg),
   });
   await p.locator(".paper [data-kind=image]").waitFor();
-  await p.getByLabel("Bildanpassung").selectOption("cover");
-  await p.getByLabel("Horizontaler Ausschnitt").fill("75");
+  await p.locator(".paper .image-frame").dblclick();
+  await p.getByTitle("Bildausschnitt vergrößern").click();
+  await p.getByTitle("Zuschnitt beenden").click();
   await geometry(560, 160, 590, 345);
   await click("Neue Folie");
   await pdfImport(fixture, "1", "items");
@@ -357,7 +358,10 @@ assert error<8,error`,
   await app.evaluate(({ dialog }, filePath) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath });
   }, downloadPath);
-  await article.getByRole("button", { name: "Projekt exportieren" }).click();
+  await p
+    .getByRole("menu", { name: "Projektaktionen" })
+    .getByRole("button", { name: "Projekt exportieren" })
+    .click();
   for (let i = 0; i < 100; i++) {
     if (
       await readFile(downloadPath).then(

@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { TableElement } from "./TableElement";
-import { ShapeLabel } from "./SlideView";
+import { ShapeLabel, TextBody } from "./SlideView";
 import { clippedCells, captionClipped } from "./text-fit";
 import { stackItems } from "./layers";
 import { outsideSlide } from "./geometry";
@@ -9,7 +9,9 @@ import { resolveLine } from "./connectors";
 import type { Doc, Item } from "./model";
 
 const checkItem = (it: Item) =>
-  !it.hidden && (it.kind === "table" || (it.kind === "shape" && !!it.html));
+  !it.hidden &&
+  (it.kind === "table" ||
+    ((it.kind === "shape" || it.kind === "text") && !!it.html));
 
 // Lay out only text-bearing tables and shapes at slide scale, including slides not currently open.
 export async function readabilityIssues(doc: Doc) {
@@ -38,6 +40,8 @@ export async function readabilityIssues(doc: Doc) {
             >
               {it.kind === "table" ? (
                 <TableElement it={it} />
+              ) : it.kind === "text" ? (
+                <TextBody it={it} editing={false} />
               ) : (
                 <ShapeLabel it={it} editing={false} />
               )}
@@ -77,7 +81,8 @@ export async function readabilityIssues(doc: Doc) {
           if (body && captionClipped(body))
             issues.push(
               slideName +
-                " · Formbeschriftung abgeschnitten („" +
+                (it.kind === "text" ? " · Textfeld" : " · Formbeschriftung") +
+                " abgeschnitten („" +
                 (body.textContent ?? "").trim().slice(0, 38) +
                 "“).",
             );

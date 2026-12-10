@@ -52,3 +52,7 @@ Der Pilot für 0.8.1 enthält eine beschriftete Verbindung und eine antippbare F
 ## 0.8.2
 
 Der Pilot benutzt dieselbe Tastenzuordnung wie die Mac-App. Im lokalen LMS-Testfenster wurden B, Punkt und T bei ausgewählter oder zuvor bearbeiteter Pfeilbeschriftung bedient. Der Text blieb erhalten. Doppelklick öffnete die direkte Eingabe. In der sauberen SCO-Ansicht waren die Editorhinweise ausgeblendet.
+
+## Diagramme im Piloten 0.9
+
+Der Pilot enthält ein lokales XY-Diagramm mit drei Messpunkten. Der Laufzeittest lädt das SCO in einen lokalen LMS-Rahmen und prüft die drei SVG-Punkte ohne Verbindungslinie. Alle benötigten Ressourcen liegen im Paket. Der Schulversuch im echten LMS bleibt offen.

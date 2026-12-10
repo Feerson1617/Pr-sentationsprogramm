@@ -1,5 +1,17 @@
 # Architektur
 
+## Diagramme und lokale Datenbindung ab 0.9
+
+Ein Diagramm ist ein gewöhnliches Folienobjekt mit optionalem Titel, Achsentexten, Serienfarben und einer Matrix aus Zeichenketten. Die erste Zeile enthält Überschriften. Originalschreibweise, ungültige Einträge, leere Werte und Null bleiben im Dokument unterscheidbar. Bei der Darstellung werden Zahlen streng interpretiert. Säulen und Balken beziehen die Nulllinie ein. Linien werden an fehlenden Punkten unterbrochen. XY-Punkte verwenden zwei numerische Skalen. Die Achsenberechnung skaliert Werte vor der Differenzbildung und unterstützt auch sehr unterschiedliche Größenordnungen.
+
+Erst die erste Verbindung ergänzt eine Tabelle um stabile Zeilen- und Spaltenkennungen. Eine Bindung besteht aus Tabellen-ID, X-Spalte, geordneten Messspalten und gegebenenfalls Kopfzeile und festen Messzeilen. Ohne feste Messzeilen umfasst sie auch später ergänzte Zeilen. Strukturänderungen erhalten bestehende Kennungen. Duplikate erhalten neue. Nach einem Dokumentbefehl aktualisiert Folio alle gebundenen Datenkopien im selben Undo-Schritt. Eine verschwundene Quelle oder X-Spalte löst die Bindung und erhält den letzten Datenstand. Wenn nur eine von mehreren Y-Spalten entfällt, bleiben die übrigen Spalten anhand ihrer Identität zugeordnet.
+
+Beim gemeinsamen Kopieren oder Folientransfer wird die Tabellen-ID mit abgebildet. Ein isoliert in ein anderes Projekt übernommenes Diagramm enthält seine eigenen Daten. Die bestehende Infrastruktur übernimmt Gruppierung, Ebenen, Transformation, lokale Versionen und Live-Kopien. Editor, Präsentation, Browser, Offline-SCO, PDF und Katalogvorschaubild verwenden dieselbe SVG-Darstellung. Nur die kleine Katalogminiatur wird gerastert. Es gibt keine neue Netzwerkverbindung und keine zusätzliche Diagrammbibliothek.
+
+## Auswahlmenüs und Bilder
+
+Die gemeinsame Komponente `Floating` platziert Menüs außerhalb der abschneidenden Seitenleiste im aktuellen Dialog, Vollbild oder Dokument. Sie berücksichtigt den sichtbaren Ausschnitt bei Zoom, Scrollen und Fensteränderungen. Bei Platzmangel wechselt die Ausrichtung, große Listen bleiben innerhalb des Fensters scrollbar. Bild- und Werkzeugschaltflächen tragen deutsche Titellabels für die nativen Maus-Hinweise. Bei Bildern speichern `cropX`, `cropY` und der optionale `cropZoom` den nichtdestruktiven Ausschnitt. Fehlender Zoom entspricht Faktor eins. Bestehende Anpassungen und PDF-Quellen bleiben gültig. Eine separate Vorschauversion ermöglicht die Aktualisierung abgeleiteter Katalogbilder ohne Umschreiben persönlicher Projekte.
+
 ## Textdarstellung und Unterrichtsbereitschaft
 
 Die optionale Formeigenschaft `verticalAlign` speichert `top`, `middle` oder `bottom`. Fehlt sie, zentriert der Renderer die Beschriftung. Bibliotheksminiaturen brechen Beschriftungen in der verfügbaren Breite um und drehen den Text von Verbindungen unabhängig vom Linienwinkel zurück. Der versionierte Katalog baut seine Vorschaubilder aus den Projektdateien neu auf.

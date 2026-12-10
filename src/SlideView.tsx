@@ -1,3 +1,4 @@
+import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
 import { captionClipped } from "./text-fit";
 import { labelBox } from "./shape-label";
@@ -9,6 +10,7 @@ import {
   vertices,
   arrowTip,
 } from "./connectors";
+import { ChartArt } from "./ChartArt";
 import { TableElement, type TableControls } from "./TableElement";
 import { LocalPlayback } from "./LocalPlayback";
 import { DocumentCamera } from "./camera/DocumentCamera";
@@ -142,18 +144,20 @@ function ShapeArt({ it }: { it: Item }) {
     </svg>
   );
 }
-function TextBody({
+export function TextBody({
   it,
   editing,
   onInput,
   onFinish,
   caretEnd = false,
+  editorMarks = false,
 }: {
   it: Item;
   editing: boolean;
   onInput?: (html: string) => void;
   onFinish?: () => void;
   caretEnd?: boolean;
+  editorMarks?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -174,81 +178,10 @@ function TextBody({
       window.getSelection()?.addRange(range);
     }
   }, [it.id, editing]);
-  return (
-    <div
-      ref={ref}
-      className="text-body"
-      contentEditable={editing}
-      suppressContentEditableWarning
-      role={editing ? "textbox" : undefined}
-      aria-label={
-        editing
-          ? it.kind === "shape"
-            ? "Formbeschriftung"
-            : "Text auf der Folie"
-          : undefined
-      }
-      onPaste={(e) => {
-        if (editing) {
-          e.preventDefault();
-          document.execCommand(
-            "insertText",
-            false,
-            e.clipboardData.getData("text/plain"),
-          );
-        }
-      }}
-      onInput={(e) => {
-        if (editing)
-          onInput?.(
-            it.kind === "shape" &&
-              !e.currentTarget.textContent?.trim() &&
-              !e.currentTarget.innerText.trim()
-              ? ""
-              : cleanHTML(e.currentTarget.innerHTML),
-          );
-      }}
-      onBlur={onFinish}
-      style={{
-        fontFamily:
-          JSON.stringify(it.font || "DM Sans") +
-          ', "STIX Two Text", sans-serif',
-        fontSize: it.size ?? (it.kind === "shape" ? 26 : undefined),
-        fontWeight: it.weight,
-        lineHeight: it.leading,
-        color: it.color,
-        background: it.kind === "shape" ? undefined : it.fill,
-        textAlign: it.align ?? (it.kind === "shape" ? "center" : undefined),
-      }}
-    />
-  );
-}
-interface ShapeEditing {
-  selected: boolean;
-  id: string | null;
-  seed: boolean;
-  start: (id: string) => void;
-  input: (id: string, html: string) => void;
-  finish: () => void;
-  select: (id: string) => void;
-}
-export function ShapeLabel({
-  it,
-  editing,
-  controls,
-  editorMarks = false,
-}: {
-  it: Item;
-  editing: boolean;
-  editorMarks?: boolean;
-  controls?: ShapeEditing;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
-  const box = labelBox(it);
   useLayoutEffect(() => {
-    const el = ref.current,
-      body = el?.firstElementChild;
+    const body = ref.current,
+      el = body?.parentElement;
     if (!editorMarks || !el || !(body instanceof HTMLElement)) return;
     const check = () => setOverflow(captionClipped(body));
     check();
@@ -273,8 +206,90 @@ export function ShapeLabel({
     editorMarks,
   ]);
   return (
+    <>
+      <div
+        ref={ref}
+        className="text-body"
+        contentEditable={editing}
+        suppressContentEditableWarning
+        role={editing ? "textbox" : undefined}
+        aria-label={
+          editing
+            ? it.kind === "shape"
+              ? "Formbeschriftung"
+              : "Text auf der Folie"
+            : undefined
+        }
+        onPaste={(e) => {
+          if (editing) {
+            e.preventDefault();
+            document.execCommand(
+              "insertText",
+              false,
+              e.clipboardData.getData("text/plain"),
+            );
+          }
+        }}
+        onInput={(e) => {
+          if (editing)
+            onInput?.(
+              it.kind === "shape" &&
+                !e.currentTarget.textContent?.trim() &&
+                !e.currentTarget.innerText.trim()
+                ? ""
+                : cleanHTML(e.currentTarget.innerHTML),
+            );
+        }}
+        onBlur={onFinish}
+        style={{
+          fontFamily:
+            JSON.stringify(it.font || "DM Sans") +
+            ', "STIX Two Text", sans-serif',
+          fontSize: it.size ?? (it.kind === "shape" ? 26 : undefined),
+          fontWeight: it.weight,
+          lineHeight: it.leading,
+          color: it.color,
+          background: it.kind === "shape" ? undefined : it.fill,
+          textAlign: it.align ?? (it.kind === "shape" ? "center" : undefined),
+        }}
+      />
+      {editorMarks && overflow && !editing && (
+        <span
+          className="label-overflow"
+          title="Text abgeschnitten. Zum Bearbeiten doppelklicken oder den Rahmen vergrößern."
+          aria-label={
+            it.kind === "text" ? "Textfeld gekürzt" : "Beschriftung gekürzt"
+          }
+        >
+          …
+        </span>
+      )}
+    </>
+  );
+}
+interface ShapeEditing {
+  selected: boolean;
+  id: string | null;
+  seed: boolean;
+  start: (id: string) => void;
+  input: (id: string, html: string) => void;
+  finish: () => void;
+  select: (id: string) => void;
+}
+export function ShapeLabel({
+  it,
+  editing,
+  controls,
+  editorMarks = false,
+}: {
+  it: Item;
+  editing: boolean;
+  editorMarks?: boolean;
+  controls?: ShapeEditing;
+}) {
+  const box = labelBox(it);
+  return (
     <div
-      ref={ref}
       className={"shape-label" + (isLine(it) ? " line-label" : "")}
       style={{
         justifyContent:
@@ -293,19 +308,11 @@ export function ShapeLabel({
       <TextBody
         it={it}
         editing={editing}
+        editorMarks={editorMarks}
         caretEnd={controls?.seed}
         onInput={(html) => controls?.input(it.id, html)}
         onFinish={controls?.finish}
       />
-      {editorMarks && overflow && !editing && (
-        <span
-          className="label-overflow"
-          title="Beschriftung länger als die Fläche. Zum Lesen oder Ändern doppelklicken oder die Form vergrößern."
-          aria-label="Beschriftung gekürzt"
-        >
-          …
-        </span>
-      )}
     </div>
   );
 }
@@ -319,6 +326,7 @@ export function SlideSurface({
   boardInput,
   onLink,
   tableControls,
+  onChartEdit,
   uncovered = [],
   uncover,
   editorMarks = false,
@@ -340,6 +348,7 @@ export function SlideSurface({
   };
   onLink?: (id: string) => void;
   tableControls?: TableControls;
+  onChartEdit?: (id: string, field?: string) => void;
   uncovered?: string[];
   uncover?: (id: string) => void;
   editorMarks?: boolean;
@@ -808,7 +817,15 @@ export function SlideSurface({
                   shapeEditing?.select(it.id);
                 down(e, it);
               }}
-              onDoubleClick={() => {
+              onDoubleClick={(e) => {
+                if (it.chart && !it.locked && !boardInput)
+                  onChartEdit?.(
+                    it.id,
+                    document
+                      .elementFromPoint(e.clientX, e.clientY)
+                      ?.closest("[data-field]")
+                      ?.getAttribute("data-field") ?? undefined,
+                  );
                 if (edit && it.kind === "text" && !it.locked)
                   edit.setEditing(it.id);
                 if (
@@ -833,12 +850,15 @@ export function SlideSurface({
                 {it.kind === "text" ? (
                   <TextBody
                     it={it}
+                    editorMarks={editorMarks}
                     editing={edit?.editing === it.id}
                     onInput={(html) => edit?.text(it.id, html)}
                     onFinish={() => {
                       if (edit?.editing === it.id) edit.setEditing(null);
                     }}
                   />
+                ) : it.kind === "chart" ? (
+                  <ChartArt it={it} palette={doc.design?.palette} />
                 ) : it.kind === "table" ? (
                   <TableElement
                     editorMarks={editorMarks}
@@ -853,14 +873,13 @@ export function SlideSurface({
                     controls={boardInput ? undefined : tableControls}
                   />
                 ) : it.kind === "image" ? (
-                  <img
+                  <ImageFrame
+                    it={it}
                     src={doc.media[it.asset!]}
-                    draggable={false}
-                    alt=""
-                    style={{
-                      objectFit: it.fit,
-                      objectPosition: `${it.cropX ?? 50}% ${it.cropY ?? 50}%`,
-                    }}
+                    editable={!!edit && !boardInput}
+                    commit={(values) =>
+                      edit?.transform(new Map([[it.id, values]]))
+                    }
                   />
                 ) : (it.kind === "audio" || it.kind === "video") && it.app ? (
                   <LocalPlayback

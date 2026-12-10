@@ -43,11 +43,20 @@ export function validDesign(d: Design) {
 export function styleItem(it: Item, d?: Design) {
   if (!d || it.locked) return it;
   const keys =
-    it.kind === "text" || it.kind === "table"
-      ? (["font", "size", "color"] as const)
-      : it.kind === "shape"
-        ? (["fill", "stroke", "strokeWidth", "font", "size", "color"] as const)
-        : [];
+    it.kind === "chart"
+      ? (["font", "color"] as const)
+      : it.kind === "text" || it.kind === "table"
+        ? (["font", "size", "color"] as const)
+        : it.kind === "shape"
+          ? ([
+              "fill",
+              "stroke",
+              "strokeWidth",
+              "font",
+              "size",
+              "color",
+            ] as const)
+          : [];
   for (const key of keys as (keyof Design)[])
     if (d[key] !== undefined) Object.assign(it, { [key]: d[key] });
   return it;

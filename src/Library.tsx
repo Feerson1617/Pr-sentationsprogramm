@@ -1,3 +1,4 @@
+import { Floating } from "./Floating";
 import { useState } from "react";
 import {
   FolderOpen,
@@ -58,6 +59,7 @@ export function Library({
     [search, setSearch] = useState(""),
     [view, setView] = useState<"all" | "star" | "recent">("all"),
     [menu, setMenu] = useState("");
+  const [actionAnchor, setActionAnchor] = useState<HTMLElement | null>(null);
   const [opening, setOpening] = useState("");
   async function show(id: string) {
     setOpening(id);
@@ -568,12 +570,20 @@ export function Library({
             </IconButton>
             <IconButton
               title="Projektaktionen"
-              onClick={() => setMenu(menu === e.doc.id ? "" : e.doc.id)}
+              onClick={(ev) => {
+                setActionAnchor(ev.currentTarget);
+                setMenu(menu === e.doc.id ? "" : e.doc.id);
+              }}
             >
               <MoreHorizontal />
             </IconButton>
-            {menu === e.doc.id && (
-              <div className="lib-actions">
+            {menu === e.doc.id && actionAnchor && (
+              <Floating
+                className="popup lib-actions"
+                anchor={actionAnchor}
+                close={() => setMenu("")}
+                label="Projektaktionen"
+              >
                 <button
                   onClick={() => void action(e.doc, "rename").catch(error)}
                 >
@@ -608,7 +618,7 @@ export function Library({
                 >
                   Löschen
                 </button>
-              </div>
+              </Floating>
             )}
           </article>
         ))}

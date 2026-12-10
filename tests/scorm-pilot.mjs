@@ -102,6 +102,7 @@ try {
   )
     await next.tap();
   await sco.getByTitle("Werkzeuge ausblenden").tap();
+  const chart=sco.locator(".paper [data-item=pilot-diagramm] svg[data-chart-type=scatter]");await chart.waitFor();assert.equal(await chart.locator("circle").count(),3);assert.equal(await chart.locator("path").count(),0);console.log("PASS Offline-SCO zeichnet drei XY-Messwerte und einen durchsuchbaren SVG-Titel.");
   const cover = sco.locator(".paper [data-item=pilot-aufdecken]");
   await cover.tap();
   await cover.waitFor({ state: "hidden" });

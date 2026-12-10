@@ -62,3 +62,9 @@ test("Vertikale Formausrichtung übersteht Dokument-, Vorlagen- und Formattransf
     }),
   );
 });
+
+test("082-04 · Nachgestellte Leerzeichen erzeugen keine zusätzliche Zeile", () => {
+  const width = (s: string) => s.length;
+  assert.deepEqual(wrapCaption("ABC   ", 3, width), ["ABC"]);
+  assert.deepEqual(wrapCaption("ABC  \n\nDEF", 3, width), ["ABC", "", "DEF"]);
+});

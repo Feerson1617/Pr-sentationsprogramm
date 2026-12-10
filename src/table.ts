@@ -9,6 +9,8 @@ export type TableData = {
   rows: number[];
   cols: number[];
   cells: TableCell[][];
+  rowIds?: string[];
+  colIds?: string[];
 };
 export const tableLimit = 64,
   cellTextLimit = 16384;
@@ -24,6 +26,17 @@ export function makeTable(rows: number, cols: number): TableData {
     ),
   };
 }
+function validIds(keys: string[] | undefined, n: number) {
+  return (
+    keys === undefined ||
+    (Array.isArray(keys) &&
+      keys.length === n &&
+      new Set(keys).size === n &&
+      keys.every(
+        (k) => typeof k === "string" && k.length > 0 && k.length <= 512,
+      ))
+  );
+}
 export function validTable(t: TableData | undefined) {
   const weights = (w: number[]) =>
     Array.isArray(w) &&
@@ -33,6 +46,8 @@ export function validTable(t: TableData | undefined) {
     !!t &&
     weights(t.rows) &&
     weights(t.cols) &&
+    validIds(t.rowIds, t.rows.length) &&
+    validIds(t.colIds, t.cols.length) &&
     Array.isArray(t.cells) &&
     t.cells.length === t.rows.length &&
     t.cells.every(
@@ -64,6 +79,11 @@ export function structure(
     at =
       Math.max(0, Math.min(index, out[axis].length - 1)) +
       (delta === 1 ? 1 : 0);
+  const keys = axis === "rows" ? out.rowIds : out.colIds;
+  if (keys) {
+    if (delta === 1) keys.splice(at, 0, crypto.randomUUID());
+    else keys.splice(at, 1);
+  }
   if (delta === 1) out[axis].splice(at, 0, 1);
   else out[axis].splice(at, 1);
   if (axis === "rows") {
@@ -207,10 +227,12 @@ export function pasteCells(
   const out = structuredClone(t);
   while (out.cols.length < c + cols) {
     out.cols.push(1);
+    out.colIds?.push(crypto.randomUUID());
     for (const row of out.cells) row.push({ text: "" });
   }
   while (out.rows.length < r + block.length) {
     out.rows.push(1);
+    out.rowIds?.push(crypto.randomUUID());
     out.cells.push(out.cols.map(() => ({ text: "" })));
   }
   block.forEach((row, i) =>

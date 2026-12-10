@@ -11,7 +11,7 @@ import { nativeScreenshot } from "./native-screenshot.mjs";
 
 const [bundle, phase = "nachher"] = process.argv.slice(2),
   before = phase === "vorher",
-  out = resolve("evidence/runde082", phase);
+  out = resolve(process.env.FOLIO_EVIDENCE ?? join("evidence/runde082", phase));
 const profile = await mkdtemp(join(tmpdir(), "folio-082-")),
   root = join(profile, "Material");
 await mkdir(root);

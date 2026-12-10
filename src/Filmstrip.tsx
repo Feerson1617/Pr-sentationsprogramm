@@ -61,6 +61,7 @@ export function Filmstrip({
         {doc.slides.map((s, n) => (
           <button
             key={s.id}
+            title={"Folie " + (n + 1) + " · " + s.name}
             data-slide={n}
             className={
               "thumb" +
