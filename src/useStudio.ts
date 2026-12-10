@@ -216,6 +216,7 @@ export function useStudio(initial: Workspace) {
     };
     fn(d);
     cleanLinks(d);
+    syncCharts(d);
     const original = new Map(
       current.slides.flatMap((sl) =>
         sl.items.map((it) => [it.id, it] as const),
@@ -243,7 +244,6 @@ export function useStudio(initial: Workspace) {
           }
         }
       }
-    syncCharts(d);
     syncLines(d);
     const globalIds = new Set(
       d.slides.flatMap((sl) =>

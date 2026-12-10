@@ -1,5 +1,13 @@
 # Architektur
 
+## Gemeinsame Diagrammgrenzen und Zuordnung ab 0.9.1
+
+Die Vorschau verwendet die gespeicherten Objektmaße. Die gemeinsame Geometrie prüft bei jedem Ziehvorschlag Breite, Höhe und Platz für die Legende. Dieselbe Regel gilt beim Einlesen und Übernehmen einer Änderung. Der Transformationspfad verwendet den gegenüberliegenden Anker der tatsächlichen Auswahl auch bei Drehung, Gruppen und magnetischer Ausrichtung. Beim verkleinerten Folientransfer begrenzen Diagramme den Maßstab ihrer Gruppe. Der Gruppenmittelpunkt wird in die Zielfolie projiziert.
+
+Die Datenbindung hält X-Spalte, Reihen und gegebenenfalls Kopfzeile und Messbereich über stabile Kennungen. Nach dem Entfernen der Kopfzeile entfernt die Synchronisation den Verweis und übernimmt die letzten Überschriften anhand der Spaltenkennungen. Ein neu zugeordneter Bereich ersetzt nur die Bindung und den Datenstand desselben Diagrammobjekts. Alte Linien mit explizit gespeicherter kategorialer Achse behalten diese. Neue Dokumente können automatische, numerische oder kategoriale X-Achsen ausdrücklich unterscheiden.
+
+Editor, Live-Betrieb, Bibliotheksvorschau und PDF verwenden dieselbe SVG-Darstellung. Eindeutige Einheiten in runden oder eckigen Klammern werden verglichen. Es gibt keine automatische Umrechnung. Die Auswahl der Einheit verändert die Darstellung, sämtliche Quelldaten bleiben erhalten. Für die Zahl der dargestellten Reihen reserviert die Legende Platz. Unleserlich helle oder zu ähnliche Reihenfarben erhalten kontrastierende Ersatzfarben auf dem weißen Diagrammhintergrund.
+
 ## Diagramme und lokale Datenbindung ab 0.9
 
 Ein Diagramm ist ein gewöhnliches Folienobjekt mit optionalem Titel, Achsentexten, Serienfarben und einer Matrix aus Zeichenketten. Die erste Zeile enthält Überschriften. Originalschreibweise, ungültige Einträge, leere Werte und Null bleiben im Dokument unterscheidbar. Bei der Darstellung werden Zahlen streng interpretiert. Säulen und Balken beziehen die Nulllinie ein. Linien werden an fehlenden Punkten unterbrochen. XY-Punkte verwenden zwei numerische Skalen. Die Achsenberechnung skaliert Werte vor der Differenzbildung und unterstützt auch sehr unterschiedliche Größenordnungen.

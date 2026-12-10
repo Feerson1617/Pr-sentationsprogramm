@@ -2,7 +2,11 @@ import { Fragment } from "react";
 import {
   numberValue,
   chartNames,
-  chartColor,
+  contrastOnWhite,
+  chartColors,
+  displayedSeries,
+  numericX,
+  legendLayout,
   axisScale,
   formatNumber,
 } from "./chart";
@@ -11,30 +15,30 @@ const short = (s: string, n: number) =>
   s.length <= n ? s : s.slice(0, Math.max(1, n - 1)) + "…";
 export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
   const c = it.chart!,
-    w = Math.max(220, it.w),
-    h = Math.max(160, it.h),
+    w = it.w,
+    h = it.h,
     f = Math.max(11, Math.min(23, w / 33, h / 18)),
     line = c.type === "line",
     scatter = c.type === "scatter",
     bar = c.type === "bar",
-    numeric = scatter || (line && c.numeric);
-  const [head, ...rows] = c.data,
-    series = head.slice(1).map((v, i) => v || "Reihe " + (i + 1)),
-    legend = c.legend ?? series.length > 1;
-  const xLabel = c.xLabel ?? head[0],
-    yLabel =
-      c.yLabel ??
-      (series.length === 1
-        ? head[1]
-        : head[1]?.match(/\(([^()]*)\)\s*$/)?.[1] &&
-            head
-              .slice(1)
-              .every((s) => s.endsWith(head[1].slice(head[1].lastIndexOf("("))))
-          ? head[1].slice(head[1].lastIndexOf("(") + 1, -1)
-          : "");
-  const legendCols = Math.max(1, Math.floor(w / (f * 9))),
-    shown = legend ? Math.min(series.length, legendCols * 2) : 0,
-    nLegend = Math.ceil(shown / legendCols);
+    numeric = scatter || (line && numericX(c));
+  const selection = displayedSeries(c),
+    keys = [0, ...selection.indices.map((k) => k + 1)],
+    colors = chartColors(c, palette),
+    [head, ...rows] = c.data.map((row) => keys.map((k) => row[k])),
+    series = head
+      .slice(1)
+      .map((v, i) => v || "Reihe " + (1 + selection.indices[i])),
+    layout = legendLayout(c, w),
+    xLabel = c.xLabel ?? head[0],
+    yLabel = selection.mixed
+      ? selection.unit
+      : (c.yLabel ??
+        (series.length === 1
+          ? head[1]
+          : selection.units.length === 1
+            ? selection.unit
+            : ""));
   const left = bar
       ? Math.min(
           w * 0.35,
@@ -49,7 +53,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
       : f * 5.2 + (yLabel ? f : 0),
     right = w - f * 1.6;
   const top = f * (c.title ? 2.45 : 1.15),
-    bottom = h - f * (2 + Number(!!(bar ? yLabel : xLabel)) + nLegend * 1.2);
+    bottom = h - f * (2 + Number(!!(bar ? yLabel : xLabel))) - layout.height;
   const pw = right - left,
     ph = bottom - top,
     n = rows.length,
@@ -94,7 +98,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
       data-chart-type={c.type}
       fontFamily={it.font ?? "sans-serif"}
       fontSize={f}
-      fill={it.color}
+      fill={contrastOnWhite(it.color) >= 4.5 ? it.color : "#24342d"}
     >
       <rect width={w} height={h} fill="#ffffff" rx={Math.min(8, f / 2)} />
       {c.title && (
@@ -183,7 +187,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
             ),
           )}
       {series.map((name, k) => {
-        const color = chartColor(c, k, palette),
+        const color = colors[selection.indices[k]],
           points = rows.map((r, i) => {
             const v = numberValue(r[k + 1]);
             return v === null || (numeric && numberValue(r[0]) === null)
@@ -203,7 +207,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
           })
           .join(" ");
         return (
-          <g key={k} data-series={k} fill={color}>
+          <g key={k} data-series={selection.indices[k]} fill={color}>
             {line && (
               <path
                 d={path}
@@ -211,6 +215,9 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
                 stroke={color}
                 strokeWidth={f * 0.17}
                 strokeLinejoin="round"
+                strokeDasharray={
+                  k >= 6 ? [f * (1 + (k % 3)), f * 0.35].join(" ") : undefined
+                }
               />
             )}
             {points.map((p, i) => {
@@ -231,26 +238,45 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
                   </circle>
                 );
               const band = ((bar ? rh : cw) * 0.76) / series.length;
-              return bar ? (
-                <rect
-                  key={i}
-                  x={Math.min(bx(0), bx(p.v))}
-                  width={Math.abs(bx(0) - bx(p.v))}
-                  y={top + rh * (i + 0.12) + k * band}
-                  height={band * 0.94}
-                >
-                  {hint}
-                </rect>
-              ) : (
-                <rect
-                  key={i}
-                  x={left + cw * (i + 0.12) + k * band}
-                  width={band * 0.94}
-                  y={Math.min(y(0), p.y)}
-                  height={Math.abs(y(0) - p.y)}
-                >
-                  {hint}
-                </rect>
+              const dx = left + cw * (i + 0.12) + k * band,
+                dy = top + rh * (i + 0.12) + k * band;
+              return (
+                <Fragment key={i}>
+                  {p.v === 0 && (
+                    <line
+                      data-zero=""
+                      x1={bar ? bx(0) : dx}
+                      x2={bar ? bx(0) : dx + band * 0.94}
+                      y1={bar ? dy : y(0)}
+                      y2={bar ? dy + band * 0.94 : y(0)}
+                      stroke={color}
+                      strokeWidth={1.5}
+                    >
+                      {hint}
+                    </line>
+                  )}
+                  {bar ? (
+                    <rect
+                      key={i}
+                      x={Math.min(bx(0), bx(p.v))}
+                      width={Math.abs(bx(0) - bx(p.v))}
+                      y={top + rh * (i + 0.12) + k * band}
+                      height={band * 0.94}
+                    >
+                      {hint}
+                    </rect>
+                  ) : (
+                    <rect
+                      key={i}
+                      x={left + cw * (i + 0.12) + k * band}
+                      width={band * 0.94}
+                      y={Math.min(y(0), p.y)}
+                      height={Math.abs(y(0) - p.y)}
+                    >
+                      {hint}
+                    </rect>
+                  )}
+                </Fragment>
               );
             })}
           </g>
@@ -275,30 +301,34 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
           </text>
         ) : null,
       )}
-      {series.slice(0, shown).map((s, k) => {
-        const width = w / Math.min(legendCols, shown),
-          x = 6 + (k % legendCols) * width,
+      {series.slice(0, layout.count).map((s, k) => {
+        const width = w / layout.cols,
+          x = 5 + (k % layout.cols) * width,
           y =
-            h - (nLegend - 1 - Math.floor(k / legendCols)) * f * 1.2 - f * 0.35;
+            h -
+            (layout.rows - 1 - Math.floor(k / layout.cols)) *
+              layout.lineHeight -
+            4,
+          font = layout.font,
+          cap = Math.max(4, Math.floor((width - font - 9) / (font * 0.64))),
+          label =
+            s.length <= cap
+              ? s
+              : short(selection.indices[k] + 1 + "·" + s, cap);
         return (
-          <Fragment key={k}>
+          <g key={k} data-legend={selection.indices[k]}>
             <rect
               x={x}
-              y={y - f * 0.7}
-              width={f * 0.7}
-              height={f * 0.7}
-              fill={chartColor(c, k, palette)}
+              y={y - font * 0.72}
+              width={font * 0.72}
+              height={font * 0.72}
+              fill={colors[selection.indices[k]]}
             />
-            <text x={x + f} y={y} fontSize={f * 0.85}>
+            <text x={x + font} y={y} fontSize={font}>
               {title(s)}
-              {short(
-                k === shown - 1 && series.length > shown
-                  ? s + " +" + (series.length - shown)
-                  : s,
-                Math.floor(((width - f * 1.4) / f) * 1.8),
-              )}
+              {label}
             </text>
-          </Fragment>
+          </g>
         );
       })}
     </svg>

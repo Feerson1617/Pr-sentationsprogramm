@@ -119,7 +119,14 @@ export function ImageFrame({
       }}
       onPointerMove={(e) => {
         const v = offset(e);
-        if (v) setPreview(v);
+        if (v && drag.current)
+          setPreview(
+            Math.abs(v.cropX - drag.current.cx) +
+              Math.abs(v.cropY - drag.current.cy) >
+              0.001
+              ? v
+              : null,
+          );
       }}
       onPointerUp={(e) => {
         const d = drag.current,
@@ -144,7 +151,7 @@ export function ImageFrame({
         alt=""
         draggable={false}
         style={{
-          objectFit: cropping ? "cover" : it.fit,
+          objectFit: preview ? "cover" : it.fit,
           objectPosition: cx + "% " + cy + "%",
           width: zoom * 100 + "%",
           height: zoom * 100 + "%",

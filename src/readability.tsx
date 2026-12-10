@@ -8,9 +8,11 @@ import { outsideSlide } from "./geometry";
 import { resolveLine } from "./connectors";
 import type { Doc, Item } from "./model";
 
+import { displayedSeries, legendLayout } from "./chart";
 const checkItem = (it: Item) =>
   !it.hidden &&
   (it.kind === "table" ||
+    it.kind === "chart" ||
     ((it.kind === "shape" || it.kind === "text") && !!it.html));
 
 // Lay out only text-bearing tables and shapes at slide scale, including slides not currently open.
@@ -42,7 +44,7 @@ export async function readabilityIssues(doc: Doc) {
                 <TableElement it={it} />
               ) : it.kind === "text" ? (
                 <TextBody it={it} editing={false} />
-              ) : (
+              ) : it.kind === "chart" ? null : (
                 <ShapeLabel it={it} editing={false} />
               )}
             </div>
@@ -57,7 +59,37 @@ export async function readabilityIssues(doc: Doc) {
       let tableNumber = 0;
       for (const [n, it] of relevant.entries()) {
         const element = host.children[n] as HTMLElement;
-        if (it.kind === "table") {
+        if (it.kind === "chart" && it.chart) {
+          const c = it.chart,
+            info = displayedSeries(c),
+            layout = legendLayout(c, it.w),
+            title = slideName + " · " + (c.title || "Diagramm"),
+            capacity = Math.max(
+              4,
+              Math.floor(
+                (it.w / layout.cols - layout.font - 9) / (layout.font * 0.64),
+              ),
+            );
+          if (outsideSlide(it, doc.width, doc.height))
+            issues.push(title + " ragt über den Folienrand.");
+          if (info.mixed)
+            issues.push(
+              title +
+                " zeigt " +
+                info.indices.length +
+                " von " +
+                (c.data[0].length - 1) +
+                " Reihen mit passender Einheit. Die Auswahl lässt sich in den Diagrammdaten ändern.",
+            );
+          if (
+            layout.count &&
+            info.indices.some((i) => c.data[0][i + 1].length > capacity)
+          )
+            issues.push(
+              title +
+                " · Lange Legendennamen sind gekürzt und nummeriert. Für die Projektion gegebenenfalls das Diagramm verbreitern oder weniger Reihen auswählen.",
+            );
+        } else if (it.kind === "table") {
           const tableName = slideName + " · Tabelle " + ++tableNumber;
           if (outsideSlide(it, doc.width, doc.height))
             issues.push(tableName + " ragt über den Folienrand.");

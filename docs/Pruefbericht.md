@@ -1,4 +1,35 @@
-# Prüfbericht zu Folio 0.9.0
+# Prüfbericht zu Folio 0.9.1
+
+## Ergebnis der Stabilisierung
+
+Geprüft wurde auf dem MacBook Air M1 gegen den veröffentlichten Ausgangsstand `5e33308bede08a9c6fdbe78b390ea8581e40257c` und die anschließend bereitgestellte native App 0.9.1. Die sechs neuen Sollabweichungen traten vor der Änderung sowohl im unabhängigen Prüfsatz als auch im laufenden Programm auf. Die Aufnahmen zeigen ausschließlich Testmaterial. Alle App-Starts für die Abnahme verwendeten getrennte Profile und Bibliotheken.
+
+| Unabhängiger Fall | Vor der Änderung | Nach der Änderung im nativen Fenster |
+| --- | --- | --- |
+| 090-11 · Gedrehter Westgriff | Die Vorschau wurde 40,8 Punkte breit, der Endzustand sprang auf 220. Der Gegenanker wanderte um rund 172 Fensterpunkte. | Vorschau und Endzustand jeweils 220 × 300. Gemessene Abweichung des Gegenankers rund 0,016 Fensterpunkte. |
+| 090-12 · Import | Eine gültig eingelesene Datei behielt eine Objektfläche von 80 × 50 trotz größerer Darstellung. | Der eingelesene Rahmen misst 220 × 160. |
+| 090-13 · Kopfzeile löschen | Alle drei Beschriftungen verschwanden, der Verweis auf die gelöschte Zeile blieb erhalten. | Alle drei Beschriftungen einschließlich Einheiten blieben erhalten. Eine davon wurde neu beschriftet, gespeichert und per Undo zurückgesetzt. |
+| 090-14 · Erste Probe ohne Zahlenwert | „Probe A / fehlt“ wurde ungefragt zur Überschrift. | Die Zuordnung öffnet sich mit ausgeschalteter Überschriftenoption. Ein separater Einheitenversuch wechselte am vorhandenen Objekt zwischen °C und g und per Undo zurück. Bei einem direkt eingegebenen Datensatz bleibt der Name der einzeln angezeigten Reihe in der aktivierten Legende sichtbar. |
+| 090-15 · Säule wird Linie | Der mittlere X-Wert 1,5 lag zwischen 0 und 10 auf halber Strecke. | Er liegt bei 0,15 der Strecke. Eine bewusst kategoriale Achse blieb beim Rundgang durch alle vier Typen erhalten. |
+| 090-16 · Kleine Legende | Vier Namen und sechs verschiedene Farben bei sieben Reihen. | Alle sieben Namen und sieben verschiedene Farben sichtbar. Die PDF-Seite enthält alle sieben Namen als Text und die Grafik als Vektorpfade. Ein Nullwert trägt eine Markierung, ein fehlender Wert bleibt leer. |
+
+### Getrennte Prüfebenen
+
+- **Unabhängige Originalprüfungen.** 247 von 249 bestanden. Alle 17 Diagrammtests bestanden, vorher waren es 11 von 17. Die beiden roten historischen Diagnosen R08-01 und R08-A verlangen das frühere fehlerhafte Tabellenmaß bzw. eine unbeabsichtigte globale Vorlagenplatzierung. Beide Tests blieben unverändert. Die SVG-Strukturprüfung des Archivs verwendet einen JSX-Adapter. Ihre Ergebnisse wurden zusätzlich mit der nativen Darstellung verglichen.
+- **Lokale Modell- und Dateitests.** 234 bestanden. Die neue Abdeckung umfasst 16 Typwechsel in drei Achseneinstellungen, bis zu 63 Reihen, Grenzwerte bei Gruppen und Folientransfer sowie die Datenbindung nach Strukturänderungen. Vier Drehwinkel, acht Griffe, Einzelobjekte und gemischte Gruppen wurden mit magnetischen Zielen in drei Größenstufen geprüft.
+- **Native Bedienung.** Bei 18° Drehung wurden alle acht Griffe vergrößert und verkleinert. Die größte gemessene Abweichung des Gegenankers lag bei rund 0,025 Fensterpunkten. Die sieben Legendennamen lagen bei 1024 × 640 und 1280 × 718 vollständig im Diagramm. Zwei Klicks ab aktivierter eindeutiger Tabelle, Messwerteingabe während der Präsentation, Tabellenänderung, Undo/Redo, vollständiges Beenden und erneuter Start. Eine frühere Fassung mit Messwert 11,25 wurde über die Bibliothek als Kopie geöffnet und weiterbearbeitet. Das Ausgangsprojekt behielt 31,5. Der PDF-Export sowie die Vorschau wurden mit echten Dateien und Fensterausgaben geprüft.
+- **Menüs und Bilder.** Formen-, Haupt-, Kontext-, Bibliotheks- und Live-Dateimenü sowie Diagrammauswahl, Zuordnung und Datenbearbeitung wurden geöffnet und bedient. Das Viererraster hatte am Rand rund 220 × 121 Fensterpunkte, mit Zielen ab 103 × 53. Beim breiten Bestandsbild blieben Darstellungsart und Bilddaten nach unverändertem Öffnen und Schließen gleich. Ein anschließender echter Zuschnitt, Undo und Redo wurden verglichen. Getrennte PDF-Prüfungen bestätigten durchsuchbare Texte, Drehungen und Ausschnitte.
+- **Update und lokaler Pilot.** Über den Finder-Alias gestartet. Der Updateversuch 0.9.0 → 0.9.1 mit derselben Testbibliothek behielt unter anderem Projekt, Ordner, Favoriten, Materialpfad und Testeinstellung. Alle 301 Dateien des Produktivbuilds stimmen byteweise mit dem installierten App-Paket überein. Lokaler SCORM-1.2-Betrieb mit LMS-Simulation und emulierter Touch-Eingabe geprüft, einschließlich dreier XY-Messwerte und ohne externe Netzanforderung.
+
+### Grenzen und Auffälligkeiten
+
+Die Automation bestätigte den getroffenen Button, seinen Hilfetext und den Wechsel beim Verlassen. Das tatsächliche Erscheinen und Verschwinden der von macOS gezeichneten Tooltip-Sprechblase bleibt auf Wunsch offen. Physische Projektion, Smartboard, iPad und das Schul-LMS wurden in dieser Runde nicht als Gerätetest durchgeführt.
+
+Die 29 bisherigen Laufzeitsuiten wurden erneut ausgeführt. Beim Lastlauf mit 248 Testprojekten lief der dritte Live-Start einmal nach 90 Sekunden ins Zeitlimit. In zwei getrennten Wiederholungsläufen gelangen alle sechs Starts. Das Erstprotokoll bleibt erhalten. Aus dem einmaligen Zeitlimit lässt sich keine gesicherte Ursache ableiten.
+
+Das Sichtprüfungsarchiv enthält Vorher-/Nachher-Aufnahmen, echte Fensteraufzeichnungen, Vektor-PDFs und die Laufprotokolle. Die vollständige Lieferkennung steht in jeder COMMIT.txt. Frühere Prüfmengen, lokale Tests und unabhängige Tests überschneiden sich und werden getrennt ausgewiesen.
+
+## Historischer Prüfbericht zu Folio 0.9.0
 
 ## Ausgangslage
 

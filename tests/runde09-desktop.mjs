@@ -11,7 +11,7 @@ import { makeTable } from "../src/table.ts";
 const [phase = "A", bundle] = process.argv.slice(2);
 const top = await mkdtemp(join(tmpdir(), "folio-runde09-")),
   root = join(top, "Material"),
-  out = resolve("evidence/runde09", phase);
+  out = resolve(process.env.FOLIO_EVIDENCE_ROOT ?? "evidence/runde09", phase);
 await mkdir(root);
 await mkdir(out, { recursive: true });
 await writeFile(join(top, "material.json"), JSON.stringify({ root }));

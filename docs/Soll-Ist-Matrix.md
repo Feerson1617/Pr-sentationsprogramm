@@ -1,5 +1,17 @@
 # Folio · Soll-Ist-Matrix
 
+## Stabilisierung 0.9.1
+
+| Anforderung | Stand | Nachweis oder Grenze |
+| --- | --- | --- |
+| 090-11 und 090-12, Größenänderung und Import | A | Alle Griffe, Drehungen, Gruppen, Fangziele und Vorlagen im Modell. Im nativen Fenster blieben Vorschau und Endgröße am gedrehten Westgriff identisch. Import mit 80 × 50 ergab 220 × 160. |
+| 090-13 und 090-14, Quellen und Zuordnung | A | Gelöschte Überschrift, lokale Umbenennung und Undo im nativen Fenster. Die erste Probe mit „fehlt“ bleibt eine Datenzeile. Wechsel zwischen °C und g am selben Objekt geprüft. |
+| 090-15, Typwechsel | A | Nativer X-Abstand 0,15 für den mittleren Messpunkt. Bewusst kategorialer Abstand 0,5 blieb erhalten. Alle Typwechsel im Modell geprüft. |
+| 090-16, Legende und Nullwert | A | Sieben Reihen am Mindestmaß und im durchsuchbaren Vektor-PDF. Verschiedene Farben und Mindestkontrast mit bis zu 63 Reihen im Modell geprüft. |
+| Seitenleiste, Bildzuschnitt und Unterricht | A | Gemeinsames Datenfeld über die Diagramm-Seitenleiste, Bildbytes unverändert, direkter Zuschnitt mit Undo/Redo, zwei Klicks im eindeutigen Live-Fall. |
+| macOS-Tooltips | B | Button, Hilfetext und Wechsel beim Verlassen im laufenden Fenster geprüft. Die sichtbare Betriebssystem-Sprechblase bleibt auf Wunsch offen. |
+| Projektion und Geräte außerhalb des Mac | B | Touch im laufenden Programm emuliert. Physische Projektion, Smartboard, iPad und Schul-LMS gesondert prüfen. |
+
 ## Runde 09
 
 | Anforderung | Stand | Nachweis oder Grenze |

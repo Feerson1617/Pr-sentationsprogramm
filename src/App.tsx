@@ -3,6 +3,7 @@ import { inRange } from "./table-edit";
 import {
   bind,
   suggest,
+  numericX,
   emptyChart,
   type Mapping,
   type Chart,
@@ -1153,6 +1154,7 @@ export function App({ initial }: { initial: Workspace }) {
   const [picker, setPicker] = useState<{
     anchor: HTMLElement;
     table?: Item;
+    editId?: string;
     range?: CellSelection | null;
   } | null>(null);
   const [mapping, setMapping] = useState<{
@@ -1181,6 +1183,34 @@ export function App({ initial }: { initial: Workspace }) {
     setMapping(null);
     setPicker(null);
   };
+  function remapSource() {
+    if (!editingChart?.chart?.source || !chartAnchor) return;
+    const c = editingChart.chart,
+      b = c.source!,
+      src = doc.slides.flatMap((sl) => sl.items).find((o) => o.id === b.table),
+      t = src?.table;
+    if (!t?.rowIds || !t.colIds) return;
+    const header = t.rowIds.indexOf(b.header ?? ""),
+      rows = t.rowIds.flatMap((id, k) =>
+        k !== header && (!b.rows || b.rows.includes(id)) ? [k] : [],
+      );
+    if (header >= 0) rows.unshift(header);
+    if (!rows.length) return;
+    setPanel(null);
+    setPicker({ anchor: chartAnchor, table: src, editId: editingChart.id });
+    setMapping({
+      type: c.type,
+      rows,
+      cols: t.cols.map((_, k) => k),
+      fixed: !!b.rows,
+      initial: {
+        header: header >= 0,
+        x: t.colIds.indexOf(b.x),
+        series: b.series.map((id) => t.colIds!.indexOf(id)),
+        numeric: numericX(c),
+      },
+    });
+  }
   function insertChart(
     type: ChartType,
     m?: Mapping,
@@ -1203,6 +1233,38 @@ export function App({ initial }: { initial: Workspace }) {
           fixed ? rows : undefined,
           type === "scatter" || m.numeric,
         );
+        obj.chart.xScale =
+          mapping && type === "line"
+            ? m.numeric
+              ? "numeric"
+              : "category"
+            : "auto";
+        if (picker?.editId) {
+          const existing = d.slides
+              .flatMap((sl) => sl.items)
+              .find((i) => i.id === picker.editId),
+            old = existing?.chart,
+            b = old?.source;
+          if (!old || !b || !existing || existing.locked) return;
+          const prev = [b.x, ...b.series],
+            now = obj.chart.source!,
+            ids = [now.x, ...now.series];
+          if (!m.header)
+            obj.chart.data[0] = ids.map(
+              (id) => old.data[0][prev.indexOf(id)] ?? "",
+            );
+          const colors =
+            old.colors &&
+            now.series.map((id) => old.colors![b.series.indexOf(id)] ?? "");
+          Object.assign(old, obj.chart, {
+            xLabel: b.x === now.x ? old.xLabel : undefined,
+            yLabel:
+              b.series.join() === now.series.join() ? old.yLabel : undefined,
+            unitGroup: undefined,
+            colors: colors?.every(Boolean) ? colors : undefined,
+          });
+          return;
+        }
         const right = src.x + src.w + 16;
         obj.x = Math.max(
           0,
@@ -1220,7 +1282,8 @@ export function App({ initial }: { initial: Workspace }) {
     });
     closePicker();
     setCell(null);
-    st.selectIds([obj.id]);
+    st.selectIds([picker?.editId ?? obj.id]);
+    if (picker?.editId) setPanel({ id: picker.editId });
     if (!srcId) setPanel({ id: obj.id });
   }
   function chooseChart(type: ChartType) {
@@ -1277,6 +1340,7 @@ export function App({ initial }: { initial: Workspace }) {
           rs = t.rowIds.filter(
             (r) => r !== b.header && (!b.rows || b.rows.includes(r)),
           );
+        if (!b.header) c.data[0] = [...patch.data[0]];
         patch.data.forEach((row, y) => {
           const r = t.rowIds!.indexOf(y === 0 ? (b.header ?? "") : rs[y - 1]);
           if (r >= 0)
@@ -1498,6 +1562,7 @@ export function App({ initial }: { initial: Workspace }) {
             cols={mapping.cols}
             type={mapping.type}
             initial={mapping.initial}
+            editing={!!picker.editId}
             done={(m) =>
               insertChart(mapping.type, m, mapping.rows, mapping.fixed)
             }
@@ -1515,6 +1580,7 @@ export function App({ initial }: { initial: Workspace }) {
           key={editingChart.id}
           anchor={chartAnchor}
           c={editingChart.chart}
+          remap={remapSource}
           sourceLocked={doc.slides.some((sl) =>
             sl.items.some(
               (i) => i.id === editingChart.chart?.source?.table && i.locked,
@@ -1868,6 +1934,7 @@ export function App({ initial }: { initial: Workspace }) {
           </main>
           {showProps && (!liveMode || tools) && (
             <Inspector
+              editChart={() => it?.chart && setPanel({ id: it.id })}
               design={doc.design}
               slides={doc.slides}
               setDesign={

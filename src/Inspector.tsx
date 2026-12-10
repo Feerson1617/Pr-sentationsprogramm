@@ -148,6 +148,7 @@ function NumberField({
   );
 }
 export function Inspector({
+  editChart,
   s,
   it,
   count,
@@ -169,6 +170,7 @@ export function Inspector({
   appControls,
   format,
 }: {
+  editChart: () => void;
   s: Slide;
   it?: Item;
   count: number;
@@ -776,6 +778,10 @@ export function Inspector({
                       </label>
                       {appControls}
                     </>
+                  ) : it.kind === "chart" ? (
+                    <button onClick={editChart} disabled={it.locked}>
+                      Diagrammdaten bearbeiten
+                    </button>
                   ) : it.kind === "app" ? (
                     appControls
                   ) : it.kind === "timer" ? (

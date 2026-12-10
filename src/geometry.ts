@@ -1,3 +1,4 @@
+import { chartMinWidth, chartMinHeight } from "./chart";
 import { frameFloor, fitTableFrame } from "./table-layout";
 import type { Item } from "./model";
 export interface Box {
@@ -19,10 +20,27 @@ export function validGeometry(it: Box & { rotation: number }) {
   );
 }
 export function dimensionFloor(it: Item, axis: "w" | "h") {
-  if (it.kind === "chart") return axis === "w" ? 220 : 160;
+  if (it.kind === "chart")
+    return axis === "w" ? chartMinWidth : chartMinHeight(it.chart, it.w);
   if (it.kind === "table" && it.table)
     return frameFloor(it, axis === "w" ? "cols" : "rows");
   return Math.min(it[axis], it.kind === "timer" ? 104 : 1);
+}
+export function fitsMinimum(it: Item, before: Item = it) {
+  return (["w", "h"] as const).every(
+    (axis) =>
+      it[axis] >=
+      dimensionFloor(
+        it.kind === "table" || it.kind === "chart" ? it : before,
+        axis,
+      ),
+  );
+}
+export function fitContentFrame(it: Item) {
+  if (it.kind === "chart") {
+    it.w = Math.max(it.w, dimensionFloor(it, "w"));
+    it.h = Math.max(it.h, dimensionFloor(it, "h"));
+  } else fitTableFrame(it);
 }
 export function limited(
   value: number,
@@ -58,7 +76,7 @@ export function constrainGeometry(it: Item, before: Item = it) {
   for (const axis of ["w", "h"] as const) {
     const floor = Math.max(
       smallestDimension,
-      (it.kind === "table"
+      (it.kind === "table" || it.kind === "chart"
         ? smallestDimension
         : dimensionFloor(before, axis)) || smallestDimension,
     );
@@ -69,7 +87,7 @@ export function constrainGeometry(it: Item, before: Item = it) {
       Number.isFinite(before[axis]) ? before[axis] : floor,
     );
   }
-  fitTableFrame(it);
+  fitContentFrame(it);
 }
 export function outerBox(it: Item): Box {
   const r = (it.rotation * Math.PI) / 180,

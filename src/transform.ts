@@ -1,4 +1,4 @@
-import { frameFloor } from "./table-layout";
+import { fitsMinimum } from "./geometry";
 import {
   bounds,
   outerBox,
@@ -155,12 +155,6 @@ export function resizeSelection(
   const min = Math.max(
     0.01 / (hx ? frame.w : Infinity),
     0.01 / (hy ? frame.h : Infinity),
-    ...items.map((it) =>
-      Math.max(
-        hx ? Math.min(it.w, it.kind === "timer" ? 104 : 1) / it.w : 0,
-        hy ? Math.min(it.h, it.kind === "timer" ? 104 : 1) / it.h : 0,
-      ),
-    ),
   );
   const max = Math.min(
     ...items.map((it) =>
@@ -179,13 +173,7 @@ export function resizeSelection(
     const valid = (patches: Changes) =>
       items.every((it) => {
         const obj = { ...it, ...patches.get(it.id) };
-        return (
-          validGeometry(obj) &&
-          (obj.kind !== "table" ||
-            !obj.table ||
-            (obj.w >= frameFloor(obj, "cols") &&
-              obj.h >= frameFloor(obj, "rows")))
-        );
+        return validGeometry(obj) && fitsMinimum(obj, it);
       });
     let changes = at(value);
     if (valid(changes)) return changes;

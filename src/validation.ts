@@ -4,7 +4,7 @@ import { validDesign } from "./design";
 import { cleanLinks } from "./slide-transfer";
 import { validConnection, isLine, syncLines } from "./connectors";
 import { validTable } from "./table";
-import { validGeometry } from "./geometry";
+import { fitContentFrame, validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
 export const cleanHTML = (html: string) =>
@@ -418,6 +418,8 @@ export function readDoc(value: unknown): Doc {
     "Ungültige Folienvorlage.",
   );
   syncCharts(d);
+  for (const s of d.slides)
+    for (const obj of s.items) if (obj.kind === "chart") fitContentFrame(obj);
   syncLines(d);
   // Drop envelope fields supplied by an external library. A new publication
   // always gets its revision from the storage adapter.

@@ -1,5 +1,11 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.1
+
+Die Stabilisierung baut auf `5e33308b` auf. Die vier vorhandenen Diagrammtypen nutzen dieselben Mindestmaße bei direkter Bedienung, Import und Folientransfer. Nachträgliche Zuordnung, erhaltene Überschriften und getrennte Auswahl verschiedener Einheiten sind im bestehenden Datenfeld verfügbar. Reale Nullwerte haben eine eigene Markierung. Das Öffnen und Schließen des Bildzuschnitts ohne Änderung lässt die Darstellung eines eingepassten Bildes unverändert.
+
+Der nächste praktische Schritt ist die Unterrichtserprobung mit den tatsächlich verwendeten Projektoren und Endgeräten. [Prüfbericht](Pruefbericht.md) und [Soll-Ist-Matrix](Soll-Ist-Matrix.md) unterscheiden gemessene Ergebnisse von noch offenen Geräteprüfungen.
+
 ## Stand 0.9.0
 
 Die lokale Runde begann auf dem unabhängig geprüften Entwicklungsstand `06c40658`. Es lag kein zusätzlicher lokaler oder veröffentlichter Stand zu 0.8.3 vor. Auf die Bedienkorrekturen und die Vereinfachung des Bildzuschnitts folgte ein nativer Prototyp mit einer Tabelle und einer verbundenen Linie. Erst nach der praktischen Prüfung wurden Säule, Balken, XY, Datenzuordnung, direkte Dateneingabe und Export vervollständigt.

@@ -19,6 +19,8 @@ export interface Chart {
   data: string[][];
   source?: Binding;
   numeric: boolean;
+  xScale?: "auto" | "category" | "numeric";
+  unitGroup?: string;
   title?: string;
   xLabel?: string;
   yLabel?: string;
@@ -70,12 +72,26 @@ function refresh(chart: Chart, t?: TableData) {
   }
   const cols = [x, ...series.map((id) => t.colIds!.indexOf(id))],
     header = t.rowIds.indexOf(b.header ?? "");
+  const previous = chart.data[0] ?? [];
+  if (b.header && header < 0) delete b.header;
+  if (b.rows) {
+    const keep = b.rows.filter((id) => t.rowIds!.includes(id));
+    if (chart.data.length > 1 && !keep.some((id) => id !== b.header)) {
+      delete chart.source;
+      return;
+    }
+    b.rows = keep;
+  }
   const data = t.cells.flatMap((row, r) =>
     r !== header && (!b.rows || b.rows.includes(t.rowIds![r]))
       ? [cols.map((c) => row[c].text)]
       : [],
   );
-  const labels = cols.map((c) => (header >= 0 ? t.cells[header][c].text : ""));
+  const labels = cols.map((c, i) =>
+    header >= 0
+      ? t.cells[header][c].text
+      : (previous[i === 0 ? 0 : 1 + b.series.indexOf(series[i - 1])] ?? ""),
+  );
   chart.data = [labels, ...data];
   if (chart.colors && series.length !== b.series.length)
     chart.colors = series.map((id) => chartColor(chart, b.series.indexOf(id)));
@@ -103,6 +119,7 @@ export function emptyChart(type: ChartType): Chart {
       ["", ""],
       ["", ""],
     ],
+    xScale: "auto",
     numeric: type === "scatter" || type === "line",
   };
 }
@@ -135,7 +152,9 @@ export function validChart(c?: Chart) {
   )
     return false;
   if (
-    ![c.title, c.xLabel, c.yLabel].every(
+    (c.xScale !== undefined &&
+      !(["auto", "category", "numeric"] as unknown[]).includes(c.xScale)) ||
+    ![c.title, c.xLabel, c.yLabel, c.unitGroup].every(
       (s) => s === undefined || (typeof s === "string" && s.length <= 16384),
     ) ||
     (c.legend !== undefined && typeof c.legend !== "boolean") ||
@@ -171,10 +190,22 @@ export function suggest(
   type: ChartType,
 ) {
   const val = (r: number, c: number) => t.cells[r][c].text.trim();
+  const first = rows[0],
+    rest = rows.slice(1);
+  const allText =
+    rest.length > 0 && cols.every((c) => numberValue(val(first, c)) === null);
+  const missing = (v: string) =>
+    /^(?:|fehlt|fehlend|k\.?\s?a\.?|n\/?a|n\.?\s?v\.?|[-–—?]+)$/i.test(v);
+  // A text-only first row may itself be a measurement. Only infer a header
+  // when the later X values are numbers or the first column names a domain.
+  const categoryHeading =
+    /^(?:art|kategorie|probe|versuch|gruppe|name|ort|klasse|jahr|zeit|datum|bedingung|versuchsbedingung|messgröße|messung|material|typ|tierart)(?:$|\s*[([/])/i;
   const header =
-    rows.length > 1 &&
-    cols.some((c) => val(rows[0], c)) &&
-    cols.every((c) => numberValue(val(rows[0], c)) === null);
+    allText &&
+    cols.every((c) => !missing(val(first, c))) &&
+    (rest.some((r) => numberValue(val(r, cols[0])) !== null) ||
+      categoryHeading.test(val(first, cols[0])) ||
+      !!unitOf(val(first, cols[0])));
   const body = rows.slice(header ? 1 : 0);
   const score = (c: number) =>
     body.filter((r) => numberValue(val(r, c)) !== null).length;
@@ -185,7 +216,19 @@ export function suggest(
     type !== "scatter" && categories.length === 1 ? categories[0] : cols[0];
   const series = cols.filter((c) => c !== x && score(c) > 0);
   const numeric = type === "scatter" || score(x) > 0;
+  const units = header ? series.map((c) => unitOf(val(first, c))) : [];
+  const mixed = new Set(units.filter(Boolean)).size > 1;
+  const xHead = header ? val(first, x) : "";
+  const unclearX =
+    numeric &&
+    cols.length > 2 &&
+    !/^(zeit|time|dauer|abstand|strecke|weg|x|jahr|tag|monat|frequenz)\b/i.test(
+      xHead,
+    );
   const ambiguous =
+    mixed ||
+    unclearX ||
+    (allText && !header) ||
     cols.length < 2 ||
     !series.length ||
     categories.length > 1 ||
@@ -197,13 +240,96 @@ export function suggest(
     ambiguous,
     mapping: {
       x,
-      series: series.length ? series : cols.filter((c) => c !== x),
+      series: mixed
+        ? series.filter((_, k) => units[k] === units.find(Boolean))
+        : series.length
+          ? series
+          : cols.filter((c) => c !== x),
       header,
       numeric,
     },
   };
 }
-export function chartColor(c: Chart, k: number, palette: string[] = []) {
+// Only explicit, recognisable unit annotations are used. Free prose never
+// acquires a unit and values are never converted.
+export function unitOf(label: string) {
+  const m = label.trim().match(/(?:\(([^()]+)\)|\[([^\[\]]+)\])$/u);
+  const u = (m?.[1] ?? m?.[2] ?? "").trim().replace(/μ/g, "µ");
+  const atom =
+    "(?:[kMGTcmµndhp]?(?:g|m|s|L|l|A|V|W|J|N|Pa|Hz|F|Ω|mol|K|C)|°[CF]|°|%|‰|min|h|d|bar|eV)";
+  return new RegExp(
+    "^" +
+      atom +
+      "(?:[²³]|\\^?-?[123]|[⁻¹²³]+)?(?:\\s*[/·⋅* ]\\s*" +
+      atom +
+      "(?:[²³]|\\^?-?[123]|[⁻¹²³]+)?)*$",
+    "u",
+  ).test(u)
+    ? u
+    : "";
+}
+export function displayedSeries(c: Chart) {
+  const names = c.data[0].slice(1),
+    units = names.map(unitOf),
+    known = [...new Set(units.filter(Boolean))],
+    mixed = known.length > 1,
+    unit = units.includes(c.unitGroup ?? "__") ? c.unitGroup! : known[0];
+  return {
+    mixed,
+    unit,
+    units: [...new Set(units)],
+    indices: names.flatMap((_, k) => (!mixed || units[k] === unit ? [k] : [])),
+  };
+}
+export function numericX(c: Chart) {
+  if (c.type === "scatter") return true;
+  if (c.xScale === "auto")
+    return c.data.slice(1).some((row) => numberValue(row[0]) !== null);
+  return c.xScale ? c.xScale === "numeric" : c.numeric;
+}
+export function changeType(c: Chart, type: ChartType): Partial<Chart> {
+  const xScale =
+    c.xScale ??
+    (c.type === "line" ? (c.numeric ? "numeric" : "category") : "auto");
+  return { type, xScale, numeric: numericX({ ...c, type, xScale }) };
+}
+export function legendLayout(c: Chart, w: number) {
+  const labels = displayedSeries(c).indices.map(
+      (k) => c.data[0][k + 1] || "Reihe " + (k + 1),
+    ),
+    count = (c.legend ?? c.data[0].length > 2) ? labels.length : 0;
+  const font = Math.min(16, Math.max(11, w / 34)),
+    slot = Math.min(
+      200,
+      Math.max(
+        66,
+        Math.max(0, ...labels.map((n) => n.length)) * font * 0.63 + font * 2.7,
+      ),
+    );
+  const cols = Math.max(1, Math.min(count, Math.floor(w / slot))),
+    rows = Math.ceil(count / cols),
+    lineHeight = Math.ceil(font * 1.35);
+  return { cols, rows, count, font, lineHeight, height: rows * lineHeight };
+}
+export const chartMinWidth = 220;
+export function chartMinHeight(c: Chart | undefined, w: number) {
+  return Math.max(
+    160,
+    100 + (c ? legendLayout(c, Math.max(chartMinWidth, w)).height : 0),
+  );
+}
+export function contrastOnWhite(v: string) {
+  if (!/^#[a-f0-9]{6}$/i.test(v)) return 0;
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+    .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
+  return 1.05 / (0.05 + 0.2126 * r + 0.7152 * g + 0.0722 * b);
+}
+export function chartColors(
+  c: Chart,
+  palette: string[] = [],
+  count = c.data[0].length - 1,
+) {
   const base = [
     "#356951",
     "#a94d2b",
@@ -212,15 +338,49 @@ export function chartColor(c: Chart, k: number, palette: string[] = []) {
     "#906011",
     "#256e77",
   ];
-  return (
-    c.colors?.[k] ??
-    palette.filter(
-      (v) =>
-        /^#[0-9a-f]{6}$/i.test(v) &&
-        ![0, 2, 4].every((n) => parseInt(v.slice(n + 1, n + 3), 16) > 190),
-    )[k] ??
-    base[k % base.length]
-  );
+  const accepted: string[] = [];
+  const rgb = (v: string) =>
+    [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+  const usable = (v: string | undefined) =>
+    !!v &&
+    /^#[a-f0-9]{6}$/i.test(v) &&
+    contrastOnWhite(v) >= 3.1 &&
+    !accepted.some(
+      (old) => Math.hypot(...rgb(old).map((n, i) => n - rgb(v)[i])) < 28,
+    );
+  for (let i = 0; i < count; i++) {
+    let color = [
+      c.colors?.[i],
+      palette[i],
+      ...base.slice(i % base.length),
+      ...base,
+    ].find(usable);
+    for (let n = 0; !color; n++) {
+      const hue = ((i * 137.508 + n * 71.37) % 360) / 60,
+        s = 0.58 + 0.15 * (n % 3),
+        l = 0.31 + 0.055 * ((i + n) % 4),
+        amp = s * Math.min(l, 1 - l);
+      const ch = (t: number) => {
+        const k = (t + hue) % 6;
+        return Math.round(
+          255 * (l - amp * Math.max(-1, Math.min(k - 1, 4 - k, 1))),
+        )
+          .toString(16)
+          .padStart(2, "0");
+      };
+      const v = "#" + ch(0) + ch(4) + ch(2);
+      if (
+        usable(v) ||
+        (n > 1000 && contrastOnWhite(v) >= 3.1 && !accepted.includes(v))
+      )
+        color = v;
+    }
+    accepted.push(color);
+  }
+  return accepted;
+}
+export function chartColor(c: Chart, k: number, palette: string[] = []) {
+  return chartColors(c, palette, k + 1)[k];
 }
 export function axisScale(values: number[], includeZero = false) {
   const finite = values.filter(Number.isFinite);

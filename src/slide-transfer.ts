@@ -1,6 +1,6 @@
 import { remapChart, syncCharts } from "./chart";
 import { remapEnds, syncLines } from "./connectors";
-import { constrainGeometry } from "./geometry";
+import { bounds, fitsMinimum, constrainGeometry } from "./geometry";
 import {
   blank,
   clone,
@@ -83,7 +83,48 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
     if (sl.bgAsset) sl.bgAsset = media.get(sl.bgAsset);
     sl.order = sl.order?.flatMap((id) => items.get(id) ?? []);
     sl.items = sl.items.filter((it) => !reuse(it));
+    const layout = new Map<string, { ratio: number; cx: number; cy: number }>();
+    if (scale < 1) {
+      const groups = new Map<string, Item[]>();
+      for (const it of sl.items) {
+        const key = it.group ?? it.id;
+        groups.set(key, [...(groups.get(key) ?? []), it]);
+      }
+      for (const parts of groups.values()) {
+        if (!parts.some((it) => it.kind === "chart")) continue;
+        const fits = (ratio: number) =>
+          parts.every((it) =>
+            fitsMinimum(
+              {
+                ...it,
+                w: it.w * ratio,
+                h: it.h * ratio,
+                ...(it.strokeWidth
+                  ? { strokeWidth: it.strokeWidth * ratio }
+                  : {}),
+              },
+              it,
+            ),
+          );
+        if (fits(scale)) continue;
+        let lo = scale,
+          hi = 1;
+        for (let i = 0; i < 54; i++) {
+          const mid = (lo + hi) / 2;
+          if (fits(mid)) hi = mid;
+          else lo = mid;
+        }
+        const b = bounds(parts);
+        for (const it of parts)
+          layout.set(it.id, {
+            ratio: hi,
+            cx: b.x + b.w / 2,
+            cy: b.y + b.h / 2,
+          });
+      }
+    }
     for (const it of sl.items) {
+      const transfer = layout.get(it.id);
       if (snapshot.template) delete it.global;
       if (it.link) {
         const to =
@@ -100,13 +141,14 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
         target.height !== snapshot.height
       ) {
         const before = { ...it };
-        it.x = x + it.x * scale;
-        it.y = y + it.y * scale;
-        it.w *= scale;
-        it.h *= scale;
-        if (it.size) it.size = Math.min(4096, Math.max(1, it.size * scale));
+        const ratio = transfer?.ratio ?? scale;
+        it.x = x + it.x * ratio + (transfer?.cx ?? 0) * (scale - ratio);
+        it.y = y + it.y * ratio + (transfer?.cy ?? 0) * (scale - ratio);
+        it.w *= ratio;
+        it.h *= ratio;
+        if (it.size) it.size = Math.min(4096, Math.max(1, it.size * ratio));
         if (it.strokeWidth && it.kind !== "ink")
-          it.strokeWidth = Math.min(4096, it.strokeWidth * scale);
+          it.strokeWidth = Math.min(4096, it.strokeWidth * ratio);
         constrainGeometry(it, before);
       }
       if (it.group) it.group = groups.get(it.group);

@@ -2,6 +2,10 @@
 
 Der Entwicklungsbranch heißt `entwicklung/live-praesentation`. Auf dem geprüften M1 laufen Node, Electron und das erzeugte Folio-Bundle als arm64. Die Produktions-App benötigt zur Laufzeit keine separat installierten Testwerkzeuge. Die vollständige Desktop-Abnahme nutzt zusätzlich Chromium, FFmpeg, Poppler, Python mit Pillow und PyMuPDF sowie libqrencode für den getrennten Mobilprototyp.
 
+## Native Abnahme der Diagramme
+
+Im lokalen Checkout führt `node --import tsx tests/runde091-desktop.mjs release/Folio-darwin-arm64/Folio.app nachher` durch Griffbedienung, Datenzuordnung, PDF und Bildzuschnitt. Für die Text- und Vektorprüfung muss der Python-Interpreter mit PyMuPDF im unten beschriebenen Suchpfad liegen. `node --import tsx tests/runde091-neustart.mjs release/Folio-darwin-arm64/Folio.app` öffnet einen gesicherten Messstand nach einem echten Neustart als Kopie. Beide Läufe richten eigene temporäre Materialordner und Profile ein. `npm test` deckt die zugehörigen Modellprüfungen ab.
+
 ## Bauen und starten
 
 ```sh

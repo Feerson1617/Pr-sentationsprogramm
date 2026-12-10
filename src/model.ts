@@ -1,5 +1,5 @@
 import { emptyChart, remapChart, type Chart } from "./chart";
-import { fitTableFrame } from "./table-layout";
+import { fitContentFrame } from "./geometry";
 import { remapEnds, syncLines, type Connector } from "./connectors";
 import { makeTable, type TableData } from "./table";
 import { limitTranslation } from "./geometry";
@@ -190,7 +190,7 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
                   }
                 : { w: 420, h: 320, fit: "contain" };
   const obj = { ...base, ...spec, ...props };
-  fitTableFrame(obj);
+  fitContentFrame(obj);
   return obj;
 }
 export function slide(name = "Neue Folie"): Slide {

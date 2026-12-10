@@ -1,6 +1,6 @@
 # Folio
 
-**Entwicklung 0.9.0 für Apple Silicon.** Eine aktivierte Folientabelle lässt sich im Unterricht mit zwei Klicks in ein verknüpftes Diagramm verwandeln. Neue Messwerte, Korrekturen und fehlende Werte erscheinen unmittelbar in der Darstellung. Ein Doppelklick öffnet Diagrammdaten oder den nichtdestruktiven Bildzuschnitt. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
+**Entwicklung 0.9.1 für Apple Silicon.** Eine aktivierte Folientabelle lässt sich im Unterricht mit zwei Klicks in ein verknüpftes Diagramm verwandeln. Neue Messwerte, Korrekturen und fehlende Werte erscheinen unmittelbar in der Darstellung. Beim Wechsel zum Liniendiagramm behalten numerische Messpunkte ihre tatsächlichen Abstände. Verschiedene erkannte Einheiten lassen sich getrennt auswählen. Ein Doppelklick öffnet Diagrammdaten oder den nichtdestruktiven Bildzuschnitt. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
 
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 

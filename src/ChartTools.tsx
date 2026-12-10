@@ -10,7 +10,11 @@ import {
   Minus,
 } from "lucide-react";
 import {
-  chartColor,
+  chartColors,
+  changeType,
+  numericX,
+  unitOf,
+  displayedSeries,
   chartNames,
   numberValue,
   type Chart,
@@ -61,6 +65,7 @@ export function MapColumns({
   rows,
   cols,
   initial,
+  editing,
   type,
   done,
   close,
@@ -70,6 +75,7 @@ export function MapColumns({
   rows: number[];
   cols: number[];
   initial: Mapping;
+  editing?: boolean;
   type: ChartType;
   done: (m: Mapping) => void;
   close: () => void;
@@ -79,6 +85,16 @@ export function MapColumns({
       m.header
         ? t.cells[rows[0]][c].text || "Spalte " + (c + 1)
         : "Spalte " + (c + 1);
+  const unit = (i: number) => (m.header ? unitOf(name(i)) : ""),
+    known = [
+      ...new Set(
+        cols
+          .filter((i) => i !== m.x)
+          .map(unit)
+          .filter(Boolean),
+      ),
+    ],
+    compatible = new Set(m.series.map(unit).filter(Boolean)).size <= 1;
   return (
     <Floating
       anchor={anchor}
@@ -129,6 +145,12 @@ export function MapColumns({
         </label>
       )}
       <strong>Datenreihen</strong>
+      {known.length > 1 && (
+        <small>
+          Die Wertachse zeigt jeweils eine Einheit ({known.join(", ")}). Ein
+          Klick auf eine andere Einheit wechselt die Auswahl.
+        </small>
+      )}
       {cols
         .filter((c) => c !== m.x)
         .map((c) => (
@@ -140,7 +162,13 @@ export function MapColumns({
                 set({
                   ...m,
                   series: cols.filter((i) =>
-                    i === c ? e.target.checked : m.series.includes(i),
+                    i === c
+                      ? e.target.checked
+                      : m.series.includes(i) &&
+                        (!e.target.checked ||
+                          !unit(c) ||
+                          !unit(i) ||
+                          unit(i) === unit(c)),
                   ),
                 })
               }
@@ -150,10 +178,10 @@ export function MapColumns({
         ))}
       <button
         className="primary"
-        disabled={!m.series.length}
+        disabled={!m.series.length || !compatible}
         onClick={() => done(m)}
       >
-        Diagramm erstellen
+        {editing ? "Zuordnung übernehmen" : "Diagramm erstellen"}
       </button>
     </Floating>
   );
@@ -167,6 +195,7 @@ export function ChartPanel({
   report,
   palette,
   sourceLocked,
+  remap,
 }: {
   c: Chart;
   anchor: Anchor;
@@ -176,10 +205,13 @@ export function ChartPanel({
   report: (s: unknown) => void;
   palette?: string[];
   sourceLocked?: boolean;
+  remap?: () => void;
 }) {
   const grid = useRef<HTMLDivElement>(null),
     count = c.data[0].length,
-    linked = !!c.source;
+    linked = !!c.source,
+    shown = displayedSeries(c),
+    colors = chartColors(c, palette);
   useEffect(() => {
     const input = grid.current
       ?.closest(".chart-panel")
@@ -228,7 +260,7 @@ export function ChartPanel({
         Diagrammtyp
         <select
           value={c.type}
-          onChange={(e) => update({ type: e.target.value as ChartType })}
+          onChange={(e) => update(changeType(c, e.target.value as ChartType))}
         >
           {types.map((t) => (
             <option key={t} value={t}>
@@ -237,6 +269,28 @@ export function ChartPanel({
           ))}
         </select>
       </label>
+      {linked && remap && (
+        <button onClick={remap}>Datenzuordnung ändern</button>
+      )}
+      {shown.mixed && (
+        <label>
+          Einheit der Wertachse
+          <select
+            value={shown.unit}
+            onChange={(e) => update({ unitGroup: e.target.value })}
+          >
+            {shown.units.map((u) => (
+              <option key={u} value={u}>
+                {u || "Ohne Einheitenangabe"}
+              </option>
+            ))}
+          </select>
+          <small>
+            {shown.indices.length} von {count - 1} Reihen sichtbar. Alle
+            Messwerte bleiben erhalten.
+          </small>
+        </label>
+      )}
       <div className="chart-grid" ref={grid}>
         <table>
           <tbody>
@@ -248,17 +302,14 @@ export function ChartPanel({
                     v.trim() !== "" &&
                     (k > 0 ||
                       c.type === "scatter" ||
-                      (c.type === "line" && c.numeric)) &&
+                      (c.type === "line" && numericX(c))) &&
                     numberValue(v) === null;
                   return (
                     <td key={k}>
                       <input
                         data-rc={r + "-" + k}
                         maxLength={16384}
-                        readOnly={
-                          sourceLocked ||
-                          (linked && r === 0 && !c.source?.header)
-                        }
+                        readOnly={sourceLocked}
                         aria-invalid={invalid}
                         title={
                           invalid
@@ -284,11 +335,7 @@ export function ChartPanel({
                         onChange={(e) => write(r, k, [[e.target.value]])}
                         onPaste={(e) => {
                           e.preventDefault();
-                          if (
-                            sourceLocked ||
-                            (linked && r === 0 && !c.source?.header)
-                          )
-                            return;
+                          if (sourceLocked) return;
                           try {
                             write(
                               r,
@@ -407,8 +454,13 @@ export function ChartPanel({
         <label>
           <input
             type="checkbox"
-            checked={c.numeric}
-            onChange={(e) => update({ numeric: e.target.checked })}
+            checked={numericX(c)}
+            onChange={(e) =>
+              update({
+                numeric: e.target.checked,
+                xScale: e.target.checked ? "numeric" : "category",
+              })
+            }
           />{" "}
           Numerische X-Abstände
         </label>
@@ -428,14 +480,12 @@ export function ChartPanel({
             type="color"
             aria-label={"Farbe " + (name || "Reihe " + (k + 1))}
             title={"Farbe " + (name || "Reihe " + (k + 1))}
-            value={chartColor(c, k, palette)}
+            value={colors[k]}
             onChange={(e) =>
               update({
                 colors: c.data[0]
                   .slice(1)
-                  .map((_, i) =>
-                    i === k ? e.target.value : chartColor(c, i, palette),
-                  ),
+                  .map((_, i) => (i === k ? e.target.value : colors[i])),
               })
             }
           />

@@ -1,5 +1,14 @@
 # Kurze Bedienungswege
 
+## Diagramme im Unterricht mit 0.9.1
+
+1. In die Tabelle klicken, **Diagramm aus Tabelle** wählen und den Diagrammtyp antippen. Ab einer bereits aktiven Tabelle sind das zwei Klicks. Bei unklarer Kopfzeile, mehreren möglichen X-Spalten oder verschiedenen erkannten Einheiten zeigt Folio zuerst die kompakte Zuordnung. Ohne Kopfzeile bleibt auch die erste Zeile ein Messwert.
+2. Zum Ändern das Diagramm doppelklicken oder in der Seitenleiste **Diagrammdaten bearbeiten** wählen. Über **Datenzuordnung ändern** lassen sich X-Spalte und Reihen neu auswählen. Bei **Temperatur (°C)** und **Masse (g)** wechselt ein Klick die Einheit. Die Quelltabelle und die Position des Diagramms bleiben erhalten. Für einen direkten Datensatz mit unterschiedlichen Einheiten gibt es im selben Feld die Auswahl **Einheit der Wertachse**.
+3. Ein Liniendiagramm verwendet bei numerischen X-Werten deren tatsächliche Abstände. Für Jahresnummern, Probennummern oder andere Zahlen, die als Kategorien gemeint sind, **Numerische X-Abstände** ausschalten. Diese Entscheidung bleibt beim Wechsel des Diagrammtyps erhalten. Das Punktdiagramm verwendet immer numerische Koordinaten.
+4. Zum Skalieren einen Eckgriff, für eine einzelne Dimension einen Seitengriff ziehen. Am Mindestmaß bleibt der Griff stehen. Sämtliche angezeigten Reihen haben bei eingeschalteter Legende einen Eintrag. Sehr lange Reihenbezeichnungen werden im knappen Rahmen nummeriert und gekürzt. In den Diagrammdaten stehen sie vollständig. Für die Projektion das Diagramm bei Bedarf größer ziehen. Bei Säulen und Balken markiert ein kurzer Strich einen echten Nullwert. Bei fehlendem Messwert bleibt die Stelle frei.
+
+Wird die Kopfzeile der Quelle gelöscht, bleiben die letzten Überschriften einschließlich Einheiten im Diagramm editierbar. Entfällt die X-Spalte oder die letzte verwendbare Reihe eines festen Messbereichs, bewahrt Folio den zuletzt zugeordneten Datenstand. **⌘Z** stellt auch die Verbindung wieder her.
+
 ## Messwerte im Unterricht visualisieren
 
 | Vorhaben | Kürzester Weg |
