@@ -1,5 +1,14 @@
 # Folio · Soll-Ist-Matrix
 
+## Nachkorrektur 0.9.4
+
+| Soll | Umsetzung | Abnahme |
+| --- | --- | --- |
+| 093-06 · Numerische Gruppenkennungen | Die Kennung belegt die Kategorieachse. Die Zeitwerte bleiben die Messreihe. | Die bisherige App zeichnet die Werte 1 und 2 zu 12 und 15. Die korrigierte App zeichnet 12 und 15 Sekunden zu Gruppe 1 und 2. |
+| 093-07 · Buchstaben und vertauschte Spalten | Eindeutige Gruppenvergleiche benötigen zwei Klicks ab ausgewählter Tabelle. | Gruppen A/B, Probe und Ort in der nativen App geprüft. Kein Zuordnungsdialog bei diesen Vergleichen. |
+| Reale Koordinaten und vorbereitete Reihen | Diagrammtyp, Kategorien, Daten, Einheiten und Achsenüberschriften bestimmen gemeinsam die Zuordnung. | Im nativen Diagramm liegt die mittlere Probennummer auf 50 % der X-Spanne, der mittlere Messzeitpunkt bei 15 %. Die noch leere Messreihe B bleibt gebunden. |
+| Mehrdeutigkeit und Bestandsschutz | Die kompakte Zuordnung bleibt verfügbar. Vorhandene Diagramme behalten ihre Bindungen. | Modellprüfungen für Spaltenreihenfolgen, mehrere plausible Größen, XY-Diagramme, Fehlwerte, Einheiten und die Aktualisierung verknüpfter Tabellen. |
+
 ## Nachkorrektur 0.9.3
 
 | Soll | Umsetzung | Abnahme |

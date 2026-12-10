@@ -1,5 +1,13 @@
 # Architektur
 
+## Spaltenrollen ab 0.9.4
+
+`suggest` in `src/chart.ts` prüft die erste Zeile über mehrere Spalten hinweg auf Überschriften. Für jede Spalte ermittelt die Funktion, ob eine Kennung, eine Einheit, eine Messüberschrift oder ein Hinweis auf Notizen vorliegt. Dazu kommen die Zahleneinträge, Kategorien und Fehlwerte im ausgewählten Bereich. So lässt sich beispielsweise die Kennung „Probe“ von der vorbereiteten Messreihe „Probe A (g)“ unterscheiden. Eine benannte Messreihe kann vollständig aus Fehlwerten bestehen.
+
+Für Säulen, Balken und Linien hat eine plausible Kategorie Vorrang. Unter den quantitativen Spalten kann eine Zeit- oder explizite X-Spalte die unabhängige Variable liefern. Ein XY-Diagramm benötigt numerische Koordinaten. Konkurrierende Rollen, mehrere Kategorien oder unterschiedliche Einheiten führen zur vorhandenen Datenzuordnung. Eine unbekannte Überschrift mit fortlaufenden ganzen Zahlen neben einer Messgröße reicht allein nicht für eine sichere fachliche Entscheidung.
+
+Beim Anlegen hält Folio eine erkannte Kennung als kategoriale Achse fest. Dadurch bleiben auch „1“, „2“ und „10“ bei einem Wechsel zum Liniendiagramm gleich weit voneinander entfernt. Ein ausdrücklich numerisches Punktdiagramm verwendet weiterhin Zahlenkoordinaten. Die Zuordnung speichert unverändert stabile Spaltenreferenzen. Bestehende Dokumente werden beim Öffnen nicht neu interpretiert.
+
 ## Nachkorrektur 0.9.3
 
 Der Renderer trennt im gemeinsamen Diagrammlayout die X-Prüfung nach Skala. Numerische Linien und XY-Punkte erfordern ein endliches numerisches X. Ausdrücklich kategoriale Linien übernehmen nichtleere Beschriftungen wörtlich. In der automatischen Erkennung sind geschlossene Zahlenintervalle mit Binde-, Gedanken- oder Minuszeichen Kategorien. Die numerische Prüfung des Y-Messwerts bleibt auf allen Achsen gleich.

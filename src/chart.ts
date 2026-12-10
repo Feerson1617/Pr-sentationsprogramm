@@ -197,6 +197,55 @@ export type Mapping = {
   header: boolean;
   numeric: boolean;
 };
+// A unit-bearing sample (e.g. "Probe A (g)") is a measurement, even when still empty.
+export function identifierHeading(s: string) {
+  const label = s.trim();
+  if (unitOf(label)) return false;
+  return (
+    /(?:^|[-\s(])(?:id|nr\.?|nummer|kennung)\)?$/iu.test(label) ||
+    /^(?:gruppen|proben|versuchs)(?:nummer|kennung|nr\.?)$/iu.test(label) ||
+    /^(?:gruppe|probe|versuch|klasse|ort|material|kategorie|art|tierart|name|typ|bedingung|versuchsbedingung|altersgruppe|jahresbereich)$/iu.test(
+      label,
+    )
+  );
+}
+const pendingValue = (s: string) =>
+  /^(?:|fehlt|fehlend|nicht gemessen|#NV|#N\/A|k\.?\s?a\.?|n\/?a|n\.?\s?v\.?|[-–—?]+)$/i.test(
+    s,
+  );
+const noteHeading = (s: string) =>
+  /^(?:notiz|bemerkung|kommentar|anmerkung|beobachtung|beschreibung|hinweis|text)(?:en|e)?(?:$|\s)/i.test(
+    s,
+  );
+const measurementHeading = (s: string) =>
+  !!unitOf(s) ||
+  /^(?:probe|reihe|messreihe|messwert|messgröße|messung|wert|gruppe|versuch|temperatur|masse|länge|höhe|gewicht|anzahl|strecke|volumen|druck)(?:$|[\s_0-9-])/iu.test(
+    s,
+  ) ||
+  /^[A-Z][0-9]*$/u.test(s);
+// This preference only compares plausible quantitative axes. It never turns an ID into a series.
+function coordinatePreference(s: string) {
+  if (/^(?:x|t)\b/iu.test(s)) return 3;
+  if (/^(?:zeit|time|jahr|datum|tag|monat)\b/iu.test(s)) return 2;
+  return /^(?:dauer|abstand|strecke|weg|frequenz)\b/iu.test(s) ? 1 : 0;
+}
+export function mappedNumericX(
+  t: TableData,
+  rows: number[],
+  header: boolean,
+  x: number,
+  type: ChartType,
+) {
+  if (type === "scatter") return true;
+  if (header && identifierHeading(t.cells[rows[0]][x].text)) return false;
+  const values = (header ? rows.slice(1) : rows).map((r) =>
+    t.cells[r][x].text.trim(),
+  );
+  return (
+    values.some((v) => numberValue(v) !== null) &&
+    !values.some((v) => !pendingValue(v) && xKind(v) === "category")
+  );
+}
 export function suggest(
   t: TableData,
   rows: number[],
@@ -208,103 +257,123 @@ export function suggest(
     rest = rows.slice(1);
   const allText =
     rest.length > 0 && cols.every((c) => numberValue(val(first, c)) === null);
-  const missing = (v: string) =>
-    /^(?:|fehlt|fehlend|nicht gemessen|#NV|#N\/A|k\.?\s?a\.?|n\/?a|n\.?\s?v\.?|[-–—?]+)$/i.test(
-      v,
-    );
-  // The heading itself needs evidence. Later numbers alone also follow control samples.
-  const categoryHeading =
-    /^(?:x|t|art|kategorie|altersgruppe|jahresbereich|probe|versuch|gruppe|name|ort|klasse|jahr|zeit|datum|bedingung|versuchsbedingung|messgröße|messung|material|typ|tierart)(?:$|\s*[([/])/i;
-  const note = (v: string) =>
-    /^(?:notiz|bemerkung|kommentar|anmerkung|beobachtung|beschreibung|hinweis|text)(?:en|e)?(?:$|\s)/i.test(
-      v,
-    );
-  const measured = (v: string) =>
-    !!unitOf(v) ||
-    /^(?:probe|reihe|messreihe|messwert|messung|wert|gruppe|versuch|temperatur|masse|länge|höhe|gewicht|anzahl|strecke|volumen|druck)(?:$|[\s_0-9-])/iu.test(
-      v,
-    ) ||
-    /^[A-Z][0-9]*$/u.test(v);
-  const axisHeading =
-    /^(?:zeit|time|dauer|abstand|strecke|weg|x|jahr|tag|monat|frequenz|altersgruppe|kategorie|datum)\b/iu;
+  // Look for independent evidence in two different headings, irrespective of column order.
   const header =
     allText &&
-    (categoryHeading.test(val(first, cols[0])) ||
-      !!unitOf(val(first, cols[0]))) &&
-    cols.slice(1).some((c) => {
+    cols.some((c) => {
       const label = val(first, c);
-      if (!label || missing(label)) return false;
-      if (note(label)) return axisHeading.test(val(first, cols[0]));
       return (
-        measured(label) || rest.some((r) => numberValue(val(r, c)) !== null)
+        (identifierHeading(label) ||
+          coordinatePreference(label) > 0 ||
+          !!unitOf(label)) &&
+        cols.some((k) => {
+          if (k === c) return false;
+          const other = val(first, k);
+          return (
+            !pendingValue(other) &&
+            (noteHeading(other) ||
+              identifierHeading(other) ||
+              measurementHeading(other) ||
+              coordinatePreference(other) > 0 ||
+              rest.some((r) => numberValue(val(r, k)) !== null) ||
+              (!!unitOf(label) &&
+                rest.some((r) => numberValue(val(r, c)) !== null) &&
+                rest.some(
+                  (r) =>
+                    !pendingValue(val(r, k)) && xKind(val(r, k)) === "category",
+                )))
+          );
+        })
       );
     });
-  const body = rows.slice(header ? 1 : 0);
-  const score = (c: number) =>
-    body.filter((r) => numberValue(val(r, c)) !== null).length;
-  const word = (c: number) =>
-    body.some((r) => val(r, c) !== "" && numberValue(val(r, c)) === null);
-  const notes = (c: number) => header && note(val(first, c));
-  const axisCols = header
-    ? cols.filter((c) => axisHeading.test(val(first, c)))
-    : [];
-  // A measurement header provides role evidence even before the first number arrives.
-  // Unknown cell text keeps the mapping reviewable without reassigning the column as X.
-  const measurementColumn = (c: number) =>
-    header && !notes(c) && measured(val(first, c));
-  const categories = cols.filter(
-    (c) =>
-      !notes(c) &&
-      !measurementColumn(c) &&
-      body.some(
-        (r) => !missing(val(r, c)) && xKind(val(r, c)) === "category",
-      ) &&
-      score(c) === 0,
-  );
-  const x =
-    axisCols[0] ??
-    (type !== "scatter" && categories.length === 1 ? categories[0] : cols[0]);
-  const series = cols.filter(
-    (c) => c !== x && !notes(c) && (score(c) > 0 || measurementColumn(c)),
-  );
-  const numeric =
-    type === "scatter" ||
-    (score(x) > 0 && !body.some((r) => xKind(val(r, x)) === "category"));
-  const units = header ? series.map((c) => unitOf(val(first, c))) : [];
-  const mixed = new Set(units.filter(Boolean)).size > 1;
-  const xHead = header ? val(first, x) : "";
-  const unclearX =
-    numeric &&
-    cols.length > 2 &&
-    !/^(zeit|time|dauer|abstand|strecke|weg|x|jahr|tag|monat|frequenz)\b/i.test(
-      xHead,
+  const body = header ? rest : rows;
+  const profiles = cols.map((c) => {
+    const label = header ? val(first, c) : "",
+      note = noteHeading(label),
+      id = identifierHeading(label),
+      axis = coordinatePreference(label),
+      measured = !note && !id && (measurementHeading(label) || axis > 0);
+    const values = body.map((r) => val(r, c)),
+      numbers = values.filter((s) => numberValue(s) !== null).length;
+    const words = values.some(
+      (s) => !pendingValue(s) && xKind(s) === "category",
     );
+    const category =
+      !note && (id || (!measured && words && (!numbers || header)));
+    const couldBeCode =
+      !!label &&
+      !note &&
+      !category &&
+      !measured &&
+      numbers >= 2 &&
+      values.every((v) => pendingValue(v) || /^\d+$/.test(v));
+    return {
+      c,
+      label,
+      note,
+      id,
+      axis,
+      measured,
+      numbers,
+      category,
+      couldBeCode,
+      invalid: values.some((s) => !pendingValue(s) && numberValue(s) === null),
+      gaps: values.some((s) => s !== "" && numberValue(s) === null),
+    };
+  });
+  const groups = profiles.filter((p) => p.category);
+  const quantities = profiles.filter(
+    (p) => !p.category && !p.note && (p.measured || p.numbers),
+  );
+  const observed = quantities.filter((p) => p.numbers);
+  const ranked = observed.filter((p) => p.axis).sort((a, b) => b.axis - a.axis);
+  const preferCoordinates =
+    type === "scatter" && observed.length > 0 && quantities.length >= 2;
+  const dimension = groups.find((p) => p.id) ?? groups[0];
+  const x =
+    (!preferCoordinates && dimension) ||
+    ranked[0] ||
+    (preferCoordinates && observed[0]) ||
+    dimension ||
+    profiles.find((p) => !p.note && (p.numbers || p.measured)) ||
+    profiles[0];
+  const series = quantities.filter((p) => p !== x);
+  const numeric = mappedNumericX(t, rows, header, x.c, type);
+  const units = header ? series.map((p) => unitOf(p.label)) : [];
+  const mixed = new Set(units.filter(Boolean)).size > 1;
+  const competingAxes =
+    !groups.length &&
+    (ranked.length ? ranked[1]?.axis === ranked[0].axis : observed.length > 1);
+  const competingRoles =
+    groups.length > 1 ||
+    (groups.length > 0 &&
+      (type === "scatter" || (ranked.length > 0 && observed.length > 1)));
   const ambiguous =
     mixed ||
-    unclearX ||
+    competingAxes ||
+    (!groups.length && series.some((p) => p.couldBeCode)) ||
+    competingRoles ||
     (allText && !header) ||
-    cols.length < 2 ||
     !series.length ||
-    categories.length > 1 ||
     (!header && numeric && cols.length > 2) ||
-    cols.some(
-      (c) =>
-        c !== x &&
-        !notes(c) &&
-        (body.some(
-          (r) => !missing(val(r, c)) && numberValue(val(r, c)) === null,
-        ) ||
-          (header && !!val(first, c) && !score(c) && !measurementColumn(c))),
-    ) ||
-    (type === "scatter" && (!score(x) || word(x))) ||
-    (numeric && word(x));
+    (numeric && (!x.numbers || x.gaps)) ||
+    series.some((p) => p.invalid) ||
+    profiles.some(
+      (p) =>
+        p !== x &&
+        !p.category &&
+        !p.note &&
+        p.label &&
+        !p.numbers &&
+        !p.measured,
+    );
   return {
     ambiguous,
     mapping: {
-      x,
-      series: mixed
-        ? series.filter((_, k) => units[k] === units.find(Boolean))
-        : series,
+      x: x.c,
+      series: series
+        .filter((_, k) => !mixed || units[k] === units.find(Boolean))
+        .map((p) => p.c),
       header,
       numeric,
     },

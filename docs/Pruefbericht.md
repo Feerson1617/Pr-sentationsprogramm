@@ -1,4 +1,25 @@
-# Prüfbericht zu Folio 0.9.3
+# Prüfbericht zu Folio 0.9.4
+
+Ausgangscommit war `46c82bd1b2e2244dac7064d92125a1ce9b6adf03`. Die Tests 093-06 und 093-07 aus `Folio_Unabhaengige_Pruefnachweise_46c82bd1.zip` schlugen vor der Korrektur unverändert fehl. Beide Fälle wurden außerdem in der bisherigen nativen App auf dem MacBook Air M1 nachgestellt.
+
+| Fall | Beobachtung in 0.9.3 | Beobachtung in 0.9.4 |
+| --- | --- | --- |
+| Gruppen 1 und 2, Messdauer 12 und 15 s | Die Säulen hatten die Höhen 1 und 2 zu den Kategorien 12 und 15. | Die Säulen zeigen 12 und 15 Sekunden. Die Kategorieachse trägt „Gruppe“ mit den Werten 1 und 2. |
+| Gruppen A und B, dieselben Messwerte | Die Datenzuordnung öffnete sich mit „Zeit (s)“ als vorgeschlagener Kategorie. | Zwei Klicks ab ausgewählter Tabelle erzeugen den Balkenvergleich für A und B. |
+| Probennummern 1, 2 und 10 | Ergänzende Gegenprobe zur Achsenskalierung. | Die mittlere Kategorie liegt bei 50 % der gezeichneten X-Spanne. |
+| Messzeitpunkte 0, 1,5 und 10 min | Bestandsprüfung einer echten Zeitreihe. | Der mittlere Punkt liegt bei 15 % der X-Spanne. Die Notizspalte wird ausgelassen, die vorbereitete zweite Messreihe bleibt gebunden und liefert keine erfundenen Punkte. |
+
+### Prüfumfang
+
+- **Unabhängige Prüfung.** Vorher bestanden 9 von 11 aktuellen Archivtests, nachher alle 11. Mit den älteren Prüfungen bestanden 291 von 294 teilweise überlappenden Tests. R08-01 erwartet ein ungültiges Tabellenmaß, R08-A eine ungewollte globale Übernahme aus einer Folienvorlage und 091-15 einen fehlenden Hinweis beim Wechsel der dargestellten Einheit. Diese drei unveränderten historischen Diagnosen bleiben rot. Die vier Vollbild-Komponententests des Archivs verwenden einen Auszug. Seine Funktionskörper wurden mit dem aktuellen Produktionscode abgeglichen. Der native Vollbildtest prüft zusätzlich das echte Fenster.
+- **Lokale Modell- und Dateitests.** 246 von 246 bestanden. Vier neue Tests kombinieren die Datenrollen mit allen vier Diagrammtypen. Darin enthalten sind 160 Gruppenvergleiche und 96 Kombinationen aus Zeit, Notizen und gemessenen oder ausstehenden Werten. Weitere Fälle prüfen konkurrierende Größen, Kennungen, Zahlenintervalle und unterschiedliche Einheiten.
+- **Grafische Bedienung.** Die native Prüfung wählt die Tabelle, erstellt das Diagramm mit den sichtbaren Bedienelementen und vergleicht die tatsächlich gezeichneten Werte und Punktpositionen. Für Gruppen, Proben, Orte und die eindeutige Zeitreihe genügen zwei Klicks. Mehrdeutige Messpaare und Punktdiagramme mit Textgruppen öffnen die kompakte Zuordnung. Bildschirmaufnahmen, Bedienfilm und der native Vektor-PDF-Export sind im Sichtprüfungsarchiv enthalten.
+- **Zusätzlicher XY-Grenzfall.** Bei „Gruppe | B (g) | Zeit (s)“ mit zwei nummerierten Gruppen und noch ausstehenden Messwerten schlägt die native App Zeit als X und B als Messreihe vor. Nach Bestätigung bleibt die Reihe verknüpft und das Diagramm enthält null Messpunkte. Der native PDF-Export des Prüfdokuments enthält neun Seiten.
+- **Bereitgestellte Fassung.** Die native ARM64-App trägt die Version 0.9.4 und den bisherigen Bundle-Identifier. 301 Dateien des Web-Builds und zwölf Desktop-Dateien stimmen byteweise mit der installierten App überein. Der Start über den Desktop-Alias und die Übernahme eines bearbeiteten Projekts samt aktiver ID, Ordnern, Favorit, Bibliothekspfad und Testeinstellung wurden mit einem isolierten Profil geprüft.
+- **Bestand und Prüfgrenzen.** Das Update wurde mit einer eigenen Bibliothek und einem eigenen Profil geprüft. Gespeicherte Diagramme behalten ihre Bindungen, auch wenn sie in einer älteren Fassung vertauscht angelegt wurden. Sie lassen sich über **Diagrammdaten bearbeiten → Datenzuordnung ändern** berichtigen. Touch- und LMS-Prüfungen verwenden Simulationen. Eine physische Abnahme mit Smartboard, Projektor, iPad oder dem tatsächlichen Schul-LMS gehört nicht zu diesem Nachweis.
+
+## Historischer Prüfbericht zu Folio 0.9.3
+
 
 Ausgangsstand auf dem MacBook Air M1 war `6147c9b3fc4ee88fe7b2c266507629973a63d6de`. Das unabhängige Archiv wurde vor und nach der Korrektur mit denselben Solltests ausgewertet. Für die native Gegenprobe wurde die bisherige App vor dem Austausch separat aufbewahrt. Sämtliche Programmstarts, Dateiänderungen und Wiederherstellungen der Abnahme verwendeten eigene Testprofile und Testbibliotheken.
 

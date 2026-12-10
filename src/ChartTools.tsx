@@ -18,6 +18,8 @@ import {
   displayedSeries,
   chartNames,
   numberValue,
+  identifierHeading,
+  mappedNumericX,
   type Chart,
   type ChartType,
   type Mapping,
@@ -122,8 +124,12 @@ export function MapColumns({
             set({
               ...m,
               x,
+              numeric: mappedNumericX(t, rows, m.header, x, type),
               series: cols.filter(
-                (c) => c !== x && (c === m.x || m.series.includes(c)),
+                (c) =>
+                  c !== x &&
+                  ((c === m.x && !identifierHeading(name(c))) ||
+                    m.series.includes(c)),
               ),
             });
           }}
@@ -135,6 +141,15 @@ export function MapColumns({
           ))}
         </select>
       </label>
+      {type === "scatter" &&
+        !rows
+          .slice(m.header ? 1 : 0)
+          .some((r) => numberValue(t.cells[r][m.x].text) !== null) && (
+          <small>
+            Für ein Punktdiagramm werden Zahlen auf der X-Achse benötigt.
+            Textkategorien ergeben keine Punkte.
+          </small>
+        )}
       {type === "line" && (
         <label>
           <input

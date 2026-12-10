@@ -4,6 +4,7 @@ import { inRange } from "./table-edit";
 import {
   bind,
   suggest,
+  identifierHeading,
   numericX,
   emptyChart,
   type Mapping,
@@ -1326,7 +1327,9 @@ export function App({ initial }: { initial: Workspace }) {
             ? m.numeric
               ? "numeric"
               : "category"
-            : "auto";
+            : m.header && identifierHeading(obj.chart.data[0][0])
+              ? "category"
+              : "auto";
         if (picker?.editId) {
           const existing = d.slides
               .flatMap((sl) => sl.items)

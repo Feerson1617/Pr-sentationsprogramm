@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 const [bundle, phase = "nachher"] = process.argv.slice(2),
   tmp = await mkdtemp(join(tmpdir(), "folio-vollbild093-")),
   root = join(tmp, "Material"),
-  out = resolve("evidence/runde093", phase);
+  out = resolve(process.env.FOLIO_EVIDENCE_ROOT ?? "evidence/runde093", phase);
 await mkdir(out, { recursive: true });
 await mkdir(root);
 await writeFile(join(tmp, "material.json"), JSON.stringify({ root }));

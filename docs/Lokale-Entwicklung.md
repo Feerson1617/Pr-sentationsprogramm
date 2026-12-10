@@ -1,5 +1,11 @@
 # Lokal auf dem Mac weiterentwickeln
 
+## Abnahme der Nachkorrektur 0.9.4
+
+`npm test` umfasst die Rollenvergleiche in `tests/runde094.test.ts`. Die Tests variieren Daten, Überschriften, Spaltenpositionen und Diagrammtyp zusammen. Für das tatsächliche Programm auf diesem Mac dient `node --import tsx tests/runde094-desktop.mjs release/Folio-darwin-arm64/Folio.app nachher`. Der Lauf legt ein temporäres Profil und eine Unterrichtsbibliothek an. Er liest die erzeugte Grafik, misst die X-Abstände und prüft das exportierte PDF mit PyMuPDF. Für die Aufzeichnung wird FFmpeg benötigt. `FOLIO_EVIDENCE_ROOT` legt bei Bedarf den Ausgabeordner fest. Mit dem Argument `vorher` lassen sich beide Ausgangsfehler gegen die gesicherte App von `46c82bd1` prüfen.
+
+Die Originaltests aus `Folio_Unabhaengige_Pruefnachweise_46c82bd1.zip` separat auswerten. Drei alte Diagnosen erwarten belegte Fehler früherer Versionen. Vorher- und Nachher-Protokolle, Grafik und Film liegen im Sichtprüfungsarchiv.
+
 ## Abnahme der Nachkorrektur 0.9.3
 
 `node --import tsx tests/runde093-desktop.mjs <App-Bundle> nachher` prüft die tatsächliche Diagrammbedienung, die Wiederherstellung und den PDF-Export. Für die Aufzeichnung und den PDF-Textvergleich müssen FFmpeg und Python mit PyMuPDF im Suchpfad stehen. `node --import tsx tests/runde093-vollbild.mjs <App-Bundle> nachher` hält im separaten Electron-Testprozess die Antwort nach dem tatsächlich ausgeführten Fensterwechsel zurück. Der native Adapter bleibt für die Änderung des Fensterzustands zuständig. Beide Skripte legen eigene Profile und Bibliotheken an und schreiben ihre Protokolle bzw. Aufnahmen unter `evidence/runde093`. Das Argument `vorher` dient der Reproduktion gegen 0.9.2.

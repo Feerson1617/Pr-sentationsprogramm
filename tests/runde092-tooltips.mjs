@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-const out = resolve("evidence/runde092/tooltip"),
+const out = resolve(process.env.FOLIO_EVIDENCE_ROOT ?? "evidence/runde092/tooltip"),
   dir = await mkdtemp(join(tmpdir(), "folio-hilfe-")),
   root = join(dir, "Material");
 await mkdir(out, { recursive: true });

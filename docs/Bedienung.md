@@ -1,5 +1,12 @@
 # Kurze Bedienungswege
 
+## Diagramme aus Gruppen und Messreihen in 0.9.4
+
+- Für einen Gruppenvergleich die Tabelle auswählen, **Diagramm aus Tabelle** anklicken und **Säulen**, **Balken** oder **Linien** wählen. Bei „Gruppe | Zeit (s)“ zeigt das Diagramm die gemessene Zeit für jede Gruppe. Das funktioniert mit Gruppenbuchstaben und mit Gruppennummern. Die Reihenfolge der beiden Spalten ist frei.
+- Für eine Zeitreihe mit ungleichen Messabständen eine numerische Zeitspalte verwenden. Bei einem Punktdiagramm mit „Zeit (min)“, „A (g)“, „B (g)“ und „Notizen“ bleibt auch eine vorbereitete Reihe B verknüpft. Fehlende Messungen erscheinen als Lücken. Notizen werden ausgelassen.
+- Sind mehrere Achsen plausibel, öffnet sich **Daten zuordnen**. Dort die X-Spalte und die gewünschten Messreihen prüfen. Für Textgruppen eignen sich Säulen, Balken und Linien. Ein Punktdiagramm benötigt Zahlen auf der X-Achse.
+- Bereits gespeicherte Diagramme behalten ihre Zuordnung. Falls ein älteres Gruppendiagramm die Zeit auf der falschen Achse zeigt, am Diagramm **Diagrammdaten bearbeiten → Datenzuordnung ändern** öffnen und die Gruppenspalte als Kategorie wählen.
+
 ## Klassen, ausstehende Messwerte und Reihenauswahl
 
 - Für Altersgruppen oder Jahresbereiche die Klassenbezeichnung unverändert in die X-Spalte eingeben. Auf einer kategorialen Linienachse erscheinen beispielsweise **10-19**, **20–29** und **30—39** als drei gleichberechtigte Gruppen. Auch die automatische Achse erkennt solche Intervalle. Die numerische Achse und das Punktdiagramm benötigen weiterhin einzelne numerische X-Werte.

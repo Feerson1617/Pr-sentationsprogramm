@@ -1,5 +1,11 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.4
+
+Die Nachkorrektur auf Basis von `46c82bd1` behebt 093-06 und 093-07. In Vergleichen nach Gruppe, Probe oder Ort bleibt die Kennung auf der Kategorieachse. Zeit, Dauer und Strecke können dabei die Messreihe bilden. Bei echten Zeitreihen bestimmt die Zeitspalte weiterhin die numerischen X-Abstände. Der Vorschlag berücksichtigt die Werte, die Überschriften, die Einheiten und den gewählten Diagrammtyp gemeinsam.
+
+Es gibt keine neuen Diagrammtypen, Werkzeuge oder Änderungen am Dateiformat. Vorhandene Diagramme behalten ihre gespeicherte Zuordnung. Der korrigierte Vorschlag greift bei der Neuanlage aus einer Tabelle. Eine ältere Zuordnung kann im Diagramm bewusst geändert werden.
+
 ## Stand 0.9.3
 
 Die Nachkorrektur auf Basis von `6147c9b3` behebt die drei unabhängigen Sollabweichungen 092-08 bis 092-10. Klassenintervalle bleiben als Kategorien sichtbar. Bei der Tabellenzuordnung berücksichtigt Folio die Überschriften der Achse und der Messspalten auch dann, wenn noch keine gültigen Messwerte vorliegen. Fällt die ganze explizite Reihenauswahl weg, greift die normale Auswahl der verfügbaren Reihen derselben Einheit.
