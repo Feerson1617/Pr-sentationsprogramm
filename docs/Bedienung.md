@@ -1,5 +1,14 @@
 # Kurze Bedienungswege
 
+## Einen vorbereiteten Gruppenversuch auswerten
+
+1. Die Tabelle beispielsweise mit **Zeit (min)**, **Probe A (g)** und **Probe B (g)** beschriften. Probe B darf vollständig leer sein. In der aktiven Tabelle **Diagramm aus Tabelle** und anschließend den Typ wählen.
+2. Ergebnisse im Unterricht direkt in die Tabelle eintragen. Jede damit verknüpfte Grafik übernimmt den Wert. Eine leere Messzelle bleibt eine Lücke, eine eingetragene Null ist ein Messwert. Das Diagramm lässt sich währenddessen direkt verschieben und skalieren.
+3. Bei unterschiedlichen Einheiten zeigt das Diagramm etwa **1 von 2 Reihen · g**. Zum Wechseln das Diagramm doppelklicken und die gewünschte Einheit wählen. Unter **Reihen auswählen** lassen sich einzelne Reihen ein- und ausblenden. Bei mehr als zwölf geeigneten Reihen beginnt Folio mit den ersten zwölf. **Automatische Auswahl** setzt eine manuelle Auswahl zurück. Die Angaben erscheinen auch im PDF.
+4. Eine automatische Linienachse bewahrt bei **Kontrolle**, **1** und **2** alle drei Kategorien. Rein numerische X-Werte behalten ihre tatsächlichen Abstände. Ein Punktdiagramm braucht für jeden Punkt eine Zahl auf beiden Achsen. Ausgelassene Zeilen mit vorhandenen Messwerten werden am Diagramm gezählt und im Datenfeld benannt. Bei einer unklaren ersten Tabellenzeile zeigt Folio die Zuordnung mit umschaltbarer Überschrift.
+
+Während einer ungewöhnlich langen Live-Vorbereitung führen **Abbrechen** oder **Esc** zurück in den Editor. Bei einem Fehler nennt Folio die betroffene Vorbereitung. Die Präsentation kann im selben Fenster erneut gestartet werden.
+
 ## Diagramme im Unterricht mit 0.9.1
 
 1. In die Tabelle klicken, **Diagramm aus Tabelle** wählen und den Diagrammtyp antippen. Ab einer bereits aktiven Tabelle sind das zwei Klicks. Bei unklarer Kopfzeile, mehreren möglichen X-Spalten oder verschiedenen erkannten Einheiten zeigt Folio zuerst die kompakte Zuordnung. Ohne Kopfzeile bleibt auch die erste Zeile ein Messwert.

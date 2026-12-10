@@ -21,6 +21,7 @@ export interface Chart {
   numeric: boolean;
   xScale?: "auto" | "category" | "numeric";
   unitGroup?: string;
+  visibleSeries?: number[];
   title?: string;
   xLabel?: string;
   yLabel?: string;
@@ -92,6 +93,11 @@ function refresh(chart: Chart, t?: TableData) {
       ? t.cells[header][c].text
       : (previous[i === 0 ? 0 : 1 + b.series.indexOf(series[i - 1])] ?? ""),
   );
+  if (chart.visibleSeries && series.length !== b.series.length) {
+    chart.visibleSeries = series.flatMap((id, k) =>
+      chart.visibleSeries!.includes(b.series.indexOf(id)) ? [k] : [],
+    );
+  }
   chart.data = [labels, ...data];
   if (chart.colors && series.length !== b.series.length)
     chart.colors = series.map((id) => chartColor(chart, b.series.indexOf(id)));
@@ -157,6 +163,13 @@ export function validChart(c?: Chart) {
     ![c.title, c.xLabel, c.yLabel, c.unitGroup].every(
       (s) => s === undefined || (typeof s === "string" && s.length <= 16384),
     ) ||
+    (c.visibleSeries !== undefined &&
+      (!Array.isArray(c.visibleSeries) ||
+        c.visibleSeries.length >= n ||
+        new Set(c.visibleSeries).size !== c.visibleSeries.length ||
+        c.visibleSeries.some(
+          (k) => !Number.isInteger(k) || k < 0 || k >= n - 1,
+        ))) ||
     (c.legend !== undefined && typeof c.legend !== "boolean") ||
     (c.colors !== undefined &&
       (!Array.isArray(c.colors) ||
@@ -196,26 +209,52 @@ export function suggest(
     rest.length > 0 && cols.every((c) => numberValue(val(first, c)) === null);
   const missing = (v: string) =>
     /^(?:|fehlt|fehlend|k\.?\s?a\.?|n\/?a|n\.?\s?v\.?|[-–—?]+)$/i.test(v);
-  // A text-only first row may itself be a measurement. Only infer a header
-  // when the later X values are numbers or the first column names a domain.
+  // The heading itself needs evidence. Later numbers alone also follow control samples.
   const categoryHeading =
-    /^(?:art|kategorie|probe|versuch|gruppe|name|ort|klasse|jahr|zeit|datum|bedingung|versuchsbedingung|messgröße|messung|material|typ|tierart)(?:$|\s*[([/])/i;
+    /^(?:x|t|art|kategorie|probe|versuch|gruppe|name|ort|klasse|jahr|zeit|datum|bedingung|versuchsbedingung|messgröße|messung|material|typ|tierart)(?:$|\s*[([/])/i;
+  const note = (v: string) =>
+    /^(?:notiz|bemerkung|kommentar|anmerkung|beobachtung|beschreibung|hinweis|text)(?:en|e)?(?:$|\s)/i.test(
+      v,
+    );
+  const measured = (v: string) =>
+    !!unitOf(v) ||
+    /^(?:probe|reihe|messreihe|messwert|messung|wert|gruppe|versuch|temperatur|masse|länge|höhe|gewicht|anzahl|strecke|volumen|druck)(?:$|[\s_0-9-])/iu.test(
+      v,
+    ) ||
+    /^[A-Z][0-9]*$/u.test(v);
   const header =
     allText &&
-    cols.every((c) => !missing(val(first, c))) &&
-    (rest.some((r) => numberValue(val(r, cols[0])) !== null) ||
-      categoryHeading.test(val(first, cols[0])) ||
-      !!unitOf(val(first, cols[0])));
+    (categoryHeading.test(val(first, cols[0])) ||
+      !!unitOf(val(first, cols[0]))) &&
+    cols
+      .slice(1)
+      .some(
+        (c) =>
+          !missing(val(first, c)) &&
+          !!val(first, c) &&
+          !note(val(first, c)) &&
+          (measured(val(first, c)) ||
+            rest.some((r) => numberValue(val(r, c)) !== null)),
+      );
   const body = rows.slice(header ? 1 : 0);
   const score = (c: number) =>
     body.filter((r) => numberValue(val(r, c)) !== null).length;
   const word = (c: number) =>
     body.some((r) => val(r, c) !== "" && numberValue(val(r, c)) === null);
-  const categories = cols.filter((c) => word(c) && score(c) === 0);
+  const notes = (c: number) => header && note(val(first, c)) && score(c) === 0;
+  const prepared = (c: number) =>
+    header &&
+    !!val(first, c) &&
+    !notes(c) &&
+    measured(val(first, c)) &&
+    body.every((r) => !val(r, c));
+  const categories = cols.filter((c) => !notes(c) && word(c) && score(c) === 0);
   const x =
     type !== "scatter" && categories.length === 1 ? categories[0] : cols[0];
-  const series = cols.filter((c) => c !== x && score(c) > 0);
-  const numeric = type === "scatter" || score(x) > 0;
+  const series = cols.filter((c) => c !== x && (score(c) > 0 || prepared(c)));
+  const numeric =
+    type === "scatter" ||
+    (score(x) > 0 && !body.some((r) => xKind(val(r, x)) === "category"));
   const units = header ? series.map((c) => unitOf(val(first, c))) : [];
   const mixed = new Set(units.filter(Boolean)).size > 1;
   const xHead = header ? val(first, x) : "";
@@ -233,7 +272,12 @@ export function suggest(
     !series.length ||
     categories.length > 1 ||
     (!header && numeric && cols.length > 2) ||
-    cols.some((c) => c !== x && word(c)) ||
+    cols.some(
+      (c) =>
+        c !== x &&
+        !notes(c) &&
+        (word(c) || (header && !!val(first, c) && !score(c) && !prepared(c))),
+    ) ||
     (type === "scatter" && (!score(x) || word(x))) ||
     (numeric && word(x));
   return {
@@ -274,17 +318,44 @@ export function displayedSeries(c: Chart) {
     known = [...new Set(units.filter(Boolean))],
     mixed = known.length > 1,
     unit = units.includes(c.unitGroup ?? "__") ? c.unitGroup! : known[0];
+  const available = names.flatMap((_, k) =>
+    !mixed || units[k] === unit ? [k] : [],
+  );
+  const indices = c.visibleSeries
+    ? available.filter((k) => c.visibleSeries!.includes(k))
+    : available.slice(0, 12);
   return {
     mixed,
     unit,
     units: [...new Set(units)],
-    indices: names.flatMap((_, k) => (!mixed || units[k] === unit ? [k] : [])),
+    available,
+    indices,
+    summary:
+      indices.length < names.length
+        ? indices.length +
+          " von " +
+          names.length +
+          " Reihen" +
+          (unit ? " · " + unit : "")
+        : "",
   };
+}
+export function xKind(value: string) {
+  const v = value.trim();
+  if (!v) return "missing";
+  if (numberValue(v) !== null) return "number";
+  return /^(?:#(?:N\/A|NV|WERT!|VALUE!|ZAHL!|NUM!)|[+-]?(?:NaN|Inf(?:inity)?|∞)|[+−-]?[.,0-9][0-9eE+−.,\s-]*)$/i.test(
+    v,
+  )
+    ? "invalid"
+    : "category";
 }
 export function numericX(c: Chart) {
   if (c.type === "scatter") return true;
-  if (c.xScale === "auto")
-    return c.data.slice(1).some((row) => numberValue(row[0]) !== null);
+  if (c.xScale === "auto") {
+    const kinds = c.data.slice(1).map((row) => xKind(row[0]));
+    return kinds.includes("number") && !kinds.includes("category");
+  }
   return c.xScale ? c.xScale === "numeric" : c.numeric;
 }
 export function changeType(c: Chart, type: ChartType): Partial<Chart> {
@@ -312,11 +383,88 @@ export function legendLayout(c: Chart, w: number) {
   return { cols, rows, count, font, lineHeight, height: rows * lineHeight };
 }
 export const chartMinWidth = 220;
-export function chartMinHeight(c: Chart | undefined, w: number) {
-  return Math.max(
-    160,
-    100 + (c ? legendLayout(c, Math.max(chartMinWidth, w)).height : 0),
+export function chartLayout(c: Chart, w: number, h = 0) {
+  const selection = displayedSeries(c),
+    legend = legendLayout(c, w),
+    f = Math.max(11, Math.min(23, w / 33)),
+    bar = c.type === "bar",
+    numeric = c.type === "scatter" || (c.type === "line" && numericX(c)),
+    head = c.data[0],
+    series = selection.indices.map((k) => head[k + 1] || "Reihe " + (k + 1)),
+    xLabel = c.xLabel ?? head[0],
+    yLabel = selection.mixed
+      ? selection.unit
+      : (c.yLabel ??
+        (series.length === 1
+          ? series[0]
+          : selection.units.length === 1
+            ? selection.unit
+            : ""));
+  const skip = c.data.slice(1).flatMap((r, i) => {
+    const kind = xKind(r[0]);
+    return (
+      numeric
+        ? kind !== "number"
+        : c.type === "line" && (kind === "invalid" || kind === "missing")
+    )
+      ? [i]
+      : [];
+  });
+  const excluded = skip.filter((i) =>
+    selection.indices.some((k) => numberValue(c.data[i + 1][k + 1]) !== null),
   );
+  const status = [
+    selection.summary,
+    excluded.length
+      ? excluded.length +
+        " " +
+        (excluded.length === 1 ? "Zeile" : "Zeilen") +
+        " ohne gültiges X"
+      : "",
+  ].filter(Boolean);
+  const statusFont = Math.min(14, f),
+    statusLine = statusFont * 1.35,
+    top = f * (c.title ? 2.45 : 1.15) + status.length * statusLine,
+    foot = f * (2 + Number(!!(bar ? yLabel : xLabel))) + legend.height,
+    minHeight = Math.max(160, Math.ceil(top + foot + Math.max(52, 3 * f))),
+    bottom = Math.max(h, minHeight) - foot,
+    left = bar
+      ? Math.min(
+          w * 0.35,
+          Math.max(
+            60,
+            Math.min(
+              16,
+              Math.max(0, ...c.data.slice(1).map((r) => r[0].length)),
+            ) *
+              f *
+              0.58 +
+              12,
+          ) + (xLabel ? f : 0),
+        )
+      : f * 5.2 + (yLabel ? f : 0),
+    right = w - f * 1.6;
+  return {
+    selection,
+    legend,
+    f,
+    numeric,
+    xLabel,
+    yLabel,
+    left,
+    right,
+    top,
+    bottom,
+    minHeight,
+    skip,
+    excluded,
+    status,
+    statusFont,
+    statusLine,
+  };
+}
+export function chartMinHeight(c: Chart | undefined, w: number) {
+  return c ? chartLayout(c, Math.max(chartMinWidth, w)).minHeight : 160;
 }
 export function contrastOnWhite(v: string) {
   if (!/^#[a-f0-9]{6}$/i.test(v)) return 0;

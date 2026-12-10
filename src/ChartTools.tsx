@@ -10,6 +10,7 @@ import {
   Minus,
 } from "lucide-react";
 import {
+  chartLayout,
   chartColors,
   changeType,
   numericX,
@@ -277,7 +278,9 @@ export function ChartPanel({
           Einheit der Wertachse
           <select
             value={shown.unit}
-            onChange={(e) => update({ unitGroup: e.target.value })}
+            onChange={(e) =>
+              update({ unitGroup: e.target.value, visibleSeries: undefined })
+            }
           >
             {shown.units.map((u) => (
               <option key={u} value={u}>
@@ -291,6 +294,52 @@ export function ChartPanel({
           </small>
         </label>
       )}
+      {shown.available.length > 1 && (
+        <details className="chart-series-choice">
+          <summary>Reihen auswählen</summary>
+          <div>
+            {shown.available.map((k) => (
+              <label key={k}>
+                <input
+                  type="checkbox"
+                  checked={shown.indices.includes(k)}
+                  disabled={
+                    shown.indices.length === 1 && shown.indices[0] === k
+                  }
+                  onChange={(e) =>
+                    update({
+                      visibleSeries: shown.available.filter((i) =>
+                        i === k ? e.target.checked : shown.indices.includes(i),
+                      ),
+                    })
+                  }
+                />
+                {c.data[0][k + 1] || "Reihe " + (k + 1)}
+              </label>
+            ))}
+          </div>
+          {shown.available.length > 12 && !c.visibleSeries && (
+            <small>
+              Die erste Ansicht zeigt zwölf Reihen. Weitere Reihen lassen sich
+              einzeln auswählen.
+            </small>
+          )}
+          {c.visibleSeries && (
+            <button onClick={() => update({ visibleSeries: undefined })}>
+              Automatische Auswahl
+            </button>
+          )}
+        </details>
+      )}
+      {(() => {
+        const r = chartLayout(c, 400).excluded;
+        return r.length ? (
+          <small>
+            Ohne gültigen X-Wert werden diese Messzeilen nicht gezeichnet:{" "}
+            {r.map((i) => i + 1).join(", ")}.
+          </small>
+        ) : null;
+      })()}
       <div className="chart-grid" ref={grid}>
         <table>
           <tbody>
@@ -410,6 +459,10 @@ export function ChartPanel({
             disabled={!active[1] || active[1] >= count || count <= 2}
             onClick={() =>
               update({
+                visibleSeries: c.visibleSeries
+                  ?.filter((k) => k !== active[1] - 1)
+                  .map((k) => (k >= active[1] ? k - 1 : k)),
+                colors: c.colors?.filter((_, k) => k !== active[1] - 1),
                 data: c.data.map((row) =>
                   row.filter((_, i) => i !== active[1]),
                 ),

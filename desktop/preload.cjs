@@ -1,5 +1,11 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("folioDesktop", {
+  ...(process.platform === "darwin"
+    ? {
+        presentationScreen: (mode) =>
+          ipcRenderer.invoke("presentation-screen", mode),
+      }
+    : {}),
   camera: {
     acquire: () => ipcRenderer.invoke("camera-acquire"),
     release: (token) => ipcRenderer.invoke("camera-release", token),

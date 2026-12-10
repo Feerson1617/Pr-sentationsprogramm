@@ -1,5 +1,13 @@
 # Architektur
 
+## Diagrammlayout und Live-Vorbereitung ab 0.9.2
+
+`chartLayout` berechnet aus Daten, Einheit, Reihenauswahl, Schriftmaßen und Objektbreite den Platz für Titel, Status, Achsen, Legende und Zeichenfläche. `chartMinHeight` übernimmt diese Untergrenze für Objektgeometrie und Transformation. `ChartArt` verwendet dieselben Koordinaten für Editor, Live, Vorschau und PDF. Der gezeichnete Bereich behält mindestens 52 Folieneinheiten Höhe. Die Bibliothek erzeugt ihre abgeleiteten Vorschaubilder bei Bedarf neu.
+
+Die Tabellenbindung nutzt weiterhin stabile Spalten- und Zeilenkennungen. `suggest` bewertet die erste Zeile und Messspalten getrennt. Hinweise in der Überschrift und in den Daten entscheiden, ob eine leere Spalte als vorbereitete Reihe behandelt wird. `xKind` unterscheidet Zahlen, Textkategorien, fehlende und ungültige X-Werte. Die optionale Reihenauswahl `visibleSeries` beschränkt die Darstellung. Beim Entfernen einer Quellspalte werden ihre Indizes nachgeführt. Unveränderte Dokumente benötigen keine Migration. Zahlen und Einheiten werden bei der Auswahl nicht umgerechnet.
+
+Die Vorbereitung ist abbrechbar. Vollbild, Ressourcenprüfung und Schriftinitialisierung haben eigene Zeitgrenzen. Die Zeit für eine bewusste Entscheidung im Warnungsdialog wird getrennt behandelt. `folio:live-phase` meldet die Phasen im Fenster für die Laufzeitmessung. Das Folio-Studio schaltet sein macOS-Fenster über Electron in das einfache Vollbild und bestätigt die Rückkehr, bevor der Editor freigegeben wird. Ein von der Lehrkraft zuvor geöffneter Vollbild-Space bleibt erhalten. Browser und SCORM verwenden die vorhandene Web-Vollbildschnittstelle.
+
 ## Gemeinsame Diagrammgrenzen und Zuordnung ab 0.9.1
 
 Die Vorschau verwendet die gespeicherten Objektmaße. Die gemeinsame Geometrie prüft bei jedem Ziehvorschlag Breite, Höhe und Platz für die Legende. Dieselbe Regel gilt beim Einlesen und Übernehmen einer Änderung. Der Transformationspfad verwendet den gegenüberliegenden Anker der tatsächlichen Auswahl auch bei Drehung, Gruppen und magnetischer Ausrichtung. Beim verkleinerten Folientransfer begrenzen Diagramme den Maßstab ihrer Gruppe. Der Gruppenmittelpunkt wird in die Zielfolie projiziert.

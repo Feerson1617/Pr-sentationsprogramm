@@ -199,6 +199,10 @@ if (!app.requestSingleInstanceLock()) {
           throw Error("Unbekannte Ansicht.");
         return fn(...args);
       });
+    if (process.platform === "darwin")
+      handle("presentation-screen", (mode) =>
+        require("./presentation-screen.cjs").change(main, mode),
+      );
     const camera = require("./document-camera.cjs").documentCamera(
       () => main,
       handle,

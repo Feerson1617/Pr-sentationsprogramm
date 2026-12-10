@@ -1,5 +1,13 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.2
+
+Die Runde stabilisiert die vier vorhandenen Diagrammtypen und den Start der Präsentation. Ausgangsstand ist `19048aa8`. Eine gemeinsame Berechnung reserviert Platz für Messwerte, Titel, Achsen und Legende. Bei großen Datensätzen beginnt die Ansicht mit höchstens zwölf kompatiblen Reihen. Die Lehrkraft kann die Auswahl ändern. Das Diagramm nennt eine eingeschränkte Auswahl auch im PDF.
+
+Vorbereitete, beschriftete Messspalten bleiben mit der Tabelle verbunden. Die automatische X-Achse erhält gemischte Kategorien. Bei einer mehrdeutigen ersten Zeile lässt Folio die Entscheidung über die Überschrift offen und zeigt die Datenzuordnung. In Live bleiben direkte Tabellenbearbeitung und Transformation verfügbar.
+
+Auf dem M1 wurden zwölf Start-, Rückkehr- und Speicherzyklen mit 324 Testprojekten abgeschlossen. Ein ausbleibender Vollbildwechsel oder eine hängende Schriftinitialisierung blockiert den Editor nicht dauerhaft. Der einmalige Zeitablauf aus 0.9.1 ließ sich rückwirkend keiner Phase sicher zuordnen. Messungen, getrennte Fehlerfälle und Geräteprüfgrenzen stehen im [Prüfbericht](Pruefbericht.md).
+
 ## Stand 0.9.1
 
 Die Stabilisierung baut auf `5e33308b` auf. Die vier vorhandenen Diagrammtypen nutzen dieselben Mindestmaße bei direkter Bedienung, Import und Folientransfer. Nachträgliche Zuordnung, erhaltene Überschriften und getrennte Auswahl verschiedener Einheiten sind im bestehenden Datenfeld verfügbar. Reale Nullwerte haben eine eigene Markierung. Das Öffnen und Schließen des Bildzuschnitts ohne Änderung lässt die Darstellung eines eingepassten Bildes unverändert.

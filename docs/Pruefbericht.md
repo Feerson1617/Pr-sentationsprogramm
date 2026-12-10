@@ -1,4 +1,47 @@
-# Prüfbericht zu Folio 0.9.1
+# Prüfbericht zu Folio 0.9.2
+
+Geprüft auf dem MacBook Air M1 gegen den veröffentlichten Ausgangsstand `19048aa8b05b1b3aca226a81af5921871f065be6` und die installierte Entwicklungsfassung 0.9.2. Sämtliche Bedienungsversuche liefen mit isolierten Profilen und Testmaterial. Zum Nachvollziehen im Sichtprüfungsarchiv zuerst **Unterricht/Gruppenversuch.webm** und **Unterricht/Gruppenversuch.pdf** öffnen.
+
+### Befunde am laufenden Programm
+
+| Fall | 0.9.1 vor der Änderung | 0.9.2 nach der Änderung |
+| --- | --- | --- |
+| 091-11 | Im Balkendiagramm mit 63 Reihen und 760 × 452 Folieneinheiten entstanden 189 Rechtecke mit negativem Maß. | Kein negatives Rechteck. Die Grafik nennt „12 von 63 Reihen · g“. Alle Reihen bleiben für die Auswahl verfügbar. |
+| 091-12 | Die Linie für „Kontrolle, 1, 2“ enthielt nur zwei Messpunkte. | Alle drei Kategorien haben ihren Messpunkt. Numerische Skalen und XY-Abstände wurden getrennt geprüft. |
+| 091-13 | „Kontrolle / nicht gemessen“ wurde ohne Nachfrage zur Kopfzeile. | Die Zuordnung öffnet sich mit der ersten Zeile als Datenzeile. Eindeutige Überschriften bleiben beim Zwei-Klick-Weg. |
+| 091-14 | Die leere „Probe B (g)“ fehlte in der Bindung. | Linie und Punktdiagramm bleiben an A und B gebunden. Eingabe von 3,5 und 5 in Live, Undo/Redo, Verschieben und Verkleinern im selben Ablauf. |
+| 091-15 | Nach der Änderung von g zu kg fehlte eine Reihe ohne sichtbare Mengenangabe. | Das Diagramm nennt die angezeigte Anzahl und Einheit. Wechsel zwischen g und kg im Datenfeld. Beide Angaben sind im nativen PDF als Text auffindbar. |
+
+### Live-Start und Rückkehr
+
+Der historische 90-Sekunden-Ablauf mit 248 Projekten enthielt keine Einzelmessungen. Er trat bei zwölf Wiederholungen mit der alten App und 324 Testprojekten nicht erneut auf. Eine konkrete Schwachstelle wurde im instrumentierten Zwischenstand gemessen. In allen zwölf Durchläufen fehlte die Abschlussmeldung von `document.exitFullscreen()` nach 3,5 Sekunden. Damit ist eine störanfällige Teilphase belegt. Der ursprüngliche Einzelfall lässt sich ihr rückwirkend nicht sicher zuschreiben.
+
+Die installierte 0.9.2 wurde mit derselben synthetischen Bibliothek geprüft. Je drei Durchläufe umfassten eine leere Präsentation, ein zwölfseitiges PDF-Projekt, einen Text mit Lesbarkeitswarnung und ein Messdiagramm. **12 von 12** erreichten nachweislich das native Vollbild, den Editor und einen abgeschlossenen Speichervorgang. Die Messwerte stammen aus diesen Durchläufen und sind keine garantierten Zeitgrenzen.
+
+| Teilphase | Messbereich |
+| --- | --- |
+| Bedienanforderung bis Beginn Vollbildwechsel | 10–15 ms |
+| Nativer Vollbildwechsel | 353–359 ms |
+| Lokale Ressourcen prüfen | unter 1–38 ms |
+| Lesbarkeit samt Schriftinitialisierung, soweit erforderlich | bis 1,7 ms. Vier gemessene Schriftinitialisierungen mit 0,3–0,4 ms. |
+| Warnungsdialog | Einmal sichtbar und am Mittelpunkt erreichbar. Die automatisierte Antwort erfolgte nach 26 ms. |
+| Sitzung erzeugen | bis 8 ms |
+| Startanforderung bis erstellte Sitzung | 365–418 ms |
+| Beenden bis bestätigte Rückkehr in den Editor | 359–375 ms |
+| Ausstehendes Speichern nach Rückkehr abschließen | bis 65 ms |
+
+Bei absichtlich ausbleibender Vollbildantwort war der Editor nach manuellem Abbruch in 61 ms wieder bedienbar, beim Zeitlimit nach rund 4,9 s. Für eine ausbleibende Schriftinitialisierung waren es 8,9 s und für einen gemeldeten Schriftfehler 0,84 s. In jedem Fall gelangen ein echter neuer Start, die Rückkehr und das Speichern im selben Prozess. Das Sichtprüfungspaket enthält den alten 90-Sekunden-Fehler, Zwischenstände, Abbrüche und erfolgreiche Wiederholungen.
+
+### Abdeckung und Grenzen
+
+- **Unabhängige Originalprüfungen.** 247 von 249 früheren und 16 von 17 zuletzt hinzugekommenen Prüfungen bestanden. Drei unveränderte Diagnosen verlangen früheres Fehlverhalten. R08-01 erwartet ein ungültiges Tabellenmaß, R08-A eine ungewollte globale Vorlagenplatzierung, 091-15 die Abwesenheit des jetzt sichtbaren Hinweises. Alle vier neuen Sollabweichungen traten vor der Korrektur auf und bestanden danach. Ein zusätzlicher positiver Solltest fordert jetzt die sichtbare Reihenzahl und Einheit.
+- **Automatisierte Modellprüfungen.** Die lokale Testsammlung mit Modell- und Dateifällen umfasst 238 bestandene Tests. Der Layoutvergleich umfasst alle vier Typen, sechs Breiten und sechs Anzahlen bis 63 Reihen mit automatischer und ausdrücklicher Auswahl. Geprüft wurden Geometrie, Achsenrichtung, X-Klassifikation, einheitenbewusste Darstellung, explizite Auswahl und Bindung an die kopierte Quelle.
+- **Dateisystem und Wiederherstellung.** Zwei verknüpfte Diagramme überdauerten das Schließen und Öffnen der App. Eine frühere Sicherung wurde über die Bibliothek als eigenständige Arbeitskopie geöffnet. Die Bindung blieb editierbar, das Ausgangsprojekt behielt seinen Messwert. Der 0.9.1-auf-0.9.2-Updateversuch mit Testmaterial erhielt Projekt, Materialpfad, Ordner, Favoriten und Testeinstellung. Die Originaldatei blieb bytegleich.
+- **Native Bedienung und Ausgabe.** Fensteraufzeichnung des Gruppenversuchs, durchsuchbarer Vektor-PDF-Export, 0.9.1-Diagrammabnahme, sechs ältere 0.9-Unterrichtsabläufe und 29 bisherige Regressionstestsuiten wurden ausgeführt. Alle 29 Suiten endeten erfolgreich. Die feste App wurde über den Finder-Alias gestartet. Die Signatur und 301 Dateien des Produktivbuilds wurden mit dem installierten Bundle verglichen.
+- **Tatsächliche macOS-Tooltips.** Für „Mehr“, „Form hinzufügen“ und „Präsentation umbenennen“ zeigen separate Aufnahmen die eingeblendete Sprechblase des Folio-Prozesses. Nach Verlassen verschwand das jeweilige Hilfefenster. Die Eingaben wurden automatisiert im Testfenster ausgelöst. Frühere Versuche ohne sichtbares Tooltipfenster sind mitgeliefert.
+- **Simulierte Eingabe und Geräte.** Maus- und Tastaturabläufe wurden automatisiert, Touchereignisse emuliert. Der SCORM-1.2-Pilot lief im separaten nativen Fenster der Folio.app gegen ein lokales simuliertes LMS. Drei XY-Punkte, der relative X-Abstand 0,25, Navigation, Initialize und Finish wurden geprüft. Ein physisches Smartboard, Projektor, iPad und das tatsächliche Schul-LMS waren nicht Teil dieser Abnahme.
+
+## Historischer Prüfbericht zu Folio 0.9.1
 
 ## Ergebnis der Stabilisierung
 

@@ -1,7 +1,7 @@
 import { framePress } from "./frame-input.mjs";
-import { chromium } from "playwright-core";
+import { chromium, _electron } from "playwright-core";
 import { createServer } from "node:http";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
@@ -47,6 +47,23 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+if(process.env.FOLIO_SCORM_APP){
+ const profile=await mkdtemp(join(tmpdir(),"folio-mac-sco-")),docs=join(profile,"Material");let app;
+ try {
+   await mkdir(docs);await writeFile(join(profile,"material.json"),JSON.stringify({root:docs}));
+   app=await _electron.launch({executablePath:resolve(process.env.FOLIO_SCORM_APP,"Contents/MacOS/Folio"),args:["--user-data-dir="+profile],env:{...process.env,FOLIO_TEST_DOCUMENTS:docs}});
+   const url="http://127.0.0.1:"+server.address().port+"/lms";await app.firstWindow();
+   await app.evaluate(async({BrowserWindow},url)=>{
+     const w=new BrowserWindow({width:1180,height:820,webPreferences:{partition:"folio-scorm-pruefung",sandbox:true,nodeIntegration:false,contextIsolation:true}});
+     w.webContents.session.webRequest.onBeforeRequest((rq,cb)=>cb({cancel:/^https?:/.test(rq.url)&&new URL(rq.url).origin!==new URL(url).origin}));
+     await w.loadURL(url);
+   },url);
+   const p=app.windows().find(w=>w.url()===url);assert.ok(p);const sco=p.frameLocator("iframe[title=SCORM]"),next=sco.getByTitle("Nächste Folie"),chart=sco.locator(".paper [data-item=pilot-diagramm] svg");
+   await sco.locator(".studio.live").waitFor();for(let i=0;i<30&&!await chart.count();i++)await next.click();await chart.waitFor();const xs=await chart.locator("circle").evaluateAll(els=>els.map(e=>+e.getAttribute("cx")));assert.equal(xs.length,3);assert.ok(Math.abs((xs[1]-xs[0])/(xs[2]-xs[0])-.25)<1e-8);
+   if(process.env.FOLIO_SCORM_SCREENSHOT)await p.screenshot({path:process.env.FOLIO_SCORM_SCREENSHOT});
+   await p.locator("iframe").evaluate(e=>e.src="about:blank");await p.waitForFunction(()=>window.calls.some(c=>c[0]==="LMSFinish"));assert.deepEqual(await p.evaluate(()=>window.calls),[["LMSInitialize",""],["LMSFinish",""]]);console.log("PASS SCORM 1.2 im getrennten nativen Fenster der Folio.app mit lokaler LMS-Simulation. Foliennavigation, drei XY-Werte, X-Abstand 0,25, Initialize und Finish.");
+ }finally{await app?.close();await new Promise(ok=>server.close(ok));await rm(tmp,{recursive:true,force:true});await rm(profile,{recursive:true,force:true});}
+}else{
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
   args: ["--no-sandbox"],
@@ -186,4 +203,6 @@ try {
   await browser.close();
   await new Promise((ok) => server.close(ok));
   await rm(tmp, { recursive: true, force: true });
+}
+
 }

@@ -4,9 +4,7 @@ import {
   chartNames,
   contrastOnWhite,
   chartColors,
-  displayedSeries,
-  numericX,
-  legendLayout,
+  chartLayout,
   axisScale,
   formatNumber,
 } from "./chart";
@@ -17,43 +15,31 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
   const c = it.chart!,
     w = it.w,
     h = it.h,
-    f = Math.max(11, Math.min(23, w / 33, h / 18)),
     line = c.type === "line",
     scatter = c.type === "scatter",
-    bar = c.type === "bar",
-    numeric = scatter || (line && numericX(c));
-  const selection = displayedSeries(c),
-    keys = [0, ...selection.indices.map((k) => k + 1)],
+    bar = c.type === "bar";
+  const {
+    selection,
+    legend: layout,
+    f,
+    numeric,
+    xLabel,
+    yLabel,
+    left,
+    right,
+    top,
+    bottom,
+    skip,
+    status,
+    statusFont,
+    statusLine,
+  } = chartLayout(c, w, h);
+  const keys = [0, ...selection.indices.map((k) => k + 1)],
     colors = chartColors(c, palette),
     [head, ...rows] = c.data.map((row) => keys.map((k) => row[k])),
     series = head
       .slice(1)
-      .map((v, i) => v || "Reihe " + (1 + selection.indices[i])),
-    layout = legendLayout(c, w),
-    xLabel = c.xLabel ?? head[0],
-    yLabel = selection.mixed
-      ? selection.unit
-      : (c.yLabel ??
-        (series.length === 1
-          ? head[1]
-          : selection.units.length === 1
-            ? selection.unit
-            : ""));
-  const left = bar
-      ? Math.min(
-          w * 0.35,
-          Math.max(
-            60,
-            Math.min(16, Math.max(...rows.map((r) => r[0].length), 0)) *
-              f *
-              0.58 +
-              12,
-          ) + (xLabel ? f : 0),
-        )
-      : f * 5.2 + (yLabel ? f : 0),
-    right = w - f * 1.6;
-  const top = f * (c.title ? 2.45 : 1.15),
-    bottom = h - f * (2 + Number(!!(bar ? yLabel : xLabel))) - layout.height;
+      .map((v, i) => v || "Reihe " + (1 + selection.indices[i]));
   const pw = right - left,
     ph = bottom - top,
     n = rows.length,
@@ -61,10 +47,8 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
     rh = ph / Math.max(1, n);
   const axisX = axisScale(rows.flatMap((r) => numberValue(r[0]) ?? [])),
     axisY = axisScale(
-      rows.flatMap((r) =>
-        numeric && numberValue(r[0]) === null
-          ? []
-          : r.slice(1).flatMap((v) => numberValue(v) ?? []),
+      rows.flatMap((r, i) =>
+        skip.includes(i) ? [] : r.slice(1).flatMap((v) => numberValue(v) ?? []),
       ),
       !line && !scatter,
     );
@@ -113,6 +97,19 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
           {short(c.title, Math.floor((w / f) * 1.25))}
         </text>
       )}
+      {status.map((label, i) => (
+        <text
+          key={label}
+          data-field={label === selection.summary ? "selection" : "excluded"}
+          x={w / 2}
+          y={top - (status.length - 1 - i) * statusLine - 4}
+          textAnchor="middle"
+          fontSize={statusFont}
+          fill="#43594d"
+        >
+          {label}
+        </text>
+      ))}
       {axisY.ticks.map((t, i) =>
         bar ? (
           <g key={i}>
@@ -190,7 +187,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
         const color = colors[selection.indices[k]],
           points = rows.map((r, i) => {
             const v = numberValue(r[k + 1]);
-            return v === null || (numeric && numberValue(r[0]) === null)
+            return v === null || skip.includes(i)
               ? null
               : { v, x: x(i), y: y(v), r: i };
           });

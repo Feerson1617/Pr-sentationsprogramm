@@ -1,3 +1,4 @@
+import { liveMark } from "./live-phase";
 import { cleanLinks } from "./slide-transfer";
 import { syncCharts } from "./chart";
 import { syncLines } from "./connectors";
@@ -79,6 +80,7 @@ export function useStudio(initial: Workspace) {
   const writing = useRef<Promise<boolean> | null>(null);
   function flush(): Promise<boolean> {
     if (writing.current) return writing.current;
+    liveMark("Speichern beginnt");
     saving.current = true;
     writing.current = (async () => {
       try {
@@ -95,6 +97,7 @@ export function useStudio(initial: Workspace) {
         return false;
       } finally {
         saving.current = false;
+        liveMark("Speichern beendet");
       }
     })().finally(() => {
       writing.current = null;

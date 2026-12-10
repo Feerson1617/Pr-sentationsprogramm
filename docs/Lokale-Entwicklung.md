@@ -1,5 +1,11 @@
 # Lokal auf dem Mac weiterentwickeln
 
+## Die Abnahme von 0.9.2 wiederholen
+
+`npm test` deckt die Modell- und Dateiprüfungen ab. Nach `npm run mac:entwicklung` verwenden die Prüfungen `tests/runde092-desktop.mjs`, `tests/runde092-abbruch.mjs` und `tests/runde092-last.mjs` den Bundle-Pfad als erstes Argument. Die TypeScript-basierten Prüffälle mit `node --import tsx` starten. Der Lastversuch verwendet das synthetische PDF-Projekt aus `evidence/runde08/material/material-1.folio`. In `evidence/runde092` liegen Fensteraufnahmen, Zeitreihen und getrennte Protokolle. Für den optischen macOS-Hinweis prüft `tests/runde092-tooltips.mjs` ausschließlich Fenster des gestarteten Testprozesses. Optional lässt sich als zweites Argument eine einzelne Buttonbeschriftung angeben.
+
+Die nativen Tests legen temporäre Profile und Materialordner an. Für den SCORM-Pilot wählt `FOLIO_SCORM_APP` das zu testende Bundle. Die Testdatei läuft dann in einem getrennten Fenster derselben Folio.app an einem lokalen simulierten LMS.
+
 Der Entwicklungsbranch heißt `entwicklung/live-praesentation`. Auf dem geprüften M1 laufen Node, Electron und das erzeugte Folio-Bundle als arm64. Die Produktions-App benötigt zur Laufzeit keine separat installierten Testwerkzeuge. Die vollständige Desktop-Abnahme nutzt zusätzlich Chromium, FFmpeg, Poppler, Python mit Pillow und PyMuPDF sowie libqrencode für den getrennten Mobilprototyp.
 
 ## Native Abnahme der Diagramme

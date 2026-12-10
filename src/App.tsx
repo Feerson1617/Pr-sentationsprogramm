@@ -1,3 +1,4 @@
+import { bounded, liveMark } from "./live-phase";
 import { ChartPicker, MapColumns, ChartPanel } from "./ChartTools";
 import { inRange } from "./table-edit";
 import {
@@ -377,16 +378,36 @@ export function App({ initial }: { initial: Workspace }) {
     st.clear();
   }
   const acknowledgedReadability = useRef<Doc | null>(null);
-  async function readiness(start = false) {
+  async function readiness(start = false, signal?: AbortSignal) {
     try {
-      const resourceIssues = await checkLesson(doc);
+      if (start) liveMark("Ressourcenprüfung beginnt");
+      const resourceIssues = start
+        ? await bounded(
+            checkLesson(doc),
+            20000,
+            "Die Ressourcenprüfung",
+            signal,
+          )
+        : await checkLesson(doc);
+      if (start) liveMark("Ressourcenprüfung beendet");
       if (
         start &&
         !resourceIssues.length &&
         acknowledgedReadability.current === doc
       )
         return true;
-      const issues = [...resourceIssues, ...(await readabilityIssues(doc))];
+      if (start) liveMark("Lesbarkeit beginnt");
+      const readability = signal
+        ? await bounded(
+            readabilityIssues(doc, signal),
+            25000,
+            "Die Lesbarkeitsprüfung",
+            signal,
+          )
+        : await readabilityIssues(doc);
+      signal?.throwIfAborted();
+      if (start) liveMark("Lesbarkeit beendet");
+      const issues = [...resourceIssues, ...readability];
       if (!issues.length) {
         if (!start) report("Alle benötigten Ressourcen sind lokal verfügbar.");
         return true;
@@ -396,6 +417,7 @@ export function App({ initial }: { initial: Workspace }) {
         return false;
       }
       setBusy("");
+      liveMark("Warnung angefordert");
       const accepted = !!(await ask(
         resourceIssues.length
           ? "Unterrichtsmaterial unvollständig"
@@ -404,48 +426,97 @@ export function App({ initial }: { initial: Workspace }) {
         [],
         issues.join("\n"),
       ));
+      liveMark("Warnung beantwortet");
       if (accepted && !resourceIssues.length)
         acknowledgedReadability.current = doc;
       return accepted;
     } catch (error) {
+      if (start) throw error;
       report(error);
       return false;
     }
   }
-  const preparing = useRef(false);
-  async function present() {
-    if (preparing.current) return;
-    preparing.current = true;
+  const preparing = useRef<AbortController | null>(null),
+    finishing = useRef(false);
+  function presentationScreen(
+    mode: "enter" | "leave" | "toggle",
+  ): Promise<boolean> {
+    const native = window.folioDesktop?.presentationScreen;
+    if (native) return native(mode);
     const enter =
-      !document.fullscreenElement && document.documentElement.requestFullscreen
-        ? document.documentElement.requestFullscreen().then(
-            () => true,
-            () => false,
-          )
-        : Promise.resolve(false);
+      mode === "enter" || (mode === "toggle" && !document.fullscreenElement);
+    if (
+      enter &&
+      !document.fullscreenElement &&
+      document.documentElement.requestFullscreen
+    )
+      return document.documentElement.requestFullscreen().then(
+        () => true,
+        () => false,
+      );
+    if (!enter && document.fullscreenElement)
+      return document.exitFullscreen().then(() => false);
+    return Promise.resolve(false);
+  }
+  async function present() {
+    if (preparing.current || finishing.current) return;
+    const controller = new AbortController();
+    preparing.current = controller;
+    let entered = false,
+      stale = false,
+      started = false;
+    liveMark("Startanforderung");
     try {
-      setBusy("Unterrichtsmaterial wird geprüft …");
-      // Entering full screen changes the browser's top layer. Show readiness dialogs afterwards.
-      const entered = await enter;
-      const ready = await readiness(true);
-      if (!ready) {
-        if (entered && document.fullscreenElement)
-          await document.exitFullscreen().catch(() => {});
-        return;
-      }
+      setBusy("Präsentation wird vorbereitet …");
+      liveMark("Vollbild angefordert");
+      const transition = presentationScreen("enter").then((active) => {
+        entered = active;
+        if (
+          active &&
+          stale &&
+          !preparing.current &&
+          !document.querySelector(".studio.live")
+        )
+          void presentationScreen("leave").catch(() => {});
+      });
+      await bounded(transition, 4500, "Der Vollbildwechsel", controller.signal);
+      liveMark("Vollbild bereit");
+      controller.signal.throwIfAborted();
+      const ready = await readiness(true, controller.signal);
+      controller.signal.throwIfAborted();
+      if (!ready) return;
       setLibrary(false);
       setMenu("");
       setTools(false);
       setPalette(false);
       setBoardTool("select");
       setBlackout(false);
+      liveMark("Sitzung wird erstellt");
       st.begin();
+      started = true;
+      liveMark("Sitzung erstellt");
+    } catch (error) {
+      if (!controller.signal.aborted) report(error);
+      liveMark(
+        controller.signal.aborted
+          ? "Vorbereitung abgebrochen"
+          : "Vorbereitung fehlgeschlagen",
+      );
     } finally {
+      stale = !started;
+      controller.abort();
+      if (!started && entered)
+        await bounded(
+          presentationScreen("leave"),
+          3500,
+          "Die Vollbildrückkehr",
+        ).catch(() => {});
       setBusy("");
-      preparing.current = false;
+      preparing.current = null;
     }
   }
   async function finish(result: "apply" | "discard" | "copy") {
+    if (finishing.current) return;
     let name: string | undefined;
     if (result === "copy") {
       const r = await ask("Unterrichtsfassung speichern", "Speichern", [
@@ -462,17 +533,34 @@ export function App({ initial }: { initial: Workspace }) {
       location.reload();
       return;
     }
-    setPalette(false);
-    setBoardTool("select");
-    setBlackout(false);
-    st.finish(result, name);
-    setPresenter(null);
-    setExit(false);
-    setTools(false);
-    setMenu("");
+    finishing.current = true;
+    liveMark("Beenden angefordert");
+    try {
+      setExit(false);
+      setBusy("Präsentation wird beendet …");
+      if (window.folioDesktop?.presentationScreen || document.fullscreenElement)
+        await bounded(
+          presentationScreen("leave"),
+          3500,
+          "Die Vollbildrückkehr",
+        ).then(
+          () => liveMark("Vollbildrückkehr bestätigt"),
+          () => liveMark("Vollbildrückkehr ohne Bestätigung"),
+        );
+      setPalette(false);
+      setBoardTool("select");
+      setBlackout(false);
+      st.finish(result, name);
+      setPresenter(null);
+      setExit(false);
+      setTools(false);
+      setMenu("");
 
-    if (document.fullscreenElement)
-      await document.exitFullscreen().catch(() => {});
+      liveMark("Rückkehr in den Editor");
+    } finally {
+      finishing.current = false;
+      setBusy("");
+    }
   }
   function refView() {
     if (presenter && !presenter.closed) {
@@ -1261,6 +1349,7 @@ export function App({ initial }: { initial: Workspace }) {
             yLabel:
               b.series.join() === now.series.join() ? old.yLabel : undefined,
             unitGroup: undefined,
+            visibleSeries: undefined,
             colors: colors?.every(Boolean) ? colors : undefined,
           });
           return;
@@ -2376,14 +2465,9 @@ export function App({ initial }: { initial: Workspace }) {
                   </IconButton>
                   <IconButton
                     title="Vollbild"
-                    onClick={() => {
-                      if (document.fullscreenElement)
-                        void document.exitFullscreen();
-                      else
-                        void document.documentElement
-                          .requestFullscreen()
-                          .catch(report);
-                    }}
+                    onClick={() =>
+                      void presentationScreen("toggle").catch(report)
+                    }
                   >
                     <Maximize2 />
                   </IconButton>
@@ -2549,8 +2633,15 @@ export function App({ initial }: { initial: Workspace }) {
           />
         )}
         {busy && (
-          <Modal title={busy} close={() => {}}>
+          <Modal title={busy} close={() => preparing.current?.abort()}>
             <progress />
+            {preparing.current && (
+              <footer>
+                <button onClick={() => preparing.current?.abort()}>
+                  Vorbereitung abbrechen
+                </button>
+              </footer>
+            )}
           </Modal>
         )}
         {st.notice && (

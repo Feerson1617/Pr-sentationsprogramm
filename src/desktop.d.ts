@@ -14,6 +14,9 @@ declare global {
   interface Window {
     folioFlushForClose?: () => Promise<boolean>;
     folioDesktop?: {
+      presentationScreen?: (
+        mode: "enter" | "leave" | "toggle",
+      ) => Promise<boolean>;
       camera: {
         acquire(): Promise<string>;
         release(token: string): Promise<void>;

@@ -11,7 +11,7 @@ import { recordWindow } from "./record-window.mjs";
 import { execFileSync } from "node:child_process";
 const [bundle, phase = "nachher"] = process.argv.slice(2),
   before = phase === "vorher",
-  out = resolve("evidence/runde091", phase),
+  out = resolve(process.env.FOLIO_EVIDENCE_ROOT??"evidence/runde091", phase),
   prof = await mkdtemp(join(tmpdir(), "folio-091-")),
   root = join(prof, "Material");
 await mkdir(out, { recursive: true });

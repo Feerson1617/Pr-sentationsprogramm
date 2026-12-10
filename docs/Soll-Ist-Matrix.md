@@ -1,5 +1,17 @@
 # Folio · Soll-Ist-Matrix
 
+## Stabilisierung 0.9.2
+
+| Anforderung | Ergebnis | Nachweis |
+| --- | --- | --- |
+| 091-11 · Zeichenfläche | Gemeinsames Layout für alle vier Typen, Mindesthöhe und PDF. Auswahl großer Datenbestände direkt im Datenfeld. | 189 negative Rechteckmaße im nativen Ausgangsbeispiel, danach keines. Modellvergleich bis 63 Reihen und von 220 bis 1280 Einheiten Breite. |
+| 091-12 · X-Achse | Gemischte Kategorien einschließlich Kontrolle bleiben erhalten. Die bewusste Skalenwahl bleibt bestehen. Ungültige numerische Koordinaten sind nachvollziehbar. | Native Anzeige mit drei Messpunkten statt zwei. Modellfälle mit fehlenden, ungültigen und explizit numerischen X-Werten. |
+| 091-13 · Kopfzeile | Die erste Zeile bleibt bei mehrdeutigen Angaben standardmäßig eine Datenzeile. Zuordnung ist unmittelbar änderbar. | Native Zuordnung für „Kontrolle / nicht gemessen“. Zwei-Klick-Erstellung mit eindeutigen Messüberschriften. |
+| 091-14 · Leere Messreihe | Vorbereitete Messreihen bleiben gebunden. Notizen und unbenutzte Spalten werden getrennt behandelt. | Zwei native Live-Diagramme, Eintragen, Undo/Redo, Neustart, frühere Sicherung als Kopie und Modelltest der Quellenkopie. |
+| 091-15 · Einheitenwechsel | Sichtbare Anzahl und Einheit stehen bei eingeschränkter Auswahl auf der Grafik und im PDF. | Positiver Solltest und durchsuchbarer PDF-Text zu g und kg. Das unveränderte historische Gegenbeispiel schlägt erwartungsgemäß fehl. |
+| Live-Start | Begrenzte technische Vorbereitung, Abbruch, bestätigter nativer Vollbildwechsel. | Zwölf von zwölf Zyklen mit 324 Projekten. Kontrollierte Fehler lassen Editor, Neustart und Speichern wieder zu. Ursache des historischen Einzelereignisses bleibt offen. |
+| macOS-Hinweise | Native Tooltipfenster zeigen passende Beschriftungen und verschwinden nach Verlassen. | Drei fotografierte Fenster der isolierten Test-App. Physische Touch-, Projektor- und Schul-LMS-Abnahme bleibt separat. |
+
 ## Stabilisierung 0.9.1
 
 | Anforderung | Stand | Nachweis oder Grenze |

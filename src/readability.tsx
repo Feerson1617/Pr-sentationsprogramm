@@ -1,3 +1,4 @@
+import { bounded, liveMark } from "./live-phase";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { TableElement } from "./TableElement";
@@ -16,7 +17,7 @@ const checkItem = (it: Item) =>
     ((it.kind === "shape" || it.kind === "text") && !!it.html));
 
 // Lay out only text-bearing tables and shapes at slide scale, including slides not currently open.
-export async function readabilityIssues(doc: Doc) {
+export async function readabilityIssues(doc: Doc, signal?: AbortSignal) {
   const issues: string[] = [];
   if (!doc.slides.some((sl) => sl.items.some(checkItem))) return issues;
   const host = document.createElement("div");
@@ -27,6 +28,8 @@ export async function readabilityIssues(doc: Doc) {
   const root = createRoot(host);
   try {
     for (const [index, sl] of doc.slides.entries()) {
+      if (signal && index % 8 === 7) await new Promise((r) => setTimeout(r, 0));
+      signal?.throwIfAborted();
       const items = stackItems(doc, sl),
         targets = new Map(items.map((it) => [it.id, it]));
       const relevant = items
@@ -53,7 +56,11 @@ export async function readabilityIssues(doc: Doc) {
       );
       // Force layout before awaiting web fonts, so fonts used only on later slides also load.
       void host.offsetHeight;
-      await document.fonts.ready;
+      if (signal) liveMark("Schriftinitialisierung beginnt");
+      await (signal
+        ? bounded(document.fonts.ready, 8000, "Das Laden der Schriften", signal)
+        : document.fonts.ready);
+      if (signal) liveMark("Schriftinitialisierung beendet");
       const slideName =
         "Folie " + (index + 1) + (sl.name ? " · " + sl.name : "");
       let tableNumber = 0;
@@ -72,15 +79,6 @@ export async function readabilityIssues(doc: Doc) {
             );
           if (outsideSlide(it, doc.width, doc.height))
             issues.push(title + " ragt über den Folienrand.");
-          if (info.mixed)
-            issues.push(
-              title +
-                " zeigt " +
-                info.indices.length +
-                " von " +
-                (c.data[0].length - 1) +
-                " Reihen mit passender Einheit. Die Auswahl lässt sich in den Diagrammdaten ändern.",
-            );
           if (
             layout.count &&
             info.indices.some((i) => c.data[0][i + 1].length > capacity)
