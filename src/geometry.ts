@@ -5,6 +5,65 @@ export interface Box {
   w: number;
   h: number;
 }
+export const geometryLimit = 1e6;
+export const smallestDimension = 0.01;
+export function validGeometry(it: Box & { rotation: number }) {
+  return (
+    [it.x, it.y, it.rotation].every(
+      (n) => Number.isFinite(n) && Math.abs(n) <= geometryLimit,
+    ) &&
+    [it.w, it.h].every(
+      (n) => Number.isFinite(n) && n >= smallestDimension && n <= geometryLimit,
+    )
+  );
+}
+export function dimensionFloor(it: Item, axis: "w" | "h") {
+  return Math.min(it[axis], it.kind === "timer" ? 104 : 1);
+}
+export function limited(
+  value: number,
+  min: number,
+  max: number,
+  fallback: number,
+) {
+  return Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback;
+}
+export function limitTranslation(items: Item[], dx: number, dy: number) {
+  let left = -Infinity,
+    right = Infinity,
+    top = -Infinity,
+    bottom = Infinity;
+  for (const it of items) {
+    left = Math.max(left, -geometryLimit - it.x);
+    right = Math.min(right, geometryLimit - it.x);
+    top = Math.max(top, -geometryLimit - it.y);
+    bottom = Math.min(bottom, geometryLimit - it.y);
+  }
+  return { x: limited(dx, left, right, 0), y: limited(dy, top, bottom, 0) };
+}
+export function constrainGeometry(it: Item, before: Item = it) {
+  for (const axis of ["x", "y", "rotation"] as const)
+    it[axis] = limited(
+      it[axis],
+      -geometryLimit,
+      geometryLimit,
+      Number.isFinite(before[axis]) ? before[axis] : 0,
+    );
+  for (const axis of ["w", "h"] as const) {
+    const floor = Math.max(
+      smallestDimension,
+      dimensionFloor(before, axis) || smallestDimension,
+    );
+    it[axis] = limited(
+      it[axis],
+      floor,
+      geometryLimit,
+      Number.isFinite(before[axis]) ? before[axis] : floor,
+    );
+  }
+}
 export function outerBox(it: Item): Box {
   const r = (it.rotation * Math.PI) / 180,
     c = Math.abs(Math.cos(r)),

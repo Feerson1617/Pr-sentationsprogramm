@@ -1,3 +1,4 @@
+import { constrainGeometry } from "./geometry";
 import {
   blank,
   clone,
@@ -79,12 +80,15 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
         target.width !== snapshot.width ||
         target.height !== snapshot.height
       ) {
+        const before = { ...it };
         it.x = x + it.x * scale;
         it.y = y + it.y * scale;
         it.w *= scale;
         it.h *= scale;
         if (it.size) it.size = Math.min(4096, Math.max(1, it.size * scale));
-        if (it.strokeWidth && it.kind !== "ink") it.strokeWidth *= scale;
+        if (it.strokeWidth && it.kind !== "ink")
+          it.strokeWidth = Math.min(4096, it.strokeWidth * scale);
+        constrainGeometry(it, before);
       }
       if (it.group) it.group = groups.get(it.group);
       if (it.asset) it.asset = media.get(it.asset);

@@ -127,3 +127,29 @@ test("Elliptische Radiergrenzen bei Rotation, Streckung, Punkten und Strichenden
       assert.ok(eraseHit(it, point(x, y), point(x, y), 1));
   }
 });
+for (const rotation of [44, 44.9, 45, 45.1, 46]) {
+  test("Stetige seitliche Gruppenänderung bei " + rotation + "°", () => {
+    const timer = item("timer", { x: 40, y: 40, rotation });
+    const items = [timer, item("shape", { x: 380, y: 50 })];
+    const before = selectionFrame(items);
+    for (const delta of [-0.8, -0.02, 0.02, 0.8]) {
+      for (const grip of ["w", "e", "n", "s"] as const) {
+        const [hx, hy] = grips[grip];
+        const patch = resizeSelection(items, grip, {
+          x: delta * hx * before.w,
+          y: delta * hy * before.h,
+        }).changes;
+        const next = items.map((it) => ({ ...it, ...patch.get(it.id) }));
+        const after = selectionFrame(next);
+        const a = gripPoint(before, -hx, -hy),
+          b = gripPoint(after, -hx, -hy);
+        close(a.x, b.x);
+        close(a.y, b.y);
+        assert.equal(next[0].rotation, rotation);
+        assert.ok(next[0].w >= 104 && next[0].h >= 104);
+        assert.ok(Math.abs(next[0].w / timer.w - 1) <= Math.abs(delta) + 1e-10);
+        assert.ok(Math.abs(next[0].h / timer.h - 1) <= Math.abs(delta) + 1e-10);
+      }
+    }
+  });
+}

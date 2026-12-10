@@ -199,8 +199,9 @@ try {
       );
   const grips = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
   async function pull(grip, amount = 13, mid) {
-    const handle = paper.locator('[data-grip="' + grip + '"]'),
-      r = await handle.boundingBox(),
+    const handle = paper.locator('[data-grip="' + grip + '"]');
+    await handle.hover();
+    const r = await handle.boundingBox(),
       x = r.x + r.width / 2,
       y = r.y + r.height / 2;
     const frame = await surface.locator(".transform-frame").boundingBox(),
@@ -230,7 +231,7 @@ try {
       const initial = await snap();
       await pull(g);
       const after = await snap();
-      assert.notDeepEqual(after, initial);
+      assert.notDeepEqual(after, initial, "Folie " + (i + 1) + ", Griff " + g);
       if (i === 0 && g.length === 2)
         assert.notEqual(initial[0][4], after[0][4]);
       if (i === 3 && g.length === 2)

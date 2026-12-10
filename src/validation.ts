@@ -1,3 +1,4 @@
+import { validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
 export const cleanHTML = (html: string) =>
@@ -174,9 +175,7 @@ export function readDoc(value: unknown): Doc {
         "Unbekannter Elementtyp.",
       );
       check(
-        [it.x, it.y, it.rotation].every((n) => inRange(n, -1e6, 1e6)) &&
-          [it.w, it.h].every((n) => inRange(n, 0.01, 1e6)) &&
-          inRange(it.opacity, 0, 1),
+        validGeometry(it) && inRange(it.opacity, 0, 1),
         "Ungültige Objektgeometrie oder Deckkraft.",
       );
       check(

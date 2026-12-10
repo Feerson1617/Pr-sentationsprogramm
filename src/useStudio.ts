@@ -4,7 +4,7 @@ import {
   layerCommands,
   type LayerCommand,
 } from "./layers";
-import { bounds } from "./geometry";
+import { bounds, constrainGeometry, limitTranslation } from "./geometry";
 import { resizeSelection } from "./transform";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -194,6 +194,13 @@ export function useStudio(initial: Workspace) {
       slides: clone(current.slides),
     };
     fn(d);
+    const original = new Map(
+      current.slides.flatMap((sl) =>
+        sl.items.map((it) => [it.id, it] as const),
+      ),
+    );
+    for (const sl of d.slides)
+      for (const obj of sl.items) constrainGeometry(obj, original.get(obj.id));
     const globalIds = new Set(
       d.slides.flatMap((sl) =>
         sl.items.filter((it) => it.global).map((it) => it.id),
@@ -505,12 +512,14 @@ export function useStudio(initial: Workspace) {
   }
   function move(dx: number, dy: number, id?: string) {
     const ids = id && !selected.includes(id) ? [id] : selected;
-    if (stack.some((i) => ids.includes(i.id) && i.locked)) return;
+    const parts = stack.filter((i) => ids.includes(i.id));
+    if (parts.some((i) => i.locked)) return;
+    const shift = limitTranslation(parts, dx, dy);
     editElements((items) =>
       items.forEach((i) => {
         if (ids.includes(i.id) && !i.locked) {
-          i.x += dx;
-          i.y += dy;
+          i.x += shift.x;
+          i.y += shift.y;
         }
       }),
     );

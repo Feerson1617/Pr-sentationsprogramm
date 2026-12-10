@@ -1,4 +1,13 @@
-import { bounds, outerBox, scaled, snapAxis, type Box } from "./geometry";
+import {
+  bounds,
+  outerBox,
+  scaled,
+  dimensionFloor,
+  validGeometry,
+  geometryLimit,
+  snapAxis,
+  type Box,
+} from "./geometry";
 import type { Item } from "./model";
 
 export const grips = {
@@ -48,20 +57,30 @@ function groupDimensions(it: Item, sx: number, sy: number) {
     c = Math.abs(Math.cos(angle)),
     s = Math.abs(Math.sin(angle)),
     det = c * c - s * s;
-  if (Math.abs(det) < 1e-8) return { w: it.w, h: it.h };
-  const b = outerBox(it),
-    dw = b.w * (sx - 1),
-    dh = b.h * (sy - 1);
-  const w = (c * dw - s * dh) / det,
-    h = (c * dh - s * dw) / det;
-  const limit = Math.min(
+  // Project the requested stretch onto the direction that preserves the
+  // perpendicular extent. Multiplication by det is continuous through 45°.
+  const horizontal = sy === 1;
+  const u = horizontal ? c : -s,
+    v = horizontal ? -s : c;
+  const box = outerBox(it);
+  const extent = Math.min(
+    horizontal ? box.w : box.h,
+    it.w / Math.abs(u),
+    it.h / Math.abs(v),
+  );
+  const step = (horizontal ? sx - 1 : sy - 1) * extent * det;
+  const dw = u * step,
+    dh = v * step;
+  const bound = (n: number, d: number, floor: number) =>
+    d < 0 ? (n - floor) / -d : d > 0 ? (geometryLimit - n) / d : Infinity;
+  const t = Math.min(
     1,
-    w < 0 ? (it.w - 0.01) / -w : Infinity,
-    h < 0 ? (it.h - 0.01) / -h : Infinity,
+    bound(it.w, dw, dimensionFloor(it, "w")),
+    bound(it.h, dh, dimensionFloor(it, "h")),
   );
   return {
-    w: Math.max(0.01, it.w + w * limit),
-    h: Math.max(0.01, it.h + h * limit),
+    w: Math.max(dimensionFloor(it, "w"), it.w + dw * t),
+    h: Math.max(dimensionFloor(it, "h"), it.h + dh * t),
   };
 }
 function frameAt(
@@ -154,7 +173,29 @@ export function resizeSelection(
       1 + (delta.x * vector.x + delta.y * vector.y) / (length * length),
     ),
   );
-  let changes = frameAt(items, frame, hx, hy, ratio);
+  function feasible(value: number) {
+    const at = (r: number) => frameAt(items, frame, hx, hy, r);
+    const valid = (patches: Changes) =>
+      items.every((it) => validGeometry({ ...it, ...patches.get(it.id) }));
+    let changes = at(value);
+    if (valid(changes)) return changes;
+    let low = 1,
+      high = value;
+    changes = new Map(
+      items.map((it) => [it.id, { x: it.x, y: it.y, w: it.w, h: it.h }]),
+    );
+    for (let n = 0; n < 54; n++) {
+      const mid = (low + high) / 2;
+      if (mid === low || mid === high) break;
+      const next = at(mid);
+      if (valid(next)) {
+        low = mid;
+        changes = next;
+      } else high = mid;
+    }
+    return changes;
+  }
+  let changes = feasible(ratio);
   const guides: Guides = {};
   if (snap) {
     const actualPoint = (patches: Changes) =>
@@ -165,7 +206,7 @@ export function resizeSelection(
       );
     const point = actualPoint(changes),
       probe = 0.001,
-      near = actualPoint(frameAt(items, frame, hx, hy, ratio + probe));
+      near = actualPoint(feasible(ratio + probe));
     let best = snap.tolerance,
       chosen = ratio;
     const matches: { axis: "x" | "y"; line: number }[] = [];
@@ -196,7 +237,7 @@ export function resizeSelection(
     }
     if (chosen !== ratio) {
       ratio = chosen;
-      changes = frameAt(items, frame, hx, hy, ratio);
+      changes = feasible(ratio);
     }
     const end = actualPoint(changes);
     for (const { axis, line } of matches)

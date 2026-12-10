@@ -12,6 +12,7 @@ import { inkColor, linePath } from "./board";
 import {
   bounds,
   outerBox,
+  limitTranslation,
   snapAxis,
   overlaps,
   slidePoint,
@@ -338,8 +339,11 @@ export function SlideSurface({
         }
       }
     }
+    const shift = limitTranslation(parts, delta.x, delta.y);
+    for (const axis of ["x", "y"] as const)
+      if (shift[axis] !== delta[axis]) delete guides[axis];
     const changes: Changes = new Map(
-      parts.map((it) => [it.id, { x: it.x + delta.x, y: it.y + delta.y }]),
+      parts.map((it) => [it.id, { x: it.x + shift.x, y: it.y + shift.y }]),
     );
     return { changes, guides };
   }

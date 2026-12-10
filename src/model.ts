@@ -1,3 +1,4 @@
+import { limitTranslation } from "./geometry";
 import type { AppRef } from "./app-types";
 import type { Ink } from "./board";
 export type Mode = "editor" | "live";
@@ -185,6 +186,7 @@ export function copyItems(
   used = new Set<string>(),
   keepExternalTargets = true,
 ): Item[] {
+  const shift = limitTranslation(items, offset, offset);
   const ids = new Map(items.map((it) => [it.id, reserveId(used)]));
   const groups = new Map<string, string>();
   return items.map((it) => {
@@ -201,8 +203,8 @@ export function copyItems(
     return {
       ...copy,
       id: ids.get(it.id)!,
-      x: it.x + offset,
-      y: it.y + offset,
+      x: it.x + shift.x,
+      y: it.y + shift.y,
       group: it.group ? groups.get(it.group) : undefined,
     };
   });
