@@ -114,6 +114,8 @@ import {
 import { Presenter } from "./Presenter";
 import {
   mediaAccept,
+  imageAccept,
+  imageType,
   imageResource,
   pdfResources,
   readDrop,
@@ -615,16 +617,15 @@ export function App({ initial }: { initial: Workspace }) {
   async function importImages(files: File[], background = false) {
     if (!files.length) return;
     try {
+      const session = st.session.current;
       const assets: Record<string, string> = {},
         items: Item[] = [];
       for (const file of files) {
-        if (
-          !["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(
-            file.type,
-          )
-        )
-          throw Error("Bitte PNG, JPG, WebP oder SVG auswählen.");
         const { src, element } = await imageResource(file, doc);
+        if (session !== st.session.current)
+          throw Error(
+            "Bildimport abgebrochen. Die Präsentation oder Unterrichtssitzung hat gewechselt.",
+          );
         assets[element.asset!] = src;
         element.x = element.y = 80 + items.length * 20;
         items.push(element);
@@ -637,7 +638,10 @@ export function App({ initial }: { initial: Workspace }) {
         else target.items.push(...items);
       });
       if (background) st.clear();
-      else st.selectIds(items.map((i) => i.id));
+      else {
+        if (liveMode) setTools(true);
+        st.selectIds(items.map((i) => i.id));
+      }
     } catch (e) {
       report(e);
     }
@@ -1077,7 +1081,6 @@ export function App({ initial }: { initial: Workspace }) {
       e.preventDefault();
     };
     const paste = (e: ClipboardEvent) => {
-      if (liveMode && !tools) return;
       const target = e.target instanceof Element ? e.target : null;
       if (
         library ||
@@ -1090,23 +1093,46 @@ export function App({ initial }: { initial: Workspace }) {
         target?.closest("input,textarea,select")
       )
         return;
-      const files = Array.from(e.clipboardData?.items ?? [])
-        .filter((i) => i.kind === "file" && i.type.startsWith("image/"))
-        .map((i) => i.getAsFile())
-        .filter((f): f is File => !!f);
-      if (files.length) {
-        e.preventDefault();
-        if (editing) st.setEditing(null);
-        void importImages(files);
+      const data = e.clipboardData,
+        transferred = Array.from(data?.files ?? []);
+      const files = (
+        transferred.length
+          ? transferred
+          : Array.from(data?.items ?? [])
+              .filter((i) => i.kind === "file")
+              .map((i) => i.getAsFile())
+      ).filter((f): f is File => !!f && !!imageType(f));
+      const editTarget = target?.closest("[contenteditable=true]");
+      const folioSelection =
+        !!clipToken.current &&
+        data?.getData("application/x-folio-selection") === clipToken.current;
+      const macPaste =
+        e.isTrusted && !editTarget && !folioSelection
+          ? window.folioDesktop?.pasteImages
+          : undefined;
+      if (files.length) e.preventDefault();
+      if (files.length || macPaste) {
+        const session = st.session.current;
+        void (async () => {
+          let native: File[] = [];
+          try {
+            native = ((await macPaste?.()) ?? []).map(
+              ({ name, mime, data }) => new File([data], name, { type: mime }),
+            );
+          } catch (error) {
+            if (!files.length) report(error);
+          }
+          if (
+            session !== st.session.current ||
+            (!native.length && !files.length)
+          )
+            return;
+          if (editing) st.setEditing(null);
+          await importImages(native.length ? native : files);
+        })();
         return;
       }
-      if (
-        target?.closest("[contenteditable=true]") ||
-        !clipToken.current ||
-        e.clipboardData?.getData("application/x-folio-selection") !==
-          clipToken.current
-      )
-        return;
+      if ((liveMode && !tools) || editTarget || !folioSelection) return;
       if (clipKind.current === "slides" && slideClip.current) {
         e.preventDefault();
         void slideAction("paste");
@@ -2650,7 +2676,7 @@ export function App({ initial }: { initial: Workspace }) {
           ref={images}
           hidden
           type="file"
-          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          accept={imageAccept}
           multiple
           onChange={(e) => {
             void importImages([...(e.target.files ?? [])]);

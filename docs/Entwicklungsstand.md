@@ -1,5 +1,9 @@
 # Entwicklungsstand und nächste Phase
 
+## Nachkorrektur 0.9.6.1
+
+Die native Mac-App importiert HEIC und HEIF über den Bilddialog, die Dateiablage, die Zwischenablage und die persönliche Bildsammlung. Portable Präsentationen enthalten die konvertierten PNG-Bilder. Bei der Dokumentenkamera bleibt die Auswahl sichtbarer Videoeingänge verfügbar. Die Auflösungswünsche werden nach dem Start des gewählten Videoeingangs ausgehandelt.
+
 ## Stand 0.9.6
 
 Basis ist der unabhängig geprüfte Stand `1e2aa964`. Auch vorhandene Präsentationen verwenden für markierte Texte und Formen sofort den verdeckten Startzustand. Beim bloßen Öffnen werden weder ältere Textgrößen noch Objektmaße neu berechnet. Beim Bearbeiten wächst Text mit seinem Rahmen. Die Unterrichtsvorbereitung erhält strukturierte Aufzählungen, Bildzuschnitt am Seitengriff, persönliche Bilder und Farben sowie magnetische Innenränder und gleiche Abstände. Diagrammtypen und Datenzuordnung bleiben unverändert.

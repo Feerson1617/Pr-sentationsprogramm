@@ -10,14 +10,34 @@ export interface ImportResult {
 }
 export async function imageResource(file: File, doc: Doc) {
   const type = imageType(file);
-  const src = cleanMedia(
-      await dataUrl(
-        type && type !== file.type ? file.slice(0, file.size, type) : file,
-      ),
-    ),
-    img = new Image();
-  img.src = src;
-  await img.decode();
+  if (!type)
+    throw Error(
+      file.name + ": Bitte PNG, JPG, WebP, SVG, HEIC oder HEIF auswählen.",
+    );
+  let blob: Blob = file.slice(0, file.size, type);
+  const heif = heifTypes.has(type);
+  const decode = window.folioDesktop?.decodeHEIF;
+  if (heif && !decode)
+    throw Error(
+      file.name + ": HEIC und HEIF bitte in der macOS-App importieren.",
+    );
+  const img = new Image();
+  let src: string;
+  try {
+    if (heif && decode)
+      blob = new Blob([await decode(await file.arrayBuffer())], {
+        type: "image/png",
+      });
+    src = cleanMedia(await dataUrl(blob));
+    img.src = src;
+    await img.decode();
+  } catch (error) {
+    if (!heif) throw error;
+    throw Error(
+      file.name +
+        ": macOS konnte das HEIC-/HEIF-Bild nicht lesen. Die Datei ist möglicherweise beschädigt oder verwendet eine nicht unterstützte Kodierung.",
+    );
+  }
   const ratio = Math.min(
       1,
       (doc.width * 0.7) / img.naturalWidth,
@@ -85,11 +105,33 @@ const imageFormats: Record<string, string> = {
   jpeg: "image/jpeg",
   webp: "image/webp",
   svg: "image/svg+xml",
+  heic: "image/heic",
+  heif: "image/heif",
 };
-function imageType(file: File) {
-  if (Object.values(imageFormats).includes(file.type)) return file.type;
-  if (file.type && file.type !== "application/octet-stream") return undefined;
-  return imageFormats[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
+const heifTypes = new Set([
+  "image/heic",
+  "image/heif",
+  "image/heic-sequence",
+  "image/heif-sequence",
+]);
+export const imageAccept = [
+  ...Object.values(imageFormats),
+  ...heifTypes,
+  ".heic",
+  ".heif",
+]
+  .filter((type, index, list) => list.indexOf(type) === index)
+  .join(",");
+export function imageType(file: Pick<File, "type" | "name">) {
+  const mime = file.type.split(";")[0].trim().toLowerCase();
+  const extension = file.name.match(/\.([^.]+)$/)?.[1].toLowerCase() ?? "";
+  const fromName = Object.hasOwn(imageFormats, extension)
+    ? imageFormats[extension]
+    : undefined;
+  if (heifTypes.has(mime)) return mime;
+  if (fromName && heifTypes.has(fromName)) return fromName;
+  if (Object.values(imageFormats).includes(mime)) return mime;
+  return !mime || mime === "application/octet-stream" ? fromName : undefined;
 }
 const mediaExtensions = /\.(mp3|m4a|aac|wav|ogg|mp4|m4v|webm|mov)$/i;
 export const mediaAccept = ".mp3,.m4a,.aac,.wav,.ogg,.mp4,.m4v,.webm,.mov";

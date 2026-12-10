@@ -1,5 +1,11 @@
 # Architektur
 
+## Bildimport und Kameraauswahl ab 0.9.6.1
+
+Alle Dateiwege reichen HEIC und HEIF an denselben Bildimport weiter. Ein in der Mac-App mitgeliefertes Programm dekodiert das Primärbild mit ImageIO. Core Graphics richtet gedrehte oder gespiegelte Pixel ohne Größenänderung aus. Der PNG-Ausgabepfad übernimmt den Farbraum und transportiert keine EXIF- oder Standortdaten. Kopierte HEIC-Bilddaten und Finder-Dateireferenzen liest Folio beim Einfügen aus der macOS-Zwischenablage. Projektmodell, PDF- und SCORM-Wiedergabe verwenden den bestehenden PNG-Pfad.
+
+Die Kamera öffnet den gewählten Videoeingang mit dem vom Treiber angebotenen Startprofil. Folio liest die Videoeingänge während der Freigabe und hält eine benannte Liste bei anonymen Browserantworten vor. Nach Start des laufenden Bilds fragt Folio höhere Qualität am bestehenden Track an. Eine abgelehnte Einstellung lässt den laufenden Videostream bestehen.
+
 ## Bearbeitung und flüchtige Zustände ab 0.9.6
 
 Das gespeicherte Kennzeichen `cover` bleibt gültig. Die Live-Ansicht ersetzt verdeckte Objekte vor dem Zeichnen durch eine Augenschaltfläche. Die Liste der aufgedeckten IDs und ihre Undo-Schritte gehören zur Sitzung. Der normale PDF-Pfad übergibt keinen Live-Zustand. Einblendschritt und dauerhafte Ausblendung werden vor der Augenschaltfläche ausgewertet.

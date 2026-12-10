@@ -1,4 +1,5 @@
 import { PersonalColors } from "./personal-colors";
+import { imageAccept } from "./file-import";
 import { useContext } from "react";
 import { formatCells } from "./table-edit";
 import { designDefaults, type Design } from "./design";
@@ -430,7 +431,7 @@ export function Inspector({
               <input
                 type="file"
                 aria-label="Hintergrundbild wählen"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                accept={imageAccept}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) backgroundImage(f);

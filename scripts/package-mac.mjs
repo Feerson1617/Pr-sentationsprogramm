@@ -32,6 +32,27 @@ try {
   const electron = JSON.parse(
     await readFile("node_modules/electron/package.json", "utf8"),
   );
+  const imageHelper = join(stage, "folio-mac-image");
+  if (process.platform === "darwin") {
+    execFileSync(
+      "swiftc",
+      [
+        "-O",
+        "-target",
+        "arm64-apple-macos12.0",
+        "desktop/mac-image.swift",
+        "-o",
+        imageHelper,
+      ],
+      { stdio: "inherit" },
+    );
+  } else if (process.env.FOLIO_MAC_IMAGE_HELPER) {
+    await cp(process.env.FOLIO_MAC_IMAGE_HELPER, imageHelper);
+  } else {
+    throw Error(
+      "Für den macOS-Build wird der auf einem Mac kompilierte Bilddecoder benötigt.",
+    );
+  }
   const [out] = await packager({
     dir: stage,
     out: process.env.FOLIO_PACKAGE_OUT || "release",
@@ -41,6 +62,8 @@ try {
     icon: "artwork/Folio.icns",
     electronVersion: electron.version,
     electronZipDir: process.env.FOLIO_ELECTRON_ZIPS,
+    extraResource: [imageHelper],
+    ignore: /^\/folio-mac-image$/,
     extendInfo: {
       NSMicrophoneUsageDescription:
         "Folio verwendet das Mikrofon nur mit deiner Freigabe für eine laufende Unterrichtsanwendung.",

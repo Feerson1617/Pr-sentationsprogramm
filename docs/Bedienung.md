@@ -1,5 +1,11 @@
 # Kurze Bedienungswege
 
+## HEIC und HEIF unter macOS importieren
+
+Dateien vom Finder auf die Folie oder in **Zugefügte Bilder** ziehen. Die reguläre Dateiauswahl und das Einfügen per ⌘V akzeptieren diese Bilder ebenfalls. Die Folio-App bettet das aufrechte Bild in voller Pixelauflösung als PNG ein. Das fertige Projekt lässt sich anschließend auch im Browser öffnen.
+
+Beim Start der Dokumentenkamera in **Kamera und Bildausschnitt** den gewünschten Videoeingang wählen. Die Suche lässt sich über **Videoeingänge anzeigen** aktualisieren. Beim Einfrieren bleibt das Standbild in der Sitzung verfügbar.
+
 ## Unterricht vorbereiten mit 0.9.6
 
 - **Liste schreiben.** Am Absatzanfang Bindestrich und Leerzeichen tippen. Enter setzt die Liste fort, Umschalt+Enter bricht innerhalb des Punktes um. Enter im leeren Punkt beendet die Liste. Negative Zahlen bleiben Text.

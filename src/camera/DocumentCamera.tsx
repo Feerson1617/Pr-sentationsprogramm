@@ -10,6 +10,9 @@ import {
 } from "lucide-react";
 import {
   acquireVideo,
+  discoverVideoInputs,
+  videoInputs,
+  optimizeVideo,
   renderCrop,
   stopVideo,
   currentFrame,
@@ -54,11 +57,25 @@ export function DocumentCamera({
     );
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
     [device, setDevice] = useState(""),
-    [settings, setSettings] = useState(false);
+    [settings, setSettings] = useState(false),
+    [searching, setSearching] = useState(false);
   const [zoom, setZoom] = useState(memory?.get(id ?? "")?.zoom ?? 1),
     [angle, setAngle] = useState(memory?.get(id ?? "")?.angle ?? 0),
     [x, setX] = useState(memory?.get(id ?? "")?.x ?? 50),
     [y, setY] = useState(memory?.get(id ?? "")?.y ?? 50);
+  function showQuality() {
+    const v = video.current,
+      actual = stream.current?.getVideoTracks()[0]?.getSettings();
+    if (v?.videoWidth)
+      setQuality(
+        [
+          v.videoWidth + " × " + v.videoHeight,
+          actual?.frameRate ? Math.round(actual.frameRate) + " Bilder/s" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
+  }
   useEffect(() => {
     if (!memory || !id) return;
     if (frame) memory.set(id, { frame, zoom, angle, x, y });
@@ -83,19 +100,23 @@ export function DocumentCamera({
     if (!adopt || !navigator.mediaDevices) return;
     let mounted = true;
     const update = () =>
-      void navigator.mediaDevices
-        .enumerateDevices()
+      void videoInputs()
         .then((list) => {
-          if (mounted) setDevices(list.filter((d) => d.kind === "videoinput"));
+          // Unprivileged enumeration can return a single unnamed device.
+          // Keep the authorized list until we can replace it with named inputs.
+          if (mounted && list.some((input) => input.deviceId && input.label))
+            setDevices(list);
         })
         .catch(() => {});
     update();
     navigator.mediaDevices.addEventListener("devicechange", update);
+    window.addEventListener("focus", update);
     return () => {
       mounted = false;
       navigator.mediaDevices.removeEventListener("devicechange", update);
+      window.removeEventListener("focus", update);
     };
-  }, [!!adopt, active]);
+  }, [!!adopt, active, settings]);
   useEffect(() => {
     if (!visible) stop();
   }, [visible]);
@@ -104,29 +125,26 @@ export function DocumentCamera({
     setActive(false);
     setPaused(false);
     setBusy(false);
+    setSearching(false);
   }
   async function listInputs() {
-    const current = epoch.current,
-      api = window.folioDesktop?.camera;
+    const current = epoch.current;
     setError("");
-    let grant: string | undefined;
+    setSearching(true);
     try {
-      grant = await api?.acquire();
-      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
-        (d) => d.kind === "videoinput",
-      );
+      const inputs = await discoverVideoInputs();
       if (current !== epoch.current) return;
       setDevices(inputs);
       if (!inputs.some((d) => d.deviceId === device)) setDevice("");
       if (!inputs.some((d) => d.deviceId && d.label))
         setError(
-          "Keine benannte Kamera verfügbar. Bitte Anschluss und macOS-Freigabe prüfen.",
+          "macOS meldet keine auswählbare Kamera. Bitte Verbindung und Kamerafreigabe prüfen.",
         );
     } catch (e) {
       if (current === epoch.current)
         setError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (grant) await api?.release(grant);
+      if (current === epoch.current) setSearching(false);
     }
   }
   async function start(id: string) {
@@ -135,7 +153,13 @@ export function DocumentCamera({
     setError("");
     setBusy(true);
     try {
-      const next = await acquireVideo(id);
+      const next = await acquireVideo(id, (inputs) => {
+        if (
+          epoch.current === current &&
+          inputs.some((input) => input.deviceId && input.label)
+        )
+          setDevices(inputs);
+      });
       if (epoch.current !== current || !video.current) {
         stopVideo(next);
         return;
@@ -171,20 +195,10 @@ export function DocumentCamera({
           setFrame(null);
         }
       });
-      const actual = track.getSettings();
-      setQuality(
-        [
-          video.current.videoWidth + " × " + video.current.videoHeight,
-          actual.frameRate ? Math.round(actual.frameRate) + " Bilder/s" : "",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      );
-      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
-        (d) => d.kind === "videoinput",
-      );
-      if (epoch.current !== current) return;
-      setDevices(inputs);
+      showQuality();
+      void optimizeVideo(track).then(() => {
+        if (epoch.current === current) showQuality();
+      });
       setDevice(track.getSettings().deviceId ?? id);
       setActive(true);
       setFrame(null);
@@ -256,7 +270,13 @@ export function DocumentCamera({
     );
   return (
     <div className="document-camera">
-      <video ref={video} hidden={!active || !!frame} muted playsInline />
+      <video
+        ref={video}
+        onResize={showQuality}
+        hidden={!active || !!frame}
+        muted
+        playsInline
+      />
       {(active || frame) && (
         <small className="camera-on" title={quality}>
           {frame || paused ? "Kamera angehalten" : "Kamera aktiv"}
@@ -276,7 +296,7 @@ export function DocumentCamera({
       >
         {!active && (
           <button
-            disabled={busy}
+            disabled={busy || searching}
             title="Livebild starten"
             onClick={() =>
               active ? (setFrame(null), setSettings(false)) : void start(device)
@@ -332,8 +352,13 @@ export function DocumentCamera({
         {settings && (
           <div className="camera-options">
             {!active && window.folioDesktop?.camera && (
-              <button onClick={() => void listInputs()}>
-                Videoeingänge anzeigen
+              <button
+                disabled={busy || searching}
+                onClick={() => void listInputs()}
+              >
+                {searching
+                  ? "Videoeingänge werden gesucht …"
+                  : "Videoeingänge anzeigen"}
               </button>
             )}
             {devices.length > 0 && (

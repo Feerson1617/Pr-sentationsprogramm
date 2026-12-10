@@ -1,5 +1,13 @@
 // Device acquisition is isolated from the slide model and the printable renderer.
-export async function acquireVideo(deviceId: string) {
+export async function videoInputs() {
+  return (await navigator.mediaDevices.enumerateDevices()).filter(
+    (device) => device.kind === "videoinput",
+  );
+}
+export async function acquireVideo(
+  deviceId: string,
+  onInputs?: (inputs: MediaDeviceInfo[]) => void,
+) {
   const adapter = window.folioDesktop?.camera;
   if (!navigator.mediaDevices?.getUserMedia)
     throw Error(
@@ -8,31 +16,10 @@ export async function acquireVideo(deviceId: string) {
   const grant = await adapter?.acquire();
   let stream: MediaStream | undefined;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: {
-        width: { ideal: 3840 },
-        height: { ideal: 2160 },
-        frameRate: { ideal: 30 },
-        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-      },
-    });
-    const track = stream.getVideoTracks?.()[0];
-    let caps: MediaTrackCapabilities | undefined;
-    try {
-      caps = track?.getCapabilities?.();
-    } catch {
-      /* Optional device information. */
-    }
-    if (caps?.width?.max && caps.height?.max) {
-      await track
-        .applyConstraints?.({
-          width: { ideal: Math.min(3840, caps.width.max) },
-          height: { ideal: Math.min(2160, caps.height.max) },
-          frameRate: { ideal: Math.min(30, caps.frameRate?.max ?? 30) },
-        })
-        .catch(() => {});
-    }
+    // Let macOS start the requested camera in its default mode. Negotiate
+    // higher quality on the running track so a device can keep its working mode.
+    stream = await openVideo(deviceId);
+    if (onInputs) await videoInputs().then(onInputs, () => {});
     return stream;
   } finally {
     if (grant) {
@@ -43,6 +30,46 @@ export async function acquireVideo(deviceId: string) {
         throw error;
       }
     }
+  }
+}
+export async function optimizeVideo(track: MediaStreamTrack) {
+  let caps: MediaTrackCapabilities | undefined;
+  try {
+    caps = track.getCapabilities?.();
+  } catch {
+    /* Optional device information. */
+  }
+  try {
+    await track.applyConstraints?.({
+      width: { ideal: Math.min(3840, caps?.width?.max ?? 3840) },
+      height: { ideal: Math.min(2160, caps?.height?.max ?? 2160) },
+      frameRate: { ideal: Math.min(30, caps?.frameRate?.max ?? 30) },
+    });
+  } catch {
+    // Keep the working stream if the device declines the preferred mode.
+  }
+}
+function openVideo(deviceId = "") {
+  return navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: deviceId ? { deviceId: { exact: deviceId } } : true,
+  });
+}
+export async function discoverVideoInputs() {
+  const adapter = window.folioDesktop?.camera;
+  const grant = await adapter?.acquire();
+  let probe: MediaStream | null = null;
+  try {
+    const inputs = await videoInputs();
+    if (!adapter || inputs.some((device) => device.deviceId && device.label))
+      return inputs;
+    // Chromium can withhold names until a video track has actually opened.
+    // This probe runs only on the explicit search and never captures audio.
+    probe = await openVideo();
+    return await videoInputs();
+  } finally {
+    stopVideo(probe);
+    if (grant) await adapter!.release(grant);
   }
 }
 export function stopVideo(stream: MediaStream | null) {

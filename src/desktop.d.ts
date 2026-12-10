@@ -17,6 +17,10 @@ declare global {
       presentationScreen?: (
         mode: "enter" | "leave" | "toggle",
       ) => Promise<boolean>;
+      decodeHEIF?(data: ArrayBuffer): Promise<Uint8Array<ArrayBuffer>>;
+      pasteImages?(): Promise<
+        { name: string; mime: string; data: Uint8Array<ArrayBuffer> }[]
+      >;
       collection(
         action: string,
         payload?: Record<string, unknown>,

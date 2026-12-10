@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { get, set, del } from "idb-keyval";
 import { Images, Plus } from "lucide-react";
 import { Floating } from "./Floating";
-import { imageResource } from "./file-import";
+import { imageAccept, imageResource } from "./file-import";
 import { cleanMedia } from "./validation";
 import { designDefaults } from "./design";
 import type { Doc } from "./model";
@@ -273,7 +273,7 @@ export function PictureShelf({
               hidden
               multiple
               aria-label="Bilder zur Sammlung hinzufügen"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              accept={imageAccept}
               onChange={(e) => {
                 void add(Array.from(e.target.files ?? []));
                 e.target.value = "";

@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld("folioDesktop", {
     ? {
         presentationScreen: (mode) =>
           ipcRenderer.invoke("presentation-screen", mode),
+        decodeHEIF: (bytes) => ipcRenderer.invoke("decode-heif", bytes),
+        pasteImages: () => ipcRenderer.invoke("paste-images"),
       }
     : {}),
   camera: {
