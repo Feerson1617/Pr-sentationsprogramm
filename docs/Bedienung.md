@@ -1,5 +1,15 @@
 # Kurze Bedienungswege
 
+## Unterricht vorbereiten mit 0.9.6
+
+- **Liste schreiben.** Am Absatzanfang Bindestrich und Leerzeichen tippen. Enter setzt die Liste fort, Umschalt+Enter bricht innerhalb des Punktes um. Enter im leeren Punkt beendet die Liste. Negative Zahlen bleiben Text.
+- **Häufige Materialien einfügen.** Unter **Zugefügte Bilder** Dateien hineinziehen oder mit dem Plus gemeinsam auswählen. Eine Miniatur anklicken oder direkt auf die Folie ziehen. Im Rechtsklickmenü lässt sich das Bild umbenennen oder aus der Sammlung entfernen. Bereits eingefügte Bilder bleiben erhalten.
+- **Farbe erneut verwenden.** Abgeschlossene Farbwahlen stehen als Vorschläge bereit. Rechtsklick auf ein Farbfeld zeigt die persönlichen Farben und die Vorgaben. Rechtsklick auf ein persönliches Farbfeld in dieser Auswahl entfernt es. Präsentationsvorgaben bleiben erhalten.
+- **Objekte ausrichten.** Neben Außenkanten und Mitte rastet der Auswahlrahmen an vier Innenrändern ein. Gleiche Lücken sind beim Ziehen mit Maßwerten markiert. Alt erlaubt freies Ziehen. Gruppen behalten ihre Innenabstände.
+- **Einblendschritt oder Link zuweisen.** Rechtsklick auf das Objekt, anschließend **Einblendschritt und Folienlink** öffnen. Auch im sauberen Vortrag öffnet der Sekundärklick direkt das Objektmenü. Escape oder ein Klick außerhalb schließt es.
+- **Dokumentenkamera einsetzen.** Bei einem scharfen Motiv in Folio einfrieren. Die [kurze Geräteprüfung](Kamera-Erprobung.md) beschreibt den zusätzlichen Pausentest direkt am iPhone.
+
+
 ## Messzeiten später ergänzen
 
 Bei „Zeit (min) | Temperatur (°C)“ dürfen die Zeitwerte anfangs leer sein oder etwa „fehlt“ und „#NV“ enthalten. Für ein Linien- oder Punktdiagramm **Daten zuordnen** mit Zeit als X und Temperatur als Messreihe bestätigen. Jeder in der Tabelle nachgetragene Zeitpunkt ergänzt den zugehörigen Messpunkt. Seine Position entspricht dem Zeitabstand. Bei vollständigen, eindeutigen Daten genügen weiterhin zwei Klicks ab ausgewählter Tabelle.
@@ -50,7 +60,7 @@ Komma und Punkt sind als Dezimalzeichen möglich. Leere und ungültige Werte erg
 
 ## Bilder und Tastatur
 
-Doppelklick auf ein Bild öffnet den Ausschnitt direkt im Rahmen. Den Inhalt ziehen, bei Bedarf vergrößern und mit dem Häkchen oder einem Außenklick schließen. **Ganzes Bild einpassen** zeigt wieder das Original. Eckgriffe skalieren proportional, Seitengriffe ändern den Rahmen. Importierte PDF-Seiten behalten ihre eigenen Seitenmaße und Darstellungswege.
+Doppelklick auf ein Bild öffnet den Ausschnitt direkt im Rahmen. Den Inhalt ziehen, bei Bedarf vergrößern und mit dem Häkchen oder einem Außenklick schließen. **Ganzes Bild einpassen** zeigt wieder das Original. Eckgriffe skalieren proportional, Seitengriffe schneiden am angefassten Rand zu. Ziehen in die Gegenrichtung legt verfügbare Originalpixel wieder frei. Importierte PDF-Seiten behalten ihre eigenen Seitenmaße und Darstellungswege.
 
 Im sauberen Live-Modus wechseln die Navigationstasten die Folie oder Einblendung. Bei geöffneter Objektbearbeitung verschieben alle vier Pfeiltasten die gewählte Auswahl. In einer aktiven Tabellenzelle navigieren sie durch die Tabelle. Bild auf und Bild ab bleiben außerhalb einer Texteingabe für die Präsentation verfügbar. Bei abgeschnittenen Textfeldern zeigt der Editor einen Hinweis. Vor dem Start und beim PDF-Export nennt Folio die betroffene Folie. Schriftgröße und Dokument bleiben unverändert.
 
@@ -66,8 +76,8 @@ Für diese und künftige Runden gilt die in [AGENTS.md](../AGENTS.md) festgehalt
 | Mehrere Zeilen oder Spalten | Nach Auswahl einer Randmarke schließen Escape oder ein Klick außerhalb das Menü. Umschalt-Klick auf die letzte Marke wählt den Bereich. Für Touch im Randmenü **Auswahl bis zum nächsten Randklick erweitern** wählen. Füllfarbe, Textfarbe, Fettdruck und Ausrichtung gemeinsam ändern. |
 | Materialbibliothek und Vorlagen | Bestehende Bibliothek über die Kopfzeile öffnen. Eine Miniatur bietet **Als Vorlage speichern** und **Vorlage einfügen** unmittelbar im Kontextmenü. Die Verwaltung bleibt im Vorlagendialog. Eingefügte Kopien bleiben unabhängig. |
 | Folien und Objekte | Miniaturen direkt umsortieren. Bilddateien auf die Folienposition ziehen. Mehrfachauswahl, gemeinsame Griffe und Einrasten verwenden. Ebenen, Formate und Gruppen lassen sich am Objekt bedienen. Der Drehgriff am Auswahlrahmen rastet nahe jedem Vielfachen von 15° ein. Alt ermöglicht freies Drehen. Bei gebundenen Einzellinien die Endpunkte verwenden. |
-| Formbeschriftung | Form wählen und tippen oder vorhandenen Text doppelklicken. ⌘B und die Textgestaltung funktionieren wie beim Textfeld. Eckgriffe skalieren die Schrift mit, Seitengriffe ändern den Umbruch. Die Textgestaltung richtet Beschriftungen oben, mittig oder unten aus. Drei Punkte am Textrand weisen im Editor auf mehr Inhalt hin. Die Bearbeitung zeigt den ganzen Text. Linienbeschriftungen sitzen in der Mitte des tatsächlichen Linienwegs. |
-| Aufdecken | Bei einem Text oder einer Form **Bei Klick aufdecken** einschalten. Das durchgestrichene Auge erscheint im Editor. In der sauberen Präsentation blendet ein Klick oder Tipp das Objekt aus. ⌘Z holt es zurück. Beim nächsten Start ist es wieder da. Eine vorhandene Verknüpfung bleibt gespeichert und wird nach Abschalten der Aufdeckfunktion wieder aktiv. Der Einblendschritt bestimmt unabhängig davon, ab wann das Objekt erscheint. |
+| Formbeschriftung | Form wählen und tippen oder vorhandenen Text doppelklicken. Alle acht Griffe erhalten die Schriftgröße und gemischte Zeichenformate. Längerer Text vergrößert den Rahmen. Die drei Symbole für die vertikale Ausrichtung setzen den Text oben, mittig oder unten. |
+| Aufdecken | Bei einem Text oder einer Form **Zu Beginn verdeckt** einschalten. Im Editor bleibt alles lesbar. Im Vortrag erscheint zunächst ein Auge. Ein Klick zeigt das Element, ⌘Z verdeckt es wieder. Beim Zurückblättern bleibt es im letzten Zustand, bei einem neuen Start ist es wieder verdeckt. Ein zugewiesener Link ist erst nach dem Aufdecken erreichbar. Einblendschritte bestimmen unabhängig davon, wann das Auge erscheint. |
 | Ebenen und Ausrichtung | Rechtsklick oder langes Berühren öffnet die Objektaktionen. Zwei oder mehr ausgewählte Objekte lassen sich ausrichten, drei oder mehr auch gleichmäßig verteilen. Ausgeblendete Objekte über das Kontextmenü auf freier Fläche oder über **Ausgeblendete Elemente** zurückholen. |
 | Gestaltung | Präsentationsvorgaben sind zunächst eingeklappt. Eine bewusste Übertragung auf bestehende Folien benötigt einen Klick. Undo stellt den vorherigen Gesamtzustand wieder her. |
 | Live, Tafel, Timer, Medien und Anwendungen | F5 startet Live. T öffnet oder schließt die Werkzeuge. B und Punkt schalten das Schwarzbild um. Leertaste, Bild ab und Pfeil rechts gehen weiter, Bild auf und Pfeil links zurück. Zum Schreiben in einer Form in Live doppelklicken. Während der Texteingabe schreiben diese Zeichentasten normal. Tafelstriche, Timer und Medien haben direkte Bedienelemente. Nur die gesonderte Link-Schaltfläche löst einen Foliensprung aus. Interaktive Anwendungen behalten ihre eigene Eingabe. |

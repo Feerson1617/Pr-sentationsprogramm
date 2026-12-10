@@ -26,7 +26,11 @@ export function Floating({
     document.fullscreenElement ??
     document.body;
   useLayoutEffect(() => {
-    const box = ref.current!;
+    const box = ref.current!,
+      previous =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
     function place() {
       if (element && !element.isConnected) {
         finish.current();
@@ -71,7 +75,9 @@ export function Floating({
         e.preventDefault();
         e.stopImmediatePropagation();
         finish.current();
-        element?.focus({ preventScroll: true });
+        (element ?? (previous?.isConnected ? previous : null))?.focus({
+          preventScroll: true,
+        });
       }
     };
     place();

@@ -1,3 +1,5 @@
+import { PersonalColors } from "./personal-colors";
+import { useContext } from "react";
 import { formatCells } from "./table-edit";
 import { designDefaults, type Design } from "./design";
 import { connector, isLine, type Connector } from "./connectors";
@@ -5,6 +7,9 @@ import { structure, tableLimit } from "./table";
 import type { CellSelection } from "./TableElement";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
+  AlignVerticalJustifyStart,
+  AlignVerticalJustifyCenter,
+  AlignVerticalJustifyEnd,
   ChartColumn,
   Table2,
   Music,
@@ -73,11 +78,13 @@ function Swatches({
   value: string;
   set: (v: string) => void;
 }) {
+  const personal = useContext(PersonalColors);
   return (
     <div className="swatches">
-      {[...new Set(palette)].map((c) => (
+      {[...new Set([...personal.slice(0, 3), ...palette])].map((c) => (
         <button
           key={c}
+          data-chosen-color={c}
           title={colorNames[colors.indexOf(c)] ?? c}
           aria-label={"Farbe " + (colorNames[colors.indexOf(c)] ?? c)}
           className={value === c ? "picked" : ""}
@@ -155,7 +162,6 @@ export function Inspector({
   design,
   setDesign,
   transferDesign,
-  slides,
   previewOpacity,
   tools,
   backgroundImage,
@@ -227,26 +233,7 @@ export function Inspector({
           max={450}
           set={(size) => patch({ size })}
         />
-        <NumberField
-          label="Zeilenhöhe"
-          value={it.leading ?? 1.15}
-          step={0.05}
-          min={0.6}
-          max={4}
-          set={(leading) => patch({ leading })}
-        />
       </div>
-      <label className="field">
-        Schriftstärke
-        <select
-          value={it.weight ?? 400}
-          onChange={(e) => patch({ weight: +e.target.value })}
-        >
-          {[300, 400, 500, 600, 650, 700, 800].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-      </label>
       <div className="actions">
         {[
           [Bold, "Fett", "bold"],
@@ -291,19 +278,24 @@ export function Inspector({
         })}
       </div>
       {it.kind === "shape" && (
-        <label className="field">
-          Vertikale Ausrichtung
-          <select
-            value={it.verticalAlign ?? "middle"}
-            onChange={(e) =>
-              patch({ verticalAlign: e.target.value as Item["verticalAlign"] })
-            }
-          >
-            <option value="top">Oben</option>
-            <option value="middle">Mittig</option>
-            <option value="bottom">Unten</option>
-          </select>
-        </label>
+        <div className="actions">
+          {(
+            [
+              [AlignVerticalJustifyStart, "top", "Oben"],
+              [AlignVerticalJustifyCenter, "middle", "Mittig"],
+              [AlignVerticalJustifyEnd, "bottom", "Unten"],
+            ] as const
+          ).map(([Icon, value, label]) => (
+            <IconButton
+              key={value}
+              title={"Vertikal " + label.toLowerCase()}
+              active={(it.verticalAlign ?? "middle") === value}
+              onClick={() => patch({ verticalAlign: value })}
+            >
+              <Icon />
+            </IconButton>
+          ))}
+        </div>
       )}
       <label className="field">
         Textfarbe
@@ -339,11 +331,7 @@ export function Inspector({
           </IconButton>
         </div>
         {tools}
-        <datalist id="folio-palette">
-          {design?.palette?.map((v, n) => (
-            <option key={n} value={v} />
-          ))}
-        </datalist>
+
         {!it ? (
           <section className="background-panel">
             {setDesign && (
@@ -405,6 +393,7 @@ export function Inspector({
                         key={n}
                         aria-label={"Palettenfarbe " + (n + 1)}
                         type="color"
+                        list="folio-palette"
                         value={v}
                         onChange={(e) =>
                           setDesign({
@@ -476,7 +465,7 @@ export function Inspector({
             <fieldset className="teaching-fields" disabled={it.locked}>
               {count === 1 && (it.kind === "text" || it.kind === "shape") && (
                 <label className="toggle">
-                  Bei Klick aufdecken
+                  Zu Beginn verdeckt
                   <input
                     type="checkbox"
                     checked={!!it.cover}
@@ -484,81 +473,47 @@ export function Inspector({
                   />
                 </label>
               )}
-              <div className="grid2">
-                <NumberField
-                  label="Einblendschritt"
-                  value={it.reveal ?? 0}
-                  min={0}
-                  max={999}
-                  set={(n) => patch({ reveal: Math.round(n) })}
-                />
-                {count === 1 && (
-                  <label
-                    className="field"
-                    title={
-                      it.cover
-                        ? "Folienlink ruht beim Aufdecken"
-                        : "Im Live-Modus gezielt zur Folie springen"
+            </fieldset>
+            {(it.kind !== "shape" || isLine(it)) && (
+              <fieldset className="appearance-row" disabled={it.locked}>
+                {(it.kind === "table" || it.kind === "shape") && (
+                  <NumberField
+                    label={
+                      it.kind === "shape" ? "Linienstärke" : "Rahmenstärke"
                     }
-                  >
-                    Folienlink
-                    <select
-                      aria-label="Zielfolie"
-                      disabled={!!it.cover}
-                      value={it.link ?? ""}
-                      onChange={(e) =>
-                        patch({ link: e.target.value || undefined })
-                      }
-                    >
-                      <option value="">Kein Link</option>
-                      {slides.map((sl, i) =>
-                        sl.id !== s.id || sl.id === it.link ? (
-                          <option key={sl.id} value={sl.id}>
-                            {i + 1} · {sl.name}
-                          </option>
-                        ) : null,
-                      )}
-                    </select>
-                  </label>
+                    value={it.strokeWidth ?? 0}
+                    min={0}
+                    max={it.kind === "shape" ? 64 : 50}
+                    step={0.5}
+                    set={(strokeWidth) => patch({ strokeWidth })}
+                  />
                 )}
-              </div>
-            </fieldset>
-            <fieldset className="appearance-row" disabled={it.locked}>
-              {(it.kind === "table" || it.kind === "shape") && (
-                <NumberField
-                  label={it.kind === "shape" ? "Linienstärke" : "Rahmenstärke"}
-                  value={it.strokeWidth ?? 0}
-                  min={0}
-                  max={it.kind === "shape" ? 64 : 50}
-                  step={0.5}
-                  set={(strokeWidth) => patch({ strokeWidth })}
-                />
-              )}
-              <label className="field">
-                Deckkraft · {alpha ?? Math.round(it.opacity * 100)} %
-                <input
-                  type="range"
-                  aria-label="Deckkraft"
-                  min="0"
-                  max="100"
-                  step="1"
-                  value={alpha ?? Math.round(it.opacity * 100)}
-                  onChange={(e) => {
-                    setAlpha(e.target.valueAsNumber);
-                    previewOpacity(e.target.valueAsNumber / 100);
-                  }}
-                  onPointerUp={(e) => finishAlpha(e.currentTarget)}
-                  onKeyUp={(e) => finishAlpha(e.currentTarget)}
-                  onBlur={(e) => {
-                    if (alpha !== null) finishAlpha(e.currentTarget);
-                  }}
-                  onPointerCancel={() => {
-                    setAlpha(null);
-                    previewOpacity(null);
-                  }}
-                />
-              </label>
-            </fieldset>
+                <label className="field">
+                  Deckkraft · {alpha ?? Math.round(it.opacity * 100)} %
+                  <input
+                    type="range"
+                    aria-label="Deckkraft"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={alpha ?? Math.round(it.opacity * 100)}
+                    onChange={(e) => {
+                      setAlpha(e.target.valueAsNumber);
+                      previewOpacity(e.target.valueAsNumber / 100);
+                    }}
+                    onPointerUp={(e) => finishAlpha(e.currentTarget)}
+                    onKeyUp={(e) => finishAlpha(e.currentTarget)}
+                    onBlur={(e) => {
+                      if (alpha !== null) finishAlpha(e.currentTarget);
+                    }}
+                    onPointerCancel={() => {
+                      setAlpha(null);
+                      previewOpacity(null);
+                    }}
+                  />
+                </label>
+              </fieldset>
+            )}
             {count === 1 && it.kind !== "image" && (
               <section className="kind-properties">
                 <fieldset disabled={it.locked}>
@@ -859,40 +814,23 @@ export function Inspector({
                           </label>
                         </>
                       )}
-                      <select
-                        aria-label="Form"
-                        value={it.shape}
-                        onChange={(e) =>
-                          patch({ shape: e.target.value as Shape })
-                        }
-                      >
-                        {Object.entries(shapeNames).map(([v, n]) => (
-                          <option key={v} value={v}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
-                      <div className="grid2">
-                        {" "}
-                        <label className="field">
-                          Füllfarbe
-                          <input
-                            type="color"
-                            list="folio-palette"
-                            value={it.fill}
-                            onChange={(e) => patch({ fill: e.target.value })}
-                          />
-                        </label>
-                        <label className="field">
-                          Rahmenfarbe
-                          <input
-                            type="color"
-                            list="folio-palette"
-                            value={it.stroke ?? "#000000"}
-                            onChange={(e) => patch({ stroke: e.target.value })}
-                          />
-                        </label>
-                      </div>
+                      <label className="field">
+                        {isLine(it) ? "Linienfarbe" : "Füllfarbe"}
+                        <input
+                          type="color"
+                          list="folio-palette"
+                          value={
+                            (isLine(it) ? it.stroke : it.fill) || "#000000"
+                          }
+                          onChange={(e) =>
+                            patch(
+                              isLine(it)
+                                ? { stroke: e.target.value }
+                                : { fill: e.target.value },
+                            )
+                          }
+                        />
+                      </label>
                       {it.html && textStyle}
                     </>
                   )}

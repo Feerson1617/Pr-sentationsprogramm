@@ -22,6 +22,12 @@ export function ContextMenu({
       <div
         className="menu-commands"
         onKeyDown={(e) => {
+          if (
+            (e.target as Element).closest(
+              "input,textarea,select,[contenteditable=true]",
+            )
+          )
+            return;
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
           e.stopPropagation();

@@ -142,16 +142,16 @@ try {
     await p.keyboard.press("Meta+z");
     await obj("messung").locator("[data-clipped]").waitFor();
     await obj("titel").click();
-    const align = p.getByLabel("Vertikale Ausrichtung");
-    assert.equal(await align.inputValue(), "middle");
+    const align = a=>p.getByTitle("Vertikal "+a,{exact:true});
+    assert.match(await align("mittig").getAttribute("class"),/active/);
     const y = () =>
       obj("titel")
         .locator(".text-body")
         .evaluate((el) => el.offsetTop);
     const mid = await y();
-    await align.selectOption("top");
+    await align("oben").click();
     const top = await y();
-    await align.selectOption("bottom");
+    await align("unten").click();
     const bottom = await y();
     assert.ok(top < mid && mid < bottom);
     await p
@@ -389,10 +389,8 @@ try {
     await p.getByLabel("Präsentation wieder einblenden").waitFor();
     await p.keyboard.press(".");
     assert.equal(await cell.innerText(), grid.cells[0][0].text);
-    await obj("tipp").click();
-    await obj("tipp").waitFor({ state: "hidden" });
-    await p.keyboard.press("Meta+z");
-    await obj("tipp").waitFor();
+    const eye=paper.locator("[data-concealed=tipp]");assert.equal(await obj("tipp").count(),0);await eye.click();
+    await obj("tipp").waitFor();await p.keyboard.press("Meta+z");await eye.waitFor();assert.equal(await obj("tipp").count(),0);
     await nativeScreenshot(app, join(out, "Live.png"));
     console.log(
       "PASS Live-Tasten nach Auswahl und Texteingabe, Navigation per Space, PageUp/Down und Pfeiltasten, Cover mit hinterlegtem Link und Undo.",

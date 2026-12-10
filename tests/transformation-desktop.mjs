@@ -274,11 +274,11 @@ try {
       await paper.getByRole("button", { name: "Starten", exact: true }).click();
     for (const g of grips) {
       const initial = await snap();
-      await pull(g);
+      await pull(g,i===1 && g.length===1?-13:13);
       const after = await snap();
       assert.notDeepEqual(after, initial, "Folie " + (i + 1) + ", Griff " + g);
       if (i === 0 && g.length === 2)
-        assert.notEqual(initial[0][4], after[0][4]);
+        assert.equal(initial[0][4], after[0][4]);
       if (i === 3 && g.length === 2)
         assert.notEqual(initial[0][5], after[0][5]);
     }
@@ -386,10 +386,11 @@ try {
   await paper.focus();
   await p.keyboard.press("Home");
   for (let i = 0; i < 10; i++) {
+    if(i===5)await paper.getByRole("button",{name:"Element aufdecken"}).click();
     await select();
     for (const g of grips) {
       const prior = await snap();
-      await pull(g, 5);
+      await pull(g,i===1 && g.length===1?-5:5);
       assert.notDeepEqual(await snap(), prior);
     }
     await p.getByTitle("Nächste Folie").click();

@@ -92,7 +92,28 @@ try {
   await video.evaluate(
     (v) => (window.cameraTestTrack = v.srcObject.getVideoTracks()[0]),
   );
+  const actual = await video.evaluate((v) => ({
+    width: v.videoWidth,
+    height: v.videoHeight,
+    rate: v.srcObject.getVideoTracks()[0].getSettings().frameRate,
+  }));
+  console.log("Simulierter Videoeingang im echten Mac-Fenster", actual);
+  await video.evaluate((v) =>
+    v.srcObject.getVideoTracks()[0].dispatchEvent(new Event("mute")),
+  );
+  await frozen.waitFor();
+  const paused = await frame();
+  assert.ok(
+    await cam.getByText("Kamera angehalten", { exact: true }).isVisible(),
+  );
+  await p.waitForTimeout(100);
+  assert.equal(await frame(), paused);
+  await video.evaluate((v) =>
+    v.srcObject.getVideoTracks()[0].dispatchEvent(new Event("unmute")),
+  );
+  await frozen.waitFor({ state: "detached" });
   await go("Bild einfrieren");
+  await p.waitForFunction(() => window.cameraTestTrack.readyState === "ended");
   const initial = await frame();
   assert.ok(initial.length > 1000);
   assert.equal(
@@ -117,6 +138,24 @@ try {
   let w = await saved();
   assert.equal(Object.keys(w.live.doc.media).length, 0);
   assert.ok(!JSON.stringify(w.live).includes("base64"));
+  await go("Als Bild übernehmen");
+  await paper.locator('[data-kind="image"] img').waitFor();
+  const original = await paper
+    .locator('[data-kind="image"] img')
+    .evaluate(async (img) => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    });
+  assert.deepEqual(original, [actual.height, actual.width]);
+  w = await saved();
+  const adopted = w.live.doc.slides
+    .flatMap((s) => s.items)
+    .find((i) => i.kind === "image");
+  assert.ok(adopted.cropRect.w < 1 && adopted.cropRect.h < 1);
+  await p.keyboard.press(cmd + "+z");
+  console.log(
+    "Unterbrechung und Fortsetzen über simulierte Track-Ereignisse. PNG-Übernahme nach Zuschnitt enthält alle Originalpixel.",
+  );
   await go("Livebild starten");
   await cam.getByTitle("Bild einfrieren").waitFor();
   await video.evaluate((v) => {

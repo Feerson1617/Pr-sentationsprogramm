@@ -38,7 +38,7 @@ for (const rotation of [0, 27, 90, 145, -64]) {
       close(after.y, fixed.y);
       close(result.w, it.w * (hx ? 1.38 : 1));
       close(result.h, it.h * (hy ? 1.38 : 1));
-      close(result.size, it.size * (hx && hy ? 1.38 : 1));
+      close(result.size, it.size);
     }
   });
 }

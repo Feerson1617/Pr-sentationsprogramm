@@ -1,3 +1,4 @@
+import { fitsText } from "./text-layout";
 import { fitsMinimum } from "./geometry";
 import {
   bounds,
@@ -24,7 +25,11 @@ export const grips = {
 export type Grip = keyof typeof grips;
 export type Frame = Box & { rotation: number };
 type Point = { x: number; y: number };
-export type Guides = { x?: number; y?: number };
+export type Guides = {
+  x?: number;
+  y?: number;
+  gaps?: { axis: "x" | "y"; at: number; a: number; b: number }[];
+};
 export type Changes = Map<string, Partial<Item>>;
 export function selectionFrame(items: Item[]): Frame {
   if (items.length === 1) {
@@ -46,7 +51,9 @@ export function gripPoint(f: Frame, hx: number, hy: number): Point {
 function proportionalStyle(it: Item, ratio: number): Partial<Item> {
   const { size, strokeWidth } = scaled(it, it, ratio);
   return {
-    ...(size !== undefined ? { size } : {}),
+    ...(size !== undefined && it.kind !== "text" && it.kind !== "shape"
+      ? { size }
+      : {}),
     ...(strokeWidth !== undefined ? { strokeWidth } : {}),
   };
 }
@@ -173,7 +180,7 @@ export function resizeSelection(
     const valid = (patches: Changes) =>
       items.every((it) => {
         const obj = { ...it, ...patches.get(it.id) };
-        return validGeometry(obj) && fitsMinimum(obj, it);
+        return validGeometry(obj) && fitsMinimum(obj, it) && fitsText(obj);
       });
     let changes = at(value);
     if (valid(changes)) return changes;
@@ -219,6 +226,8 @@ export function resizeSelection(
         snap.others.map((b) => ({ start: b[axis], size: b[extent] })),
         snap.tolerance,
         true,
+        undefined,
+        Math.min(snap.width, snap.height) * 0.05,
       );
       if (!match) continue;
       matches.push({ axis, line: match.line });

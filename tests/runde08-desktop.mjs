@@ -242,7 +242,7 @@ try {
   await thumb(0).click();
   const obj = paper().locator('[data-item="' + title.id + '"]');
   await obj.click();
-  await p.getByLabel("Zielfolie").selectOption(src.slides[1].id);
+  await obj.click({button:"right"});await p.getByText("Einblendschritt und Folienlink",{exact:true}).click();await p.getByLabel("Zielfolie").selectOption(src.slides[1].id);await p.keyboard.press("Escape");
   await button("Live präsentieren").click();
   const reading = p.getByRole("dialog", { name: "Lesbarkeit vor dem Start" });
   await reading.waitFor();

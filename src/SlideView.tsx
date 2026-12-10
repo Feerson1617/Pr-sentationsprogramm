@@ -1,3 +1,5 @@
+import { sideCrop } from "./image-crop";
+import { startList } from "./auto-list";
 import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
 import { captionClipped } from "./text-fit";
@@ -16,6 +18,7 @@ import { LocalPlayback } from "./LocalPlayback";
 import { DocumentCamera } from "./camera/DocumentCamera";
 import {
   grips,
+  gripPoint,
   resizeSelection,
   rotateSelection,
   selectionFrame,
@@ -38,7 +41,7 @@ import { Application } from "./Application";
 import { useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link2, LockKeyhole, RotateCw, EyeOff } from "lucide-react";
+import { Link2, LockKeyhole, RotateCw, Eye, EyeOff } from "lucide-react";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
 import { cleanHTML } from "./storage";
 
@@ -220,13 +223,29 @@ export function TextBody({
               : "Text auf der Folie"
             : undefined
         }
+        onKeyDown={(e) => {
+          if (
+            editing &&
+            e.key === " " &&
+            !e.nativeEvent.isComposing &&
+            startList(e.currentTarget)
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+        onBeforeInput={(e) => {
+          if (editing && e.data === " " && startList(e.currentTarget))
+            e.preventDefault();
+        }}
         onPaste={(e) => {
           if (editing) {
             e.preventDefault();
+            const html = e.clipboardData.getData("text/html");
             document.execCommand(
-              "insertText",
+              html ? "insertHTML" : "insertText",
               false,
-              e.clipboardData.getData("text/plain"),
+              html ? cleanHTML(html) : e.clipboardData.getData("text/plain"),
             );
           }
         }}
@@ -235,7 +254,8 @@ export function TextBody({
             onInput?.(
               it.kind === "shape" &&
                 !e.currentTarget.textContent?.trim() &&
-                !e.currentTarget.innerText.trim()
+                !e.currentTarget.innerText.trim() &&
+                !e.currentTarget.querySelector("li")
                 ? ""
                 : cleanHTML(e.currentTarget.innerHTML),
             );
@@ -327,7 +347,8 @@ export function SlideSurface({
   onLink,
   tableControls,
   onChartEdit,
-  uncovered = [],
+  contextControls,
+  uncovered,
   uncover,
   editorMarks = false,
   opacityPreview,
@@ -349,12 +370,22 @@ export function SlideSurface({
   onLink?: (id: string) => void;
   tableControls?: TableControls;
   onChartEdit?: (id: string, field?: string) => void;
+  contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
   uncovered?: string[];
   uncover?: (id: string) => void;
   editorMarks?: boolean;
   opacityPreview?: number | null;
   shapeEditing?: ShapeEditing;
-  camera?: { session: number; adopt: (it: Item, data: string) => void };
+  camera?: {
+    session: number;
+    stills?: Map<string, import("./camera/DocumentCamera").FrozenView>;
+    adopt: (
+      it: Item,
+      data: string,
+      view?: Item["cropRect"],
+      aspect?: number,
+    ) => void;
+  };
   step?: number;
   boardInput?: Omit<BoardInputProps, "items">;
   operate?: (id: string, op: TimerOp, delta?: number) => void;
@@ -385,8 +416,10 @@ export function SlideSurface({
   const byId = new Map(draftItems.map((it) => [it.id, it]));
   const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
 
+  const concealed = (it: Item) =>
+    !!it.cover && uncovered !== undefined && !uncovered.includes(it.id);
   const visible = (it: Item) =>
-    !uncovered.includes(it.id) &&
+    !concealed(it) &&
     !it.hidden &&
     (step === undefined || (it.reveal ?? 0) <= step);
   const picked = items.filter((it) => edit?.selected.includes(it.id));
@@ -440,12 +473,31 @@ export function SlideSurface({
   const paint = containsApp
     ? [...items].sort((a, b) => a.id.localeCompare(b.id))
     : items;
-  const touchMenu = useTouchMenu((target, x, y) => {
-    const id = target.closest<HTMLElement>("[data-item]")?.dataset.item;
-    if (edit && id) {
-      cancel();
-      edit.menu(id, x, y);
+  const menus = contextControls ?? edit;
+  const suppressed = useRef(0);
+  function openAt(target: Element, x: number, y: number) {
+    if (
+      !menus ||
+      target.closest(
+        "textarea,input,select,[contenteditable=true],video,audio,iframe,.app-running,.camera-tools,.local-playback,.media-tools",
+      )
+    )
+      return false;
+    const owner = target.closest<HTMLElement>("[data-item],[data-concealed]");
+    const id =
+      owner?.dataset.item ??
+      owner?.dataset.concealed ??
+      (target.closest(".transform-frame") ? edit?.selected[0] : undefined);
+    cancel();
+    if (id) menus.menu(id, x, y);
+    else {
+      menus.clear();
+      menus.pasteMenu?.(x, y);
     }
+    return true;
+  }
+  const touchMenu = useTouchMenu((target, x, y) => {
+    if (openAt(target, x, y)) suppressed.current = performance.now() + 1200;
   });
   function cancel() {
     endpoint.current = null;
@@ -499,8 +551,8 @@ export function SlideSurface({
     const others = snap
       ? items.filter((i) => !ids.has(i.id) && visible(i)).map(outerBox)
       : [];
-    if (grip)
-      return resizeSelection(
+    if (grip) {
+      const resized = resizeSelection(
         parts,
         grip,
         delta,
@@ -513,6 +565,35 @@ export function SlideSurface({
             }
           : undefined,
       );
+      if (
+        grip.length !== 1 ||
+        parts.length !== 1 ||
+        parts[0].kind !== "image" ||
+        parts[0].pdfAsset
+      )
+        return resized;
+      const it = parts[0],
+        image = board.current.querySelector<HTMLImageElement>(
+          '[data-item="' + CSS.escape(it.id) + '"] .image-frame img',
+        );
+      if (!image?.naturalWidth) return { changes: new Map(), guides: {} };
+      const [hx, hy] = grips[grip],
+        before = gripPoint(it, hx, hy),
+        next = gripPoint({ ...it, ...resized.changes.get(it.id) }, hx, hy);
+      const patch = sideCrop(
+        it,
+        grip,
+        next.x - before.x,
+        next.y - before.y,
+        image.naturalWidth,
+        image.naturalHeight,
+      );
+      const actual = gripPoint({ ...it, ...patch }, hx, hy);
+      for (const axis of ["x", "y"] as const)
+        if (Math.abs(actual[axis] - next[axis]) > 0.01)
+          delete resized.guides[axis];
+      return { changes: new Map([[it.id, patch]]), guides: resized.guides };
+    }
     const guides: Guides = {};
     if (snap) {
       const box = bounds(parts);
@@ -533,10 +614,20 @@ export function SlideSurface({
           6 / scale,
           false,
           neighbors.map(project),
+          Math.min(doc.width, doc.height) * 0.05,
         );
         if (match) {
           delta[axis] += match.delta;
           guides[axis] = match.line;
+          if (match.gaps)
+            (guides.gaps ??= []).push(
+              ...match.gaps.map(([a, b]) => ({
+                axis,
+                a,
+                b,
+                at: start + box[span] / 2,
+              })),
+            );
         }
       }
     }
@@ -638,6 +729,17 @@ export function SlideSurface({
     <div
       {...touchMenu}
       onPointerDownCapture={(e) => {
+        if (
+          e.button === 0 &&
+          e.ctrlKey &&
+          openAt(e.target as Element, e.clientX, e.clientY)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressed.current = performance.now() + 900;
+          return;
+        }
+        suppressed.current = 0;
         touchMenu.onPointerDownCapture(e);
         if (
           !edit &&
@@ -682,15 +784,16 @@ export function SlideSurface({
         e.currentTarget.setPointerCapture(e.pointerId);
         setMarquee({ ...pt, endX: pt.x, endY: pt.y, add });
       }}
-      onContextMenu={(e) => {
-        if (
-          edit?.pasteMenu &&
-          (e.target === e.currentTarget ||
-            (e.target as Element).classList.contains("slide-backdrop"))
-        ) {
+      onClickCapture={(e) => {
+        if (performance.now() < suppressed.current || e.ctrlKey) {
           e.preventDefault();
-          edit.clear();
-          edit.pasteMenu(e.clientX, e.clientY);
+          e.stopPropagation();
+        }
+      }}
+      onContextMenu={(e) => {
+        if (openAt(e.target as Element, e.clientX, e.clientY)) {
+          e.preventDefault();
+          e.stopPropagation();
         }
       }}
       onPointerMove={motion}
@@ -723,24 +826,37 @@ export function SlideSurface({
         .map((original) => {
           const it = drawn.get(original.id)!;
           const selected = !!edit?.selected.includes(it.id);
-          const canUncover = !!uncover && !!it.cover && !edit && !boardInput;
+          if (concealed(it)) {
+            if (it.hidden || (it.reveal ?? 0) > (step ?? Infinity)) return null;
+            return (
+              <button
+                key={it.id}
+                type="button"
+                className="reveal-eye"
+                data-concealed={it.id}
+                aria-label="Element aufdecken"
+                title="Element aufdecken"
+                disabled={!uncover || !!boardInput}
+                style={{
+                  left: it.x + it.w / 2,
+                  top: it.y + it.h / 2,
+                  zIndex: items.length + (z.get(it.id) ?? 1),
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!e.ctrlKey) uncover?.(it.id);
+                }}
+              >
+                <Eye aria-hidden />
+              </button>
+            );
+          }
           return (
             <div
               key={it.id}
-              tabIndex={edit || canUncover ? 0 : undefined}
-              role={canUncover ? "button" : undefined}
-              aria-label={canUncover ? "Aufdecken" : undefined}
-              onKeyDown={
-                canUncover
-                  ? (e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        uncover!(it.id);
-                      }
-                    }
-                  : undefined
-              }
+              tabIndex={edit ? 0 : undefined}
               onFocus={(e) => {
                 if (
                   edit &&
@@ -750,24 +866,9 @@ export function SlideSurface({
                 )
                   edit.select(it.id, false);
               }}
-              onContextMenu={(e) => {
-                if (edit) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  edit.menu(it.id, e.clientX, e.clientY);
-                }
-              }}
               data-item={it.id}
               data-kind={it.kind}
               data-cover={it.cover || undefined}
-              onClick={
-                canUncover
-                  ? (e) => {
-                      e.stopPropagation();
-                      uncover!(it.id);
-                    }
-                  : undefined
-              }
               data-line={isLine(it) || undefined}
               className={
                 "element" +
@@ -776,9 +877,7 @@ export function SlideSurface({
               }
               style={{
                 display:
-                  uncovered.includes(it.id) ||
-                  it.hidden ||
-                  (step !== undefined && (it.reveal ?? 0) > step)
+                  it.hidden || (step !== undefined && (it.reveal ?? 0) > step)
                     ? "none"
                     : undefined,
                 mixBlendMode: it.ink?.tool === "marker" ? "darken" : undefined,
@@ -807,11 +906,12 @@ export function SlideSurface({
                 )
                   return;
                 if (
+                  e.button === 0 &&
+                  !e.ctrlKey &&
                   !edit &&
                   !boardInput &&
                   it.kind === "shape" &&
                   !it.locked &&
-                  !canUncover &&
                   !(e.target as Element).closest("button")
                 )
                   shapeEditing?.select(it.id);
@@ -831,9 +931,8 @@ export function SlideSurface({
                 if (
                   shapeEditing &&
                   !boardInput &&
-                  it.kind === "shape" &&
-                  !it.locked &&
-                  !canUncover
+                  (it.kind === "shape" || it.kind === "text") &&
+                  !it.locked
                 )
                   shapeEditing.start(it.id);
               }}
@@ -851,10 +950,14 @@ export function SlideSurface({
                   <TextBody
                     it={it}
                     editorMarks={editorMarks}
-                    editing={edit?.editing === it.id}
-                    onInput={(html) => edit?.text(it.id, html)}
+                    editing={(edit?.editing ?? shapeEditing?.id) === it.id}
+                    onInput={(html) =>
+                      (edit?.text ?? shapeEditing?.input)?.(it.id, html)
+                    }
                     onFinish={() => {
                       if (edit?.editing === it.id) edit.setEditing(null);
+                      else if (shapeEditing?.id === it.id)
+                        shapeEditing.finish();
                     }}
                   />
                 ) : it.kind === "chart" ? (
@@ -892,9 +995,14 @@ export function SlideSurface({
                 ) : it.kind === "camera" ? (
                   <DocumentCamera
                     visible={visible(it)}
+                    memory={camera?.stills}
+                    id={it.id}
                     key={camera?.session}
                     adopt={
-                      camera ? (data) => camera.adopt(it, data) : undefined
+                      camera
+                        ? (data, view, aspect) =>
+                            camera.adopt(it, data, view, aspect)
+                        : undefined
                     }
                   />
                 ) : it.kind === "app" && it.app ? (
@@ -947,7 +1055,7 @@ export function SlideSurface({
                   />
                 )}
               </div>
-              {it.link && !it.cover && onLink && !edit && !boardInput && (
+              {it.link && onLink && !edit && !boardInput && (
                 <button
                   className="slide-link"
                   title={
@@ -986,10 +1094,10 @@ export function SlideSurface({
                     ⠿
                   </button>
                 )}
-              {editorMarks && it.cover && (
+              {editorMarks && uncovered === undefined && it.cover && (
                 <EyeOff
                   className="cover-mark"
-                  aria-label="Bei Klick aufdecken"
+                  aria-label="Zu Beginn verdeckt"
                 />
               )}
               {selected && it.locked && <LockKeyhole className="lock-mark" />}
@@ -1156,6 +1264,19 @@ export function SlideSurface({
           )}
         />
       )}
+      {guides.gaps?.map(({ axis, at, a, b }, i) => (
+        <span
+          key={i}
+          className={"space-guide " + axis}
+          style={
+            axis === "x"
+              ? { left: a, top: at, width: b - a }
+              : { left: at, top: a, height: b - a }
+          }
+        >
+          <b>{Math.round(b - a)}</b>
+        </span>
+      ))}
       {guides.x != null && (
         <i className="guide vertical" style={{ left: guides.x }} />
       )}

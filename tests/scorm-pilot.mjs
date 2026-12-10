@@ -121,10 +121,7 @@ try {
   await sco.getByTitle("Werkzeuge ausblenden").tap();
   const chart=sco.locator(".paper [data-item=pilot-diagramm] svg[data-chart-type=scatter]");await chart.waitFor();assert.equal(await chart.locator("circle").count(),3);assert.equal(await chart.locator("path").count(),0);console.log("PASS Offline-SCO zeichnet drei XY-Messwerte und einen durchsuchbaren SVG-Titel.");
   const cover = sco.locator(".paper [data-item=pilot-aufdecken]");
-  await cover.tap();
-  await cover.waitFor({ state: "hidden" });
-  await page.keyboard.press("Control+z");
-  await cover.waitFor();
+  const eye=sco.locator(".paper [data-concealed=pilot-aufdecken]");await eye.waitFor();assert.equal(await cover.count(),0);await eye.tap();await cover.waitFor();await page.keyboard.press("Control+z");await eye.waitFor();assert.equal(await cover.count(),0);
   console.log(
     "PASS Form per Touch im sauberen SCO aufgedeckt und mit Undo zurückgeholt.",
   );

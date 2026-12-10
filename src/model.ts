@@ -59,6 +59,8 @@ export interface Item {
   pdfAsset?: string;
   pdfPage?: number;
   fit?: "contain" | "cover" | "fill";
+  labelHeight?: number;
+  cropRect?: import("./image-crop").CropRect;
   cropZoom?: number;
   cropX?: number;
   cropY?: number;
@@ -166,7 +168,7 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
           ? {
               html: "Neuer Text",
               h: 150,
-              size: 48,
+              size: 30,
               font: fonts[0],
               leading: 1.15,
               weight: 400,
@@ -180,7 +182,7 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
                     w: 260,
                     h: 160,
                     shape: "rect",
-                    size: 26,
+                    size: 30,
                     font: fonts[0],
                     weight: 400,
                     align: "center",

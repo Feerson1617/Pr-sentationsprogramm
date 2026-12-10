@@ -546,7 +546,7 @@ export function ChartPanel({
         {c.data[0].slice(1).map((name, k) => (
           <input
             key={k}
-            type="color"
+            type="color" list="folio-palette"
             aria-label={"Farbe " + (name || "Reihe " + (k + 1))}
             title={"Farbe " + (name || "Reihe " + (k + 1))}
             value={colors[k]}

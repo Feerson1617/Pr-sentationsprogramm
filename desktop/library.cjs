@@ -59,7 +59,7 @@ const {
   resolveReference,
 } = require("./revisions.cjs");
 const catalogVersion = 2;
-const previewVersion = 12;
+const previewVersion = 13;
 const { summary } = require("./catalog.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)
@@ -107,7 +107,8 @@ class LibraryStore {
           (await optional(join(catalogDir, catalogName))) ?? "null",
         );
         if (
-          saved?.version === catalogVersion && saved.previewVersion === previewVersion &&
+          saved?.version === catalogVersion &&
+          saved.previewVersion === previewVersion &&
           hash(JSON.stringify(saved.rows)) === saved.checksum
         )
           this.diskIndex = new Map(saved.rows);
@@ -906,6 +907,10 @@ class LibraryStore {
     const stage = salvage ? join(temp, "Material") : temp;
     try {
       const before = await this.scan();
+      const collection = await require("./collection.cjs").copy(
+        this.root,
+        stage,
+      );
       const expectedApps = before.entries.flatMap(
         (e) =>
           e.deferred?.revisions ??
@@ -931,6 +936,7 @@ class LibraryStore {
             );
           if (
             inventory.version !== 1 ||
+            (inventory.collection ?? null) !== collection ||
             JSON.stringify(inventory.resources ?? []) !==
               JSON.stringify(resources) ||
             JSON.stringify(inventory.files) !== JSON.stringify(before.inventory)
@@ -1036,6 +1042,7 @@ class LibraryStore {
           JSON.stringify({
             version: 1,
             files: reader.inventory,
+            ...(collection ? { collection } : {}),
             resources,
             ...(appDamage?.size ? { partial: true } : {}),
           }),
@@ -1046,6 +1053,8 @@ class LibraryStore {
             .sort()
             .join();
         if (
+          (await require("./collection.cjs").copy(this.root, null)) !==
+            collection ||
           keys(before.bases) !== keys(reader.bases) ||
           JSON.stringify(resources) !==
             JSON.stringify(

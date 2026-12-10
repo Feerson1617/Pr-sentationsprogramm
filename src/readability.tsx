@@ -66,6 +66,11 @@ export async function readabilityIssues(doc: Doc, signal?: AbortSignal) {
       let tableNumber = 0;
       for (const [n, it] of relevant.entries()) {
         const element = host.children[n] as HTMLElement;
+        if (
+          (it.kind === "shape" || it.kind === "text") &&
+          outsideSlide(it, doc.width, doc.height)
+        )
+          issues.push(slideName + " · Text ragt über den Folienrand.");
         if (it.kind === "chart" && it.chart) {
           const c = it.chart,
             info = displayedSeries(c),

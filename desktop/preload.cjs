@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld("folioDesktop", {
   manage: (...args) => ipcRenderer.invoke("library-manage", ...args),
   restored: (token) => ipcRenderer.invoke("library-restored", token),
   protect: (ids) => ipcRenderer.invoke("library-protect", ids),
+  collection: (action, p) =>
+    ipcRenderer.invoke("library-collection", action, p),
   catalog: () => ipcRenderer.invoke("library-catalog"),
   versions: (...args) => ipcRenderer.invoke("library-versions", ...args),
   recover: (...args) => ipcRenderer.invoke("library-recover", ...args),

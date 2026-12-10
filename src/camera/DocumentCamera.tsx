@@ -8,31 +8,66 @@ import {
   RotateCw,
   SlidersHorizontal,
 } from "lucide-react";
-import { acquireVideo, renderCrop, stopVideo } from "./capture";
+import {
+  acquireVideo,
+  renderCrop,
+  stopVideo,
+  currentFrame,
+  frameHistory,
+  sensorPhoto,
+  cameraView,
+} from "./capture";
+export type FrozenView = {
+  frame: HTMLCanvasElement;
+  zoom: number;
+  angle: number;
+  x: number;
+  y: number;
+};
 export function DocumentCamera({
   adopt,
   visible = true,
+  memory,
+  id,
 }: {
-  adopt?: (data: string) => void;
+  adopt?: (
+    data: string,
+    view?: ReturnType<typeof cameraView>,
+    aspect?: number,
+  ) => void;
   visible?: boolean;
+  memory?: Map<string, FrozenView>;
+  id?: string;
 }) {
   const video = useRef<HTMLVideoElement>(null),
     output = useRef<HTMLCanvasElement>(null),
     stream = useRef<MediaStream | null>(null),
-    epoch = useRef(0);
+    epoch = useRef(0),
+    history = useRef<ReturnType<typeof frameHistory> | null>(null);
+  const [paused, setPaused] = useState(false),
+    [quality, setQuality] = useState("");
   const [active, setActive] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
-    [frame, setFrame] = useState<HTMLCanvasElement | null>(null);
+    [frame, setFrame] = useState<HTMLCanvasElement | null>(
+      () => memory?.get(id ?? "")?.frame ?? null,
+    );
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
     [device, setDevice] = useState(""),
     [settings, setSettings] = useState(false);
-  const [zoom, setZoom] = useState(1),
-    [angle, setAngle] = useState(0),
-    [x, setX] = useState(50),
-    [y, setY] = useState(50);
+  const [zoom, setZoom] = useState(memory?.get(id ?? "")?.zoom ?? 1),
+    [angle, setAngle] = useState(memory?.get(id ?? "")?.angle ?? 0),
+    [x, setX] = useState(memory?.get(id ?? "")?.x ?? 50),
+    [y, setY] = useState(memory?.get(id ?? "")?.y ?? 50);
+  useEffect(() => {
+    if (!memory || !id) return;
+    if (frame) memory.set(id, { frame, zoom, angle, x, y });
+    else memory.delete(id);
+  }, [memory, id, frame, zoom, angle, x, y]);
   function release() {
     ++epoch.current;
+    history.current?.stop();
+    history.current = null;
     stopVideo(stream.current);
     stream.current = null;
     if (video.current) video.current.srcObject = null;
@@ -67,6 +102,7 @@ export function DocumentCamera({
   function stop() {
     release();
     setActive(false);
+    setPaused(false);
     setBusy(false);
   }
   async function listInputs() {
@@ -110,7 +146,9 @@ export function DocumentCamera({
         "ended",
         () => {
           if (stream.current === next) {
+            const c = history.current?.best();
             stop();
+            if (c) setFrame(c);
             setError("Kamera getrennt.");
           }
         },
@@ -119,6 +157,29 @@ export function DocumentCamera({
       video.current.srcObject = next;
       await video.current.play();
       if (epoch.current !== current) return;
+      history.current = frameHistory(video.current, track);
+      const pause = () => {
+        if (stream.current !== next) return;
+        setPaused(true);
+        const c = history.current?.best();
+        if (c) setFrame(c);
+      };
+      track.addEventListener("mute", pause);
+      track.addEventListener("unmute", () => {
+        if (stream.current === next) {
+          setPaused(false);
+          setFrame(null);
+        }
+      });
+      const actual = track.getSettings();
+      setQuality(
+        [
+          video.current.videoWidth + " × " + video.current.videoHeight,
+          actual.frameRate ? Math.round(actual.frameRate) + " Bilder/s" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
       const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
         (d) => d.kind === "videoinput",
       );
@@ -127,6 +188,11 @@ export function DocumentCamera({
       setDevice(track.getSettings().deviceId ?? id);
       setActive(true);
       setFrame(null);
+      setZoom(1);
+      setAngle(0);
+      setX(50);
+      setY(50);
+      if (track.muted) pause();
       setSettings(false);
     } catch (e) {
       if (epoch.current === current) {
@@ -150,17 +216,26 @@ export function DocumentCamera({
       if (epoch.current === current) setBusy(false);
     }
   }
-  function freeze() {
-    const v = video.current;
-    if (!active || !v?.videoWidth) return;
-    const c = document.createElement("canvas");
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    ctx.drawImage(v, 0, 0);
-    stop();
+  async function freeze() {
+    const v = video.current,
+      track = stream.current?.getVideoTracks()[0];
+    if (!active || !v || !track) return;
+    const c = paused
+      ? (frame ?? history.current?.best())
+      : (currentFrame(v) ?? history.current?.best());
+    if (!c) return;
+    const gen = epoch.current;
     setFrame(c);
+    setBusy(true);
+    let photo: HTMLCanvasElement | null = null;
+    if (!paused)
+      photo = await Promise.race([
+        sensorPhoto(track, c).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 550)),
+      ]);
+    if (gen !== epoch.current) return;
+    stop();
+    setFrame(photo ?? c);
     setZoom(1);
     setAngle(0);
     setX(50);
@@ -182,7 +257,11 @@ export function DocumentCamera({
   return (
     <div className="document-camera">
       <video ref={video} hidden={!active || !!frame} muted playsInline />
-      {active && <small className="camera-on">Kamera aktiv</small>}
+      {(active || frame) && (
+        <small className="camera-on" title={quality}>
+          {frame || paused ? "Kamera angehalten" : "Kamera aktiv"}
+        </small>
+      )}
       {frame && <canvas ref={output} aria-label="Flüchtiges Standbild" />}
       {!active && !frame && (
         <div className="camera-poster">
@@ -195,7 +274,7 @@ export function DocumentCamera({
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        {(!active || frame) && (
+        {!active && (
           <button
             disabled={busy}
             title="Livebild starten"
@@ -206,8 +285,8 @@ export function DocumentCamera({
             <Play />
           </button>
         )}
-        {active && !frame && (
-          <button title="Bild einfrieren" onClick={freeze}>
+        {active && (!frame || paused) && (
+          <button disabled={busy} title="Bild einfrieren" onClick={freeze}>
             <Scan />
           </button>
         )}
@@ -227,8 +306,14 @@ export function DocumentCamera({
             <button
               title="Als Bild übernehmen"
               onClick={() => {
-                if (output.current)
-                  adopt(output.current.toDataURL("image/png"));
+                if (!frame || !output.current) return;
+                const c = angle ? document.createElement("canvas") : frame;
+                if (angle) renderCrop(c, frame, 1, angle, 50, 50);
+                adopt(
+                  c.toDataURL("image/png"),
+                  zoom === 1 ? undefined : cameraView(zoom, angle, x, y),
+                  output.current.width / output.current.height,
+                );
               }}
             >
               <ImageIcon />

@@ -1,3 +1,4 @@
+import { growText } from "./text-layout";
 import { liveMark } from "./live-phase";
 import { cleanLinks } from "./slide-transfer";
 import { syncCharts } from "./chart";
@@ -155,25 +156,23 @@ export function useStudio(initial: Workspace) {
       history.current.future = [];
       textHistory.current = id;
     }
-    replace({
+    const updated = growText({ ...obj, html });
+    const next = {
       ...current,
       slides: current.slides.map((sl) =>
         sl === target
-          ? {
-              ...sl,
-              items: sl.items.map((i) =>
-                i === obj
-                  ? {
-                      ...i,
-                      ...(i.kind === "shape" && !i.size ? { size: 26 } : {}),
-                      html,
-                    }
-                  : i,
-              ),
-            }
+          ? { ...sl, items: sl.items.map((i) => (i === obj ? updated : i)) }
           : sl,
       ),
-    });
+    };
+    if (
+      (updated.w !== obj.w || updated.h !== obj.h) &&
+      next.slides.some((sl) => sl.items.some((it) => it.connection))
+    ) {
+      const copy = structuredClone(next);
+      syncLines(copy);
+      replace(copy);
+    } else replace(next);
   }
   function clear() {
     selectIds([]);
@@ -231,6 +230,22 @@ export function useStudio(initial: Workspace) {
           wantedW = obj.w,
           wantedH = obj.h;
         constrainGeometry(obj, old);
+        if (
+          (obj.kind === "text" || obj.kind === "shape") &&
+          (!old ||
+            (
+              [
+                "html",
+                "font",
+                "size",
+                "leading",
+                "weight",
+                "shape",
+                "align",
+              ] as const
+            ).some((k) => obj[k] !== old[k]))
+        )
+          growText(obj);
         // Keep newly expanded tables on the slide when possible. A deliberate drag keeps its anchor.
         if (
           obj.kind === "table" &&

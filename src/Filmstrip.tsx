@@ -28,7 +28,7 @@ export function Filmstrip({
   add: () => void;
   move: (from: number, to: number) => void;
   close: () => void;
-  context: (x: number, y: number) => void;
+  context: (x: number, y: number, n: number) => void;
 }) {
   const row = useRef<HTMLDivElement>(null),
     dragging = useRef(-1);
@@ -37,12 +37,12 @@ export function Filmstrip({
       ?.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [index, doc.slides.length]);
+  const consumed = useRef(0);
   const touchMenu = useTouchMenu((target, x, y) => {
     const thumb = target.closest<HTMLElement>("[data-slide]");
     if (thumb) {
-      if (!chosen.includes(doc.slides[Number(thumb.dataset.slide)].id))
-        choose(Number(thumb.dataset.slide));
-      context(x, y);
+      consumed.current = performance.now() + 900;
+      context(x, y, Number(thumb.dataset.slide));
     }
   });
   return (
@@ -85,18 +85,28 @@ export function Filmstrip({
                 move(dragging.current, n);
               dragging.current = -1;
             }}
-            onClick={(e) => choose(n, e.metaKey || e.ctrlKey, e.shiftKey)}
+            onPointerDown={(e) => {
+              if (e.pointerType !== "touch") consumed.current = 0;
+              if (e.ctrlKey && e.button === 0) {
+                e.preventDefault();
+                consumed.current = performance.now() + 900;
+                context(e.clientX, e.clientY, n);
+              }
+            }}
+            onClick={(e) => {
+              if (!e.ctrlKey && performance.now() >= consumed.current)
+                choose(n, e.metaKey, e.shiftKey);
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
-              if (!chosen.includes(s.id)) choose(n);
-              context(e.clientX, e.clientY);
+              context(e.clientX, e.clientY, n);
             }}
             onKeyDown={(e) => {
               if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
                 e.preventDefault();
-                if (!chosen.includes(s.id)) choose(n);
+
                 const b = e.currentTarget.getBoundingClientRect();
-                context(b.x, b.y);
+                context(b.x, b.y, n);
               }
             }}
           >

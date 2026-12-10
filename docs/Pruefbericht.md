@@ -1,4 +1,24 @@
-# Prüfbericht zu Folio 0.9.5
+# Prüfbericht zu Folio 0.9.6
+
+**Ausgangsstand** war `1e2aa9645fe4e9ee3103d9623a413b7eec997fbb` auf dem Entwicklungsbranch. In der alten nativen App war die beschriftete Lösung sofort sichtbar und verschwand beim Anklicken. Der Rechtsklick öffnete dort im Editor ein Objektmenü, im sauberen Vortrag keines. Beide Abläufe wurden vor der Änderung im separaten Profil reproduziert.
+
+| Am Mac ausgeführte Prüfung | Ergebnis |
+| --- | --- |
+| Bestehende markierte Form mit Text und Link | Beim Start weder Form noch Text, ein Auge mit mindestens 44 Bildschirmpixeln Trefferfläche. Ein Klick zeigt die Lösung ohne Navigation. Undo verdeckt sie wieder. Beim Zurückblättern bleibt der Zustand erhalten, beim Neustart ist sie erneut verdeckt. |
+| Textfeld, Formbeschriftung und Liste | Bindestrich plus Leerzeichen, Folgepunkt, weicher Umbruch und Ende durch leeren Punkt per Tastatur geprüft. Negative Zahl blieb Text. Mehrzeiliger Listenpunkt mit linkem hängendem Einzug. Das Objekt wuchs bei 30 px. Der Grenzzug ließ die vollständige Textfläche stehen. |
+| Druckausgabe | Eine echte native PDF enthält die Lösung und den Listentext durchsuchbar. Keine interaktive Augenschaltfläche. Die frühere PDF-Referenzprüfung mit Originaltext und Markierung wurde zusätzlich wiederholt. |
+| Eigenschaften und Objektmenüs | Eigenschaftenfenster bei 1280 × 718 Inhaltsfläche geprüft. Formfüllung, Verdecktschalter und Schriftfarbe lagen im sichtbaren Bereich. Sekundärklick, Control-Klick, gesperrtes Element und Filmstreifen im nativen Fenster automatisiert bedient. |
+| Ausrichten und Zuschneiden | Beim Ziehen erschienen zwei gleiche Lücken mit Maßwert. Objekt und gemischte Gruppe rasteten am Innenrand ein. Seitenzug, Freilegen der Originalfläche, proportionaler Eckgriff und Undo am Bild praktisch geprüft. Gedrehte Seitenzüge und die festen Gegenanker zusätzlich als numerische Prüfung. |
+| Eigene Bilder und Farben | Mehrfachimport transparenter SVGs, Duplikaterkennung, Einfügen per Klick und Ziehen, tatsächliche Nutzungsreihenfolge, Umbenennen und Entfernen. Ein echter App-Neustart erhielt die Sammlung und die Farbpalette. Eingefügte Bilder und verwendete Farben waren nach Entfernung aus der Sammlung unverändert. Sicherung, Wiederherstellung und Erkennung einer veränderten Sicherung in eigenen Bibliotheksordnern geprüft. |
+| Kamera | Der simulierte Videoeingang lieferte auf dem M1 3840 × 2160 Pixel bei gemeldeten 20 Bildern/s ohne Audiotrack. Einfrieren, simulierte Unterbrechung, Fortsetzen, Trennen sowie die ausdrückliche Bildübernahme nach Drehen und Zuschneiden wurden im nativen Programm geprüft. Die übernommene Ressource enthielt die volle gedrehte Quellauflösung. |
+
+**Regressionen.** 253 aktuelle Modell-, Speicher- und Dateitests bestanden. Aus dem unveränderten unabhängigen Archiv wurden 303 überlappende Einzelprüfungen ausgeführt. 292 bestanden, darunter alle vier Fälle aus `review095.test.cjs`. Drei historische Diagnosen verlangen behobene Fehler (R08-01, R08-A, 091-15). Acht weitere Tests setzen durch den aktuellen Auftrag ersetzte Vorgaben voraus. Fünf prüfen die frühere Schriftvergrößerung an den Eckgriffen, ein weiterer dieselbe Anforderung an Formbeschriftungen. Ein Test erwartet Standardgröße 48 und einer einen Kameraaufruf ohne Qualitätswünsche. Die Archivtests wurden nicht umgeschrieben. Die aktuellen Projekttests prüfen die neuen Anforderungen und behalten die Kontrollen für feste Gegenanker, Formate und Kamerafreigaben bei.
+
+Die Laufzeitprotokolle trennen die bisherigen 29 Desktop- und Browser-Suiten, weitere native Abläufe, die neuen Bedienfilme, die Prüfungen der installierten App sowie die Lieferpaketprüfungen. Der Updateversuch 0.9.5 → 0.9.6 mit isoliertem Profil erhielt Dokument, Ordner, Favoritenstatus, Materialpfad und Testeinstellung. Bundle-Identifier und stabiler Startpfad blieben gleich. Tests haben die persönliche Bibliothek und die regulären Einstellungen nicht verwendet.
+
+**Offene Geräteprüfungen.** macOS hat zum Prüfzeitpunkt keine iPhone-Integrationskamera angeboten. Weder die physische iPhone-Pause noch höherer Detailgewinn, Bildrate oder Latenz am tatsächlichen iPhone sind bestätigt. [Manueller Gerätevergleich](Kamera-Erprobung.md). Der physische Sekundärklick mit Maus oder Trackpad wurde auf Wunsch als offen dokumentiert. Die Prüfung per automatisierter Eingabe belegt das Verhalten der nativen Anwendung. Physisches Smartboard und Schul-LMS bleiben ebenfalls offen.
+
+## Historischer Prüfbericht zu Folio 0.9.5
 
 **094-05 ist am Ausgangscommit `b86881d3` reproduziert und mit dem unveränderten Archivtest nach der Korrektur geprüft.** In 0.9.4 vertauschten neun der zwölf Varianten X und Y ohne Rückfrage. Auf dem Mac trat der Fehler sowohl im Punktdiagramm mit Zeit links als auch im Liniendiagramm mit Zeit rechts auf. Vorher-Bilder und das Originalprotokoll sind im Sichtprüfungsarchiv enthalten.
 

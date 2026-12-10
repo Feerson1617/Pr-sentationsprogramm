@@ -187,7 +187,7 @@ try {
     await side.getByText("Größe und Position", { exact: true }).count(),
     0,
   );
-  assert.ok(await side.getByLabel("Zielfolie").isVisible());
+  assert.equal(await side.getByLabel("Zielfolie").count(),0);
   await p.setViewportSize({ width: 1440, height: 900 });
   await clip();
   await p.reload();

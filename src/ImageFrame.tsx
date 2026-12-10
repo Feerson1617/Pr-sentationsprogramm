@@ -32,6 +32,7 @@ export function ImageFrame({
   const enabled = editable && !it.locked && !it.pdfAsset,
     cropping = active && enabled,
     zoom = it.cropZoom ?? 1;
+  const view = it.cropRect;
   const cx = preview?.cropX ?? it.cropX ?? 50,
     cy = preview?.cropY ?? it.cropY ?? 50;
   useEffect(() => {
@@ -90,6 +91,21 @@ export function ImageFrame({
           : d.cy,
     };
   }
+  function zoomView(k: number) {
+    const v = view!,
+      ratio = Math.max(
+        0.001 / Math.min(v.w, v.h),
+        Math.min(k, Math.max(1 / v.w, 1 / v.h)),
+      ),
+      w = v.w * ratio,
+      h = v.h * ratio;
+    return {
+      w,
+      h,
+      x: Math.max(0, Math.min(1 - w, v.x + (v.w - w) / 2)),
+      y: Math.max(0, Math.min(1 - h, v.y + (v.h - h) / 2)),
+    };
+  }
   return (
     <div
       ref={ref}
@@ -109,11 +125,11 @@ export function ImageFrame({
           id: e.pointerId,
           x: e.clientX,
           y: e.clientY,
-          cx,
-          cy,
+          cx: view && view.w !== 1 ? (view.x / (1 - view.w)) * 100 : cx,
+          cy: view && view.h !== 1 ? (view.y / (1 - view.h)) * 100 : cy,
           scale,
-          dw: i.naturalWidth * ratio - it.w,
-          dh: i.naturalHeight * ratio - it.h,
+          dw: view ? it.w / view.w - it.w : i.naturalWidth * ratio - it.w,
+          dh: view ? it.h / view.h - it.h : i.naturalHeight * ratio - it.h,
         };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -138,7 +154,17 @@ export function ImageFrame({
           d &&
           Math.abs(v.cropX - d.cx) + Math.abs(v.cropY - d.cy) > 0.001
         )
-          commit?.({ fit: "cover", ...v });
+          commit?.(
+            view
+              ? {
+                  cropRect: {
+                    ...view,
+                    x: ((1 - view.w) * v.cropX) / 100,
+                    y: ((1 - view.h) * v.cropY) / 100,
+                  },
+                }
+              : { fit: "cover", ...v },
+          );
       }}
       onPointerCancel={() => {
         drag.current = null;
@@ -151,12 +177,26 @@ export function ImageFrame({
         alt=""
         draggable={false}
         style={{
-          objectFit: preview ? "cover" : it.fit,
+          objectFit: view ? "fill" : preview ? "cover" : it.fit,
           objectPosition: cx + "% " + cy + "%",
           width: zoom * 100 + "%",
           height: zoom * 100 + "%",
           left: (1 - zoom) * cx + "%",
           top: (1 - zoom) * cy + "%",
+          ...(view
+            ? {
+                width: 100 / view.w + "%",
+                height: 100 / view.h + "%",
+                left:
+                  (-100 * (preview ? ((1 - view.w) * cx) / 100 : view.x)) /
+                    view.w +
+                  "%",
+                top:
+                  (-100 * (preview ? ((1 - view.h) * cy) / 100 : view.y)) /
+                    view.h +
+                  "%",
+              }
+            : {}),
         }}
       />
       {cropping && (
@@ -166,18 +206,26 @@ export function ImageFrame({
         >
           <button
             title="Bildausschnitt verkleinern"
-            disabled={zoom <= 1}
+            disabled={view ? view.w >= 1 && view.h >= 1 : zoom <= 1}
             onClick={() =>
-              commit?.({ fit: "cover", cropZoom: Math.max(1, zoom / 1.25) })
+              commit?.(
+                view
+                  ? { cropRect: zoomView(1.25) }
+                  : { fit: "cover", cropZoom: Math.max(1, zoom / 1.25) },
+              )
             }
           >
             <Minus />
           </button>
           <button
             title="Bildausschnitt vergrößern"
-            disabled={zoom >= 8}
+            disabled={view ? Math.min(view.w, view.h) <= 0.001 : zoom >= 8}
             onClick={() =>
-              commit?.({ fit: "cover", cropZoom: Math.min(8, zoom * 1.25) })
+              commit?.(
+                view
+                  ? { cropRect: zoomView(0.8) }
+                  : { fit: "cover", cropZoom: Math.min(8, zoom * 1.25) },
+              )
             }
           >
             <Plus />
@@ -187,6 +235,7 @@ export function ImageFrame({
             onClick={() => {
               commit?.({
                 fit: "contain",
+                cropRect: undefined,
                 cropZoom: undefined,
                 cropX: 50,
                 cropY: 50,

@@ -117,8 +117,7 @@ try {
       await el.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
       live,
     );
-    if (dir.length === 2) assert.ok(live > base);
-    else assert.equal(live, base);
+    assert.equal(live, base);
     await p.keyboard.press("Meta+z");
     await shape(0).click();
   }
@@ -138,7 +137,8 @@ try {
   await shape(0).dblclick();
   await edit.fill("Ein langer mehrzeiliger Arbeitsauftrag. ".repeat(18));
   await blankClick();
-  assert.equal(await shape(0).locator(".label-overflow").count(), 1);
+  assert.equal(await shape(0).locator(".label-overflow").count(), 0);
+  assert.ok((await get())[0].h>150);
   await p.keyboard.press("Meta+z");
   assert.match(
     await shape(0).locator(".text-body").innerText(),

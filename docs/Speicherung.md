@@ -1,5 +1,9 @@
 # Materialbibliothek und Austausch
 
+## Zugefügte Bilder und persönliche Farben
+
+Die gewählte Bibliothek enthält bei Verwendung die Datei `.folio-sammlung.json` und Originalbilder unter `.folio-bilder`. Beim Kopieren der Bibliothek über den Finder auch die verborgenen Einträge mitnehmen. **Bibliothek sichern** nimmt die Sammlung automatisch mit und prüft die Kopie. Die Präsentation speichert eingefügte Bilder als eigene Ressourcen und kann sie unabhängig vom persönlichen Bildbestand wiedergeben. Farbänderungen in der Palette betreffen keine bestehenden Folien.
+
 ## Zwei Macs
 
 Beim ersten Start verwendet Folio den Ordner `Folio-Materialbibliothek` unter „Dokumente“. Unter **Materialbibliothek → Bibliotheksordner und Sicherungen → Ordner wechseln** lässt sich ein beliebiger Materialordner auswählen. Ein leerer Ordner beginnt mit einer neuen Präsentation. Ein vorhandener Ordner wird geöffnet. Zum Umzug der vorhandenen Sammlung „Bibliothek sichern“ verwenden und anschließend den erzeugten Sicherungsordner öffnen. Die Ordnerauswahl allein kopiert keine Materialien.

@@ -1,3 +1,12 @@
+import { PersonalColors } from "./personal-colors";
+import {
+  PictureShelf,
+  Palette,
+  pictureDrop,
+  pictureSource,
+  useCollection,
+  type Picture,
+} from "./Collection";
 import { bounded, liveMark } from "./live-phase";
 import { ChartPicker, MapColumns, ChartPanel } from "./ChartTools";
 import { inRange } from "./table-edit";
@@ -179,7 +188,7 @@ export function App({ initial }: { initial: Workspace }) {
   const validPicked = doc.slides
     .filter((sl) => picked.includes(sl.id))
     .map((sl) => sl.id);
-  const chosen = validPicked.includes(s.id) ? validPicked : [s.id];
+  const normalChosen = validPicked.includes(s.id) ? validPicked : [s.id];
   function go(n: number) {
     setPicked([]);
     anchor.current = "";
@@ -323,11 +332,23 @@ export function App({ initial }: { initial: Workspace }) {
   const showProps = liveMode ? tools : (props ?? !tablet);
   const [context, setContext] = useState<{
     type: "item" | "slide";
+    slideId?: string;
     hits: string[];
     x: number;
     y: number;
   } | null>(null);
-  function openContext(type: "item" | "slide", x: number, y: number) {
+  const chosen =
+    context?.type === "slide" &&
+    context.slideId &&
+    !normalChosen.includes(context.slideId)
+      ? [context.slideId]
+      : normalChosen;
+  function openContext(
+    type: "item" | "slide",
+    x: number,
+    y: number,
+    slideId?: string,
+  ) {
     setMenu("");
     const hits = [
       ...new Set(
@@ -339,7 +360,7 @@ export function App({ initial }: { initial: Workspace }) {
           .filter((id): id is string => !!id),
       ),
     ];
-    setContext({ type, x, y, hits });
+    setContext({ type, x, y, hits, slideId });
   }
   function closeObjectContext() {
     setContext(null);
@@ -751,11 +772,16 @@ export function App({ initial }: { initial: Workspace }) {
       const result = await ask(
         "Folie als Vorlage speichern",
         "Speichern",
-        templateFields(s.name),
+        templateFields(doc.slides[first].name),
         "Links zu anderen Folien werden für diese einzelne Vorlage gelöst.",
       );
       if (result) {
-        const saved = makeTemplate(doc, s.id, result.name, result.category);
+        const saved = makeTemplate(
+          doc,
+          doc.slides[first].id,
+          result.name,
+          result.category,
+        );
         st.update((w) => ({
           ...w,
           entries: [
@@ -1486,6 +1512,36 @@ export function App({ initial }: { initial: Workspace }) {
       report(e);
     }
   }
+  const stills = React.useMemo(
+    () => new Map<string, import("./camera/DocumentCamera").FrozenView>(),
+    [st.session.current, doc.id],
+  );
+  const collection = useCollection(report);
+  async function insertPicture(
+    pic: Picture,
+    pos = { x: doc.width * 0.16, y: doc.height * 0.2 },
+  ) {
+    try {
+      const session = st.session.current,
+        src = await pictureSource(collection, pic.id);
+      if (session !== st.session.current) return;
+      const asset =
+          Object.keys(doc.media).find((k) => doc.media[k] === src) ?? uid(),
+        k = Math.min(1, (doc.width * 0.7) / pic.w, (doc.height * 0.7) / pic.h);
+      const img = item("image", { asset, ...pos, w: pic.w * k, h: pic.h * k });
+      st.change((d) => {
+        const target = d.slides.find((sl) => sl.id === s.id);
+        if (!target || d.id !== doc.id)
+          throw Error("Zielfolie nicht mehr geöffnet.");
+        d.media[asset] = src;
+        target.items.push(img);
+      });
+      st.selectIds([img.id]);
+      await collection.update("use", { id: pic.id });
+    } catch (e) {
+      report(e);
+    }
+  }
   const mediaInput = useRef<HTMLInputElement>(null);
   const toolBar = (
     <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
@@ -1540,6 +1596,14 @@ export function App({ initial }: { initial: Workspace }) {
         <ImageIcon />
         <span>Bild</span>
       </button>
+      {!pilotMode() && (
+        <PictureShelf
+          doc={doc}
+          store={collection}
+          insert={(i) => void insertPicture(i)}
+          report={report}
+        />
+      )}
       <button
         className="tool"
         title="Countdown hinzufügen"
@@ -1644,7 +1708,12 @@ export function App({ initial }: { initial: Workspace }) {
     </div>
   );
   return (
-    <>
+    <PersonalColors.Provider value={collection.data.colors}>
+      <Palette
+        store={collection}
+        design={doc.design?.palette}
+        report={report}
+      />
       {picker &&
         (mapping && picker.table?.table ? (
           <MapColumns
@@ -1852,7 +1921,10 @@ export function App({ initial }: { initial: Workspace }) {
             <div
               className="canvas-region"
               onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("Files")) {
+                if (
+                  e.dataTransfer.types.includes("Files") ||
+                  e.dataTransfer.types.includes(pictureDrop)
+                ) {
                   e.preventDefault();
                   e.dataTransfer.dropEffect = "copy";
                 }
@@ -1878,6 +1950,12 @@ export function App({ initial }: { initial: Workspace }) {
                   pos.y > doc.height
                 )
                   return;
+                const pid = e.dataTransfer.getData(pictureDrop);
+                if (pid) {
+                  const i = collection.data.images.find((i) => i.id === pid);
+                  if (i) void insertPicture(i, pos);
+                  return;
+                }
                 const data = Array.from(e.dataTransfer.items).filter(
                   (i) => i.kind === "file",
                 );
@@ -1918,6 +1996,7 @@ export function App({ initial }: { initial: Workspace }) {
                     <SlideSurface
                       doc={doc}
                       slide={s}
+                      contextControls={!blackout && !maxApp ? edit : undefined}
                       edit={!liveMode || tools ? edit : undefined}
                       step={liveMode ? step : undefined}
                       boardInput={
@@ -1947,7 +2026,7 @@ export function App({ initial }: { initial: Workspace }) {
                       tableControls={tableControls}
                       uncovered={liveMode ? st.uncovered : undefined}
                       uncover={
-                        liveMode && !tools && !palette && !blackout
+                        liveMode && !palette && !blackout && !maxApp
                           ? st.uncover
                           : undefined
                       }
@@ -1971,14 +2050,38 @@ export function App({ initial }: { initial: Workspace }) {
                           ? undefined
                           : {
                               session: st.session.current,
-                              adopt: (source, data) => {
+                              stills,
+                              adopt: (source, data, view, aspect) => {
                                 const asset = uid(),
                                   image = item("image", {
                                     asset,
-                                    x: source.x,
-                                    y: source.y,
-                                    w: source.w,
-                                    h: source.h,
+                                    x:
+                                      source.x +
+                                      (source.w -
+                                        (aspect
+                                          ? Math.min(
+                                              source.w,
+                                              source.h * aspect,
+                                            )
+                                          : source.w)) /
+                                        2,
+                                    y:
+                                      source.y +
+                                      (source.h -
+                                        (aspect
+                                          ? Math.min(
+                                              source.h,
+                                              source.w / aspect,
+                                            )
+                                          : source.h)) /
+                                        2,
+                                    w: aspect
+                                      ? Math.min(source.w, source.h * aspect)
+                                      : source.w,
+                                    h: aspect
+                                      ? Math.min(source.h, source.w / aspect)
+                                      : source.h,
+                                    ...(view ? { cropRect: view } : {}),
                                     rotation: source.rotation,
                                     fit: "contain",
                                   });
@@ -2141,7 +2244,7 @@ export function App({ initial }: { initial: Workspace }) {
               relocate(ids, before + (from < to ? 1 : 0));
             }}
             close={() => setNav(false)}
-            context={(x, y) => openContext("slide", x, y)}
+            context={(x, y, n) => openContext("slide", x, y, doc.slides[n].id)}
           />
         )}
         {palette && (
@@ -2153,9 +2256,11 @@ export function App({ initial }: { initial: Workspace }) {
             }}
             color={inkColor}
             weight={weight}
-            setColor={(c) =>
-              setInkColors((prev) => ({ ...prev, [inkKind]: c }))
-            }
+            setColor={(c, completed) => {
+              setInkColors((prev) => ({ ...prev, [inkKind]: c }));
+              if (completed && !pilotMode())
+                void collection.update("color", { color: c }).catch(report);
+            }}
             setWeight={(n) =>
               setInkWeights((prev) => ({ ...prev, [inkKind]: n }))
             }
@@ -2183,6 +2288,16 @@ export function App({ initial }: { initial: Workspace }) {
             ) : (
               <>
                 {" "}
+                {!it && (
+                  <button
+                    onClick={() => {
+                      setContext(null);
+                      add("text");
+                    }}
+                  >
+                    Text hinzufügen
+                  </button>
+                )}
                 {clipKind.current === "items" && (
                   <button onClick={() => contextAction("paste")}>
                     Einfügen
@@ -2246,7 +2361,7 @@ export function App({ initial }: { initial: Workspace }) {
                             obj.kind === "text"
                               ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
                               : {
-                                  shape: obj.cover ? "Abdeckung" : "Form",
+                                  shape: "Form",
                                   ink: "Zeichnung",
                                   chart: "Diagramm",
                                   table: "Tabelle",
@@ -2343,6 +2458,52 @@ export function App({ initial }: { initial: Workspace }) {
                     >
                       Ausblenden
                     </button>
+                    {selected.length === 1 && (
+                      <details>
+                        <summary>Einblendschritt und Folienlink</summary>
+                        <label>
+                          Einblendschritt{" "}
+                          <input
+                            type="number"
+                            min={0}
+                            max={999}
+                            disabled={it.locked}
+                            value={it.reveal ?? 0}
+                            onChange={(e) =>
+                              st.patch({
+                                reveal: Math.min(
+                                  999,
+                                  Math.max(
+                                    0,
+                                    Math.round(Number(e.target.value) || 0),
+                                  ),
+                                ),
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Folienlink{" "}
+                          <select
+                            aria-label="Zielfolie"
+                            disabled={it.locked}
+                            value={it.link ?? ""}
+                            onChange={(e) =>
+                              st.patch({ link: e.target.value || undefined })
+                            }
+                          >
+                            <option value="">Kein Link</option>
+                            {doc.slides
+                              .filter((sl) => sl.id !== s.id)
+                              .map((sl) => (
+                                <option key={sl.id} value={sl.id}>
+                                  {sl.name || "Ohne Titel"}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      </details>
+                    )}
                     <LayerButtons locked={it.locked} act={contextAction} />
                     <button
                       disabled={
@@ -2685,6 +2846,6 @@ export function App({ initial }: { initial: Workspace }) {
           ))}
         </div>
       )}
-    </>
+    </PersonalColors.Provider>
   );
 }

@@ -142,32 +142,60 @@ export function snapAxis(
   threshold: number,
   resize = false,
   neighbors = others,
+  inset = extent * 0.05,
 ) {
   let best = threshold,
-    result: { line: number; delta: number } | undefined;
-  const match = (line: number, edge: number) => {
+    result:
+      { line: number; delta: number; gaps?: [number, number][] } | undefined;
+  const match = (line: number, edge: number, gaps?: [number, number][]) => {
     const delta = line - edge;
     if (Math.abs(delta) < best) {
       best = Math.abs(delta);
-      result = { line, delta };
+      result = gaps ? { line, delta, gaps } : { line, delta };
     }
   };
   const edges = resize ? [pos + size] : [pos, pos + size / 2, pos + size];
   const align = (line: number) => edges.forEach((e) => match(line, e));
   [0, extent / 2, extent].forEach(align);
+  for (const line of [inset, extent - inset])
+    for (const e of resize ? [pos + size] : [pos, pos + size]) match(line, e);
   for (const o of others)
     [o.start, o.start + o.size / 2, o.start + o.size].forEach(align);
   if (!resize) {
-    const sorted = [...neighbors].sort((a, b) => a.start - b.start);
+    const sorted = [
+      ...neighbors,
+      { start: inset, size: 0 },
+      { start: extent - inset, size: 0 },
+    ].sort((a, b) => a.start - b.start);
     for (let i = 1; i < sorted.length; i++) {
       const a = sorted[i - 1],
         b = sorted[i],
         left = a.start + a.size,
         gap = b.start - left;
       if (gap <= 0) continue;
-      if (gap > size) match(left + (gap - size) / 2, pos);
-      match(b.start + b.size + gap, pos);
-      match(a.start - gap, pos + size);
+      if (!a.size && !b.size) continue;
+      if (gap > size) {
+        const x = left + (gap - size) / 2;
+        match(x, pos, [
+          [left, x],
+          [x + size, b.start],
+        ]);
+      }
+      const end = b.start + b.size;
+      if (b.size && end + gap + size <= (sorted[i + 1]?.start ?? Infinity))
+        match(end + gap, pos, [
+          [left, b.start],
+          [end, end + gap],
+        ]);
+      const prev = sorted[i - 2];
+      if (
+        a.size &&
+        a.start - gap - size >= (prev ? prev.start + prev.size : -Infinity)
+      )
+        match(a.start - gap, pos + size, [
+          [a.start - gap, a.start],
+          [left, b.start],
+        ]);
     }
   }
   return result;

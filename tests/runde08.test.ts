@@ -54,7 +54,7 @@ test("Nur gesetzte Präsentationsvorgaben wirken auf neue oder ausdrücklich akt
     font: "Nunito",
     palette: ["#ffffff"],
   };
-  assert.equal(t.size, 48);
+  assert.equal(t.size, 30);
   assert.equal(styleItem(item("text"), d.design).size, 36);
   assert.equal(styleItem(item("table"), { bg: "#ffffff" }).size, 26);
   const before = clone(d);

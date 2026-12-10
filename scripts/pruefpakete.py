@@ -11,7 +11,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("ziel", type=Path)
-parser.add_argument("--nachweise", type=Path, default=root/"evidence/runde095/lieferung", help="Ordner mit den aktuellen kompakten Laufzeitnachweisen")
+parser.add_argument("--nachweise", type=Path, default=root/"evidence/runde096/lieferung", help="Ordner mit den aktuellen kompakten Laufzeitnachweisen")
 parser.add_argument("pakete", nargs="*", default=["entwicklung", "browser", "sicht"])
 args = parser.parse_args()
 target = args.ziel.resolve()
@@ -44,7 +44,7 @@ for kind in args.pakete:
             if not args.nachweise.is_dir() or not all(any(args.nachweise.rglob(pattern)) for pattern in ["*.png","*.webm","*.txt"]):
                 raise ValueError("Aktuelle Screenshots, Aufzeichnungen und Protokolle fehlen.")
             shutil.copytree(args.nachweise,stage/"Nachweise")
-            for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung","SCORM","Architektur","HTML-Anwendungen","Entwicklungsstand","Mobilgeraete","Lokale-Entwicklung","Bedienung"]:
+            for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung","SCORM","Architektur","HTML-Anwendungen","Entwicklungsstand","Mobilgeraete","Lokale-Entwicklung","Bedienung","Kamera-Erprobung"]:
                 shutil.copyfile(root/"docs"/(doc+".md"),stage/(doc+".md"))
         archive=Path(work)/(name+".zip")
         subprocess.run(["zip","-q","-r","-y","-9",str(archive),name],cwd=work,check=True)

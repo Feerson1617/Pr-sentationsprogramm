@@ -235,7 +235,7 @@ test("Zellbereiche, Anker und Mehrfachauswahl bleiben bei verkleinerter Tabelle 
     a.ok(t.cells.some((row, r) => row.some((_, c) => inRange(s, r, c))));
   }
 });
-test("Formbeschriftung bleibt beim Kopieren, Vorlagentransfer und Seitenzug erhalten, skaliert an den Ecken", () => {
+test("Formbeschriftung bleibt beim Kopieren, Vorlagentransfer und Seitenzug erhalten, behält die Schriftgröße an den Ecken", () => {
   for (const type of [
     "rect",
     "round",
@@ -260,7 +260,7 @@ test("Formbeschriftung bleibt beim Kopieren, Vorlagentransfer und Seitenzug erha
             it.id,
           ),
         };
-      near(z.size!, x && y ? 26.4 : 24);
+      near(z.size!, 24);
       a.equal(z.html, it.html);
       if (x && y && !["line", "arrow"].includes(type)) {
         near(labelBox(z).x, 1.1 * labelBox(it).x);
@@ -275,7 +275,7 @@ test("Formbeschriftung bleibt beim Kopieren, Vorlagentransfer und Seitenzug erha
     const target = blank();
     target.width /= 2;
     insertSlides(target, tmpl, 1);
-    a.equal(target.slides[1].items[0].size, 12);
+    a.equal(target.slides[1].items[0].size, 24);
     a.equal(target.slides[1].items[0].html, it.html);
     styleItem(it, { size: 31, font: "Nunito", color: "#123456" });
     a.equal(it.font, "Nunito");

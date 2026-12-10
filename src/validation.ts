@@ -214,6 +214,11 @@ export function readDoc(value: unknown): Doc {
             typeof it.cover === "boolean"),
         "Ungültige Abdeckung.",
       );
+      if (it.labelHeight !== undefined)
+        check(
+          isLine(it) && inRange(it.labelHeight, 1, 1e6),
+          "Ungültige Beschriftungshöhe.",
+        );
       if (it.connection !== undefined)
         check(
           isLine(it) && validConnection(it.connection),
@@ -233,6 +238,14 @@ export function readDoc(value: unknown): Doc {
           image(it.asset!) &&
             allowed(it.fit, ["contain", "cover", "fill"]) &&
             optionalRange(it.cropZoom, 1, 8) &&
+            (!it.cropRect ||
+              (record(it.cropRect) &&
+                [it.cropRect.x, it.cropRect.y].every((n) =>
+                  Number.isFinite(n),
+                ) &&
+                [it.cropRect.w, it.cropRect.h].every(
+                  (n) => Number.isFinite(n) && n > 0,
+                ))) &&
             [it.cropX, it.cropY].every((n) => optionalRange(n, 0, 100)),
           "Ungültiges Bild oder fehlende Ressource.",
         );

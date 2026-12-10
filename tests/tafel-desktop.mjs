@@ -1,4 +1,4 @@
-import { placeSelected, gesture } from "./direct-object.mjs";
+import { placeSelected, gesture, objectMenu } from "./direct-object.mjs";
 import { _electron } from "playwright-core";
 import { PDFDocument, rgb } from "pdf-lib";
 import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -103,9 +103,9 @@ try {
     await gesture(p, a, b, 0);
   }
   async function step(n) {
-    const fld = p.getByLabel("Einblendschritt");
+    await objectMenu(p);await p.getByText("Einblendschritt und Folienlink",{exact:true}).click();const fld = p.getByRole("menu").getByLabel("Einblendschritt",{exact:true});
     await fld.fill(String(n));
-    await fld.press("Enter");
+    await fld.press("Enter");await p.keyboard.press("Escape");
   }
   async function place(x, y, w, h) {
     await placeSelected(p, x, y, w, h);
@@ -126,7 +126,7 @@ try {
   await place(1048, 475, 160, 160);
   await click("Form hinzufügen");
   await click("Rechteck");
-  await p.getByLabel("Bei Klick aufdecken").check();
+  await p.getByLabel("Zu Beginn verdeckt").check();
   await place(78, 406, 698, 88);
   await click("Tafelwerkzeuge öffnen");
   await drag([0.07, 0.75], [0.4, 0.75]);
@@ -173,6 +173,7 @@ try {
   await click("Auswählen");
   assert.equal(await ink.count(), 3);
   // An intentional tool selection enables moving the mask.
+  await paper.getByRole("button",{name:"Element aufdecken"}).click();
   await click("Werkzeuge einblenden");
   const cover = paper.locator("[data-cover=true]"),
     before = await cover.evaluate((el) => el.style.left);

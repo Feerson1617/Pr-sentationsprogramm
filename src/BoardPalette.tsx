@@ -37,7 +37,7 @@ export function BoardPalette({
   tool: BoardTool;
   choose: (t: BoardTool) => void;
   color: string;
-  setColor: (c: string) => void;
+  setColor: (c: string, completed?: boolean) => void;
   weight: number;
   setWeight: (n: number) => void;
   undo: (redo?: boolean) => void;
@@ -83,12 +83,19 @@ export function BoardPalette({
               aria-label={"Stiftfarbe " + name}
               aria-pressed={color === value}
               className="ink-swatch"
-              onClick={() => setColor(value)}
+              onClick={() => setColor(value, true)}
             >
               <span style={{ background: value }} />
             </button>
           ))}
           <i />
+          <input
+            type="color"
+            list="folio-palette"
+            aria-label="Eigene Stiftfarbe"
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+          />
           {[1, 2, 3].map((n) => (
             <button
               key={n}

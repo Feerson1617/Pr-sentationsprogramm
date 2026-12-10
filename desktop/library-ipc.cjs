@@ -118,6 +118,9 @@ function attachLibrary({
       store.resourceStamps,
     ),
   );
+  serial("library-collection", (action, p) =>
+    require("./collection.cjs").command(store.root, action, p),
+  );
   serial("library-project", (id, key) => store.project(id, key));
   serial("library-summary", (id) => store.summary(id));
   serial("library-save", (delta) => store.save(delta));

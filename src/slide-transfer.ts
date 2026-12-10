@@ -146,7 +146,8 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
         it.y = y + it.y * ratio + (transfer?.cy ?? 0) * (scale - ratio);
         it.w *= ratio;
         it.h *= ratio;
-        if (it.size) it.size = Math.min(4096, Math.max(1, it.size * ratio));
+        if (it.size && it.kind !== "text" && it.kind !== "shape")
+          it.size = Math.min(4096, Math.max(1, it.size * ratio));
         if (it.strokeWidth && it.kind !== "ink")
           it.strokeWidth = Math.min(4096, it.strokeWidth * ratio);
         constrainGeometry(it, before);

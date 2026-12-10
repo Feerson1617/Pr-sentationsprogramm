@@ -17,6 +17,10 @@ declare global {
       presentationScreen?: (
         mode: "enter" | "leave" | "toggle",
       ) => Promise<boolean>;
+      collection(
+        action: string,
+        payload?: Record<string, unknown>,
+      ): Promise<import("./Collection").Collection | string>;
       camera: {
         acquire(): Promise<string>;
         release(token: string): Promise<void>;

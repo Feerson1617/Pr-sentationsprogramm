@@ -1,5 +1,12 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.6
+
+Basis ist der unabhängig geprüfte Stand `1e2aa964`. Auch vorhandene Präsentationen verwenden für markierte Texte und Formen sofort den verdeckten Startzustand. Beim bloßen Öffnen werden weder ältere Textgrößen noch Objektmaße neu berechnet. Beim Bearbeiten wächst Text mit seinem Rahmen. Die Unterrichtsvorbereitung erhält strukturierte Aufzählungen, Bildzuschnitt am Seitengriff, persönliche Bilder und Farben sowie magnetische Innenränder und gleiche Abstände. Diagrammtypen und Datenzuordnung bleiben unverändert.
+
+Der native Gerätevergleich mit einer iPhone-Integrationskamera steht aus. [Manueller Ablauf](Kamera-Erprobung.md)
+
+
 ## Stand 0.9.5
 
 Die Nachkorrektur auf Basis von `b86881d3` behebt 094-05. Auch ohne den ersten eingetragenen Zeitpunkt schlägt Folio Zeit als X und Temperatur als Messreihe vor. Die bestehende kompakte Zuordnung dient zur Bestätigung. Neue Zahlen in der Quelltabelle aktualisieren das Diagramm unmittelbar. Vollständige eindeutige Tabellen behalten den Zwei-Klick-Weg. Bereits gespeicherte Fachentscheidungen bleiben erhalten.

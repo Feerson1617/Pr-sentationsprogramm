@@ -1,6 +1,6 @@
 # Folio
 
-**Entwicklung 0.9.5 für Apple Silicon.** In einer vorbereiteten Zeitreihe bleiben Zeit und Messwert richtig zugeordnet, auch wenn noch alle Zeitangaben fehlen. Später eingetragene Zeiten ergänzen die Punkte im verknüpften Diagramm. Vollständige eindeutige Tabellen ergeben weiterhin mit zwei Klicks ein Diagramm. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
+**Entwicklung 0.9.6 für Apple Silicon.** Verdeckte Texte und Formen beginnen im Vortrag als kleines Auge. Ein Tipp zeigt die Antwort. Eigene Unterrichtsbilder und Farben stehen über Präsentationen hinweg bereit. [Bedienung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md) · [Prüfung mit dem eigenen iPhone](docs/Kamera-Erprobung.md)
 
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 
@@ -102,6 +102,6 @@ Die Browserprüfung verwendet Chromium und FFmpeg und schreibt PDFs, Laufzeitbil
 
 ## Objekte und Dokumentenkamera
 
-Die vier Eckgriffe skalieren die Auswahl und ihren Inhalt proportional. Die vier Seitengriffe ändern jeweils eine Dimension. Beim Ziehen bleibt die gegenüberliegende Seite oder Ecke fest, auch nach einer Drehung. Alt löst die magnetische Ausrichtung für den aktuellen Zug. Rückgängig nimmt den ganzen Zug zurück.
+Die Eckgriffe skalieren den Rahmen proportional. Die Schriftgröße in Textfeldern und Formen bleibt an allen acht Griffen erhalten. Seitengriffe schneiden gewöhnliche Bilder zu und ändern bei anderen Elementen die entsprechende Dimension. Beim Ziehen bleibt die gegenüberliegende Seite oder Ecke fest, auch nach einer Drehung. Alt löst die magnetische Ausrichtung für den aktuellen Zug. Rückgängig nimmt den ganzen Zug zurück.
 
 In der Live-Präsentation öffnet **Plus → Kamera** die Dokumentenkamera. **Livebild starten** fordert die Freigabe des Videoeingangs an. **Bild einfrieren** hält das Bild im Arbeitsspeicher. Auch nach **Livebild beenden** lässt es sich drehen und zuschneiden. Erst **Als Bild übernehmen** fügt es als reguläres Bild in die Präsentation ein. Für Einzeichnungen stehen Stift und Marker der Tafel bereit. [Gerätewahl und lokaler Mobilgeräteprototyp](docs/Mobilgeraete.md)

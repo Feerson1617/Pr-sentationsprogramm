@@ -1,3 +1,5 @@
+import { PersonalColors } from "./personal-colors";
+import { useContext } from "react";
 import { cellMinimum } from "./table-layout";
 import {
   useRef,
@@ -37,6 +39,7 @@ export function TableEdges({
   preview,
   save,
 }: Props) {
+  const personal = useContext(PersonalColors);
   const [menu, setMenu] = useState<{
     axis: Axis;
     indices: number[];
@@ -357,19 +360,23 @@ export function TableEdges({
               {menu.axis === "rows" ? "Zeile(n)" : "Spalte(n)"}
             </small>
             <div className="track-swatches" aria-label="Zellhintergrund">
-              {(palette ?? ["#ffffff", "#d7e6d9", "#f6e2b9", "#dce7f2"]).map(
-                (color, n) => (
-                  <button
-                    key={n}
-                    style={{ background: color }}
-                    title={"Zellhintergrund " + color}
-                    onClick={() => {
-                      save(formatCells(t, s, { fill: color }));
-                      setMenu(null);
-                    }}
-                  />
-                ),
-              )}
+              {Array.from(
+                new Set([
+                  ...personal.slice(0, 3),
+                  ...(palette ?? ["#ffffff", "#d7e6d9", "#f6e2b9", "#dce7f2"]),
+                ]),
+              ).map((color, n) => (
+                <button
+                  key={n}
+                  style={{ background: color }}
+                  data-chosen-color={color}
+                  title={"Zellhintergrund " + color}
+                  onClick={() => {
+                    save(formatCells(t, s, { fill: color }));
+                    setMenu(null);
+                  }}
+                />
+              ))}
             </div>
             <button
               onClick={() => {

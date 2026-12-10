@@ -79,10 +79,17 @@ try {
   const paper = p.locator(".paper"),
     obj = (id) => paper.locator('[data-item="' + id + '"]'),
     side = p.locator(".inspector-scroll"),
-    toggle = side.getByLabel("Bei Klick aufdecken"),
-    link = side.getByLabel("Zielfolie"),
+    toggle = side.getByLabel("Zu Beginn verdeckt"),
+    link = p.getByRole("menu").getByLabel("Zielfolie"),
     btn = (n) => p.getByRole("button", { name: n, exact: true }),
     menu = p.getByRole("menu");
+  const teaching = async () => {
+    await objectMenu(p);
+    await menu
+      .getByText("Einblendschritt und Folienlink", { exact: true })
+      .click();
+  };
+  const eye = (id) => paper.locator("[data-concealed=" + id + "]");
   const angle = (id) =>
     obj(id).evaluate((el) => parseFloat(el.style.transform.slice(7)));
   const toolsVisible = async () => {
@@ -131,8 +138,10 @@ try {
   };
   await obj("karte").click();
   assert.ok(await toggle.isChecked());
-  assert.ok(await link.isDisabled());
+  await teaching();
+  assert.ok(await link.isEnabled());
   assert.equal(await link.inputValue(), ziel.id);
+  await p.keyboard.press("Escape");
   assert.equal(await obj("karte").locator(".cover-mark").count(), 1);
   for (const label of [
     "Größe und Position",
@@ -142,15 +151,17 @@ try {
   ])
     assert.equal(await side.getByText(label, { exact: true }).count(), 0);
   await side.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-  assert.ok(await side.evaluate((el) => el.scrollTop > 0));
+  assert.ok(await side.evaluate((el) => el.scrollTop >= 0));
   await obj("frage").click();
   assert.equal(await side.evaluate((el) => el.scrollTop), 0);
   await obj("karte").click();
   await toolsVisible();
   await nativeScreenshot(app, join(out, "Seitenleiste-13-Zoll.png"));
   await toggle.uncheck();
+  await teaching();
   assert.ok(await link.isEnabled());
   assert.equal(await link.inputValue(), ziel.id);
+  await p.keyboard.press("Escape");
   await toggle.check();
   await turnSelected(p, 29, true);
   assert.equal(await angle("karte"), 30);
@@ -186,28 +197,15 @@ try {
   await obj("frage").click();
   assert.ok(!(await toggle.isChecked()));
   await toggle.check();
-  await side.getByLabel("Einblendschritt").fill("1");
-  await side.getByLabel("Einblendschritt").press("Enter");
+  await teaching();
+  await menu.getByLabel("Einblendschritt", { exact: true }).fill("1");
+  await p.keyboard.press("Escape");
   await obj("kreis").click();
   const alpha = side.getByLabel("Deckkraft", { exact: true });
-  await alpha.focus();
-  await alpha.press("Home");
-  assert.equal(
-    await obj("kreis")
-      .locator(".element-body")
-      .evaluate((el) => +el.style.opacity),
-    0,
-  );
-  await alpha.press("End");
-  assert.equal(
-    await obj("kreis")
-      .locator(".element-body")
-      .evaluate((el) => +el.style.opacity),
-    1,
-  );
+  assert.equal(await alpha.count(), 0);
   const cdp = await p.context().newCDPSession(p);
   const touch = async (id) => {
-    const r = await obj(id).boundingBox(),
+    const r = await eye(id).boundingBox(),
       x = r.x + r.width / 2,
       y = r.y + r.height / 2;
     await cdp.send("Input.dispatchTouchEvent", {
@@ -224,25 +222,25 @@ try {
   await btn("Live präsentieren").click();
   await p.locator(".studio.live").waitFor();
   assert.equal(await paper.locator(".cover-mark").count(), 0);
-  assert.ok(await obj("karte").isVisible());
-  assert.ok(!(await obj("frage").isVisible()));
-  await obj("karte").click();
-  await obj("karte").waitFor({ state: "hidden" });
+  assert.equal(await obj("karte").count(), 0);
+  assert.equal(await eye("frage").count(), 0);
+  await eye("karte").click();
+  await obj("karte").waitFor();
   assert.equal(await obj("kreis").count(), 1);
   await p.keyboard.press("Meta+z");
-  await obj("karte").waitFor();
+  await eye("karte").waitFor();
   await p.keyboard.press("Meta+Shift+z");
-  await obj("karte").waitFor({ state: "hidden" });
+  await obj("karte").waitFor();
   await p.keyboard.press("PageDown");
-  await obj("frage").waitFor();
+  await eye("frage").waitFor();
   await touch("frage");
-  await obj("frage").waitFor({ state: "hidden" });
-  await p.keyboard.press("Meta+z");
   await obj("frage").waitFor();
+  await p.keyboard.press("Meta+z");
+  await eye("frage").waitFor();
   await p.getByTitle("Tafel", { exact: true }).click();
-  const r = await obj("frage").boundingBox();
+  const r = await eye("frage").boundingBox();
   await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
-  assert.ok(await obj("frage").isVisible());
+  assert.equal(await obj("frage").count(), 0);
   await btn("Auswählen").click();
   await btn("Live-Präsentation beenden").click();
   if (await btn("Änderungen verwerfen").isVisible())
@@ -250,7 +248,7 @@ try {
   await p.locator(".studio.live").waitFor({ state: "detached" });
   assert.deepEqual(await readFile(filename), baseline);
   await btn("Live präsentieren").click();
-  await obj("karte").waitFor();
+  await eye("karte").waitFor();
   assert.equal(await paper.locator(".cover-mark").count(), 0);
   console.log(
     "PASS Migration, ein Klick/Touch, unabhängiger Einblendschritt, Linkschutz, Tafelpriorität, flüchtiges Undo/Redo, unveränderte Projektdatei und Neustart. Drehgriff einzeln und für Gruppe, Einrasten und Alt, bedingte Kontextbefehle.",

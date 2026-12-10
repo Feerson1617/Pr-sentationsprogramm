@@ -23,7 +23,7 @@ export function labelBox(it: Item) {
     }
     const size = it.size ?? 26,
       w = Math.max(4 * size, Math.min(length * 0.88, 20 * size)),
-      h = 4.8 * size;
+      h = Math.max(4.8 * size, it.labelHeight ?? 0);
     return { x: p.x - w / 2, y: p.y - h / 2, w, h };
   }
   const [l, t, b] =

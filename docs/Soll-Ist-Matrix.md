@@ -1,5 +1,18 @@
 # Folio · Soll-Ist-Matrix
 
+## Persönliche Erprobung 0.9.6
+
+| Soll | Umsetzung | Prüfweg |
+| --- | --- | --- |
+| Verdeckter Beginn, eine Berührung, flüchtiges Undo | Vor dem Aufdecken wird nur das Auge gezeichnet. PDF und Vorlagendaten behalten den Originalinhalt. | Native Unterrichtssitzung mit bestehendem Dokument, Folienwechsel und Neustart |
+| Automatische Listen, konstante Schriftgröße | Gemeinsames HTML, hängender Einzug, textabhängige Mindestmaße und automatisches Wachstum | Tastatureingabe im Mac-Fenster und Griffprüfungen |
+| Kompakte Eigenschaften, erreichbares Kontextmenü | Formgestaltung in der Seitenleiste, Einblendschritte und Links im Objektmenü | Sekundärklick, Control-Klick, simulierte Touchereignisse |
+| Innenränder und gleiche Lücken | 5 % der kürzeren Folienseite als gemeinsamer Innenrand. Sechs Bildschirmpixel Fangtoleranz, Alt löst die Bindung. | Einzeln und gemischte Auswahl |
+| Persönliche Bilder und Farben | Bibliotheksgebundene Sammlung, gesicherte Originale, separate Dokumentressourcen | Isolierte Bibliothek, Neustart und Wiederherstellung |
+| Nichtdestruktiver Bildzuschnitt | Seiten verschieben die Ausschnittgrenze, Ecken skalieren proportional | Geometrische Prüfungen mit Drehungen, native Griffbedienung |
+| Dokumentenkamera | Quellauflösung, Unterbrechungssignale, flüchtige Standbilder und bewusste Übernahme | Synthetischer Videoeingang im nativen Programm. Echte iPhone-Pause und Detailgewinn offen |
+
+
 ## Nachkorrektur 0.9.5
 
 | Soll | Umsetzung | Abnahme |

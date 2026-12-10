@@ -1,5 +1,16 @@
 # Architektur
 
+## Bearbeitung und flüchtige Zustände ab 0.9.6
+
+Das gespeicherte Kennzeichen `cover` bleibt gültig. Die Live-Ansicht ersetzt verdeckte Objekte vor dem Zeichnen durch eine Augenschaltfläche. Die Liste der aufgedeckten IDs und ihre Undo-Schritte gehören zur Sitzung. Der normale PDF-Pfad übergibt keinen Live-Zustand. Einblendschritt und dauerhafte Ausblendung werden vor der Augenschaltfläche ausgewertet.
+
+Die gemeinsame HTML-Bearbeitung erzeugt UL/LI und misst den formabhängigen Innenbereich im Browser mit den tatsächlichen Schriftformaten. Der Transformationspfad verwendet dieselbe Prüfung für Vorschau und Endzustand. Normierte Quellkoordinaten in `cropRect` beschreiben den optionalen Bildausschnitt. Frühere Bildparameter bleiben lesbar. Die Abstandsausrichtung verwendet die projizierte gemeinsame Außenbegrenzung und sichtbare Nachbarn.
+
+Die persönliche Sammlung liegt in der gewählten Materialbibliothek. Ein kleines Verzeichnis enthält Farbreihenfolge, Bildnamen, Miniaturen und Nutzungsreihenfolge. Originale liegen getrennt unter ihrer Inhaltsprüfsumme. Beim Einfügen erhält das Projekt seine eigene Ressource. Sicherung und Wiederherstellung prüfen die Referenzen sowie die Prüfsumme des Verzeichnisses. Die Bibliothek wird beim bloßen Lesen der neuen Sammlung nicht umgeschrieben.
+
+Die Dokumentenkamera puffert drei Quellframes im Arbeitsspeicher. Einfrieren beendet den Track. Eine kameraobjektbezogene Ansicht behält ein Standbild während der Sitzung. Nur die ausdrückliche Bildübernahme erzeugt eine Dokumentressource. Der Zuschnitt ist von der Quellauflösung getrennt.
+
+
 ## Noch ausstehende Koordinaten ab 0.9.5
 
 Die vorhandene Spaltenbewertung in `src/chart.ts` berücksichtigt eine erkannte Koordinatenüberschrift auch dann, wenn alle zugehörigen Zellen leer sind oder Fehlwertmarkierungen enthalten. Eine vorbereitete numerische Achse behält bei der Bestätigung ihre numerische Skala. Fehlen Koordinaten für alle Zeilen oder lassen mehrere Messgrößen verschiedene Deutungen zu, bleibt die Zuordnung überprüfbar. Die gespeicherten Tabellenbindungen und das Dateiformat sind unverändert.

@@ -1,3 +1,4 @@
+import { drawList } from "./text-layout";
 import { labelBox, wrapCaption } from "./shape-label";
 import { gridTracks, cellMinimum } from "./table-layout";
 import {
@@ -57,6 +58,7 @@ export async function cover(doc: Doc) {
     cropX = 50,
     cropY = 50,
     zoom = 1,
+    view?: import("./image-crop").CropRect,
   ) => {
     const img = new Image();
     img.src = doc.media[asset];
@@ -71,13 +73,22 @@ export async function cover(doc: Doc) {
         : Math.max(w / img.width, h / img.height);
     const dw = fit === "fill" ? w : ratio * img.width,
       dh = fit === "fill" ? h : ratio * img.height;
-    c.drawImage(
-      img,
-      x + ((w - dw * zoom) * cropX) / 100,
-      y + ((h - dh * zoom) * cropY) / 100,
-      dw * zoom,
-      dh * zoom,
-    );
+    if (view)
+      c.drawImage(
+        img,
+        x - (w * view.x) / view.w,
+        y - (h * view.y) / view.h,
+        w / view.w,
+        h / view.h,
+      );
+    else
+      c.drawImage(
+        img,
+        x + ((w - dw * zoom) * cropX) / 100,
+        y + ((h - dh * zoom) * cropY) / 100,
+        dw * zoom,
+        dh * zoom,
+      );
     c.restore();
   };
   if (s.bgAsset) await picture(s.bgAsset, 0, 0, doc.width, doc.height);
@@ -98,15 +109,18 @@ export async function cover(doc: Doc) {
         0,
         it.w,
         it.h,
-        it.fit,
+        it.fit ?? "fill",
         it.cropX,
         it.cropY,
         it.cropZoom,
+        it.cropRect,
       );
     else if (it.chart)
       await (
         await import("./chart-preview")
       ).drawChart(c, it, doc.design?.palette);
+    else if (it.kind === "text" && /<(ul|ol)\b/i.test(it.html ?? ""))
+      drawList(c, it);
     else if (it.kind === "text") {
       const html = new DOMParser().parseFromString(
         (it.html || "").replace(/<br\s*\/?>/gi, "\n"),
@@ -231,7 +245,9 @@ export async function cover(doc: Doc) {
       c.fillStyle = it.fill;
       c.fillRect(0, 0, it.w, it.h);
     }
-    if (it.kind === "shape" && it.html) {
+    if (it.kind === "shape" && /<(ul|ol)\b/i.test(it.html ?? ""))
+      drawList(c, it);
+    else if (it.kind === "shape" && it.html) {
       const box = labelBox(it),
         size = it.size ?? 26;
       const text = captionText(it.html);

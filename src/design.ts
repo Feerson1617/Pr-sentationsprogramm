@@ -12,7 +12,7 @@ export interface Design {
 }
 export const designDefaults = {
   font: fonts[0],
-  size: 48,
+  size: 30,
   color: "#252821",
   bg: "#faf7ef",
   fill: "#cf7955",
