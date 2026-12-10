@@ -1,3 +1,4 @@
+import { gesture, objectMenu } from "./direct-object.mjs";
 import { _electron } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
 import { mkdir, mkdtemp, rm, writeFile, readFile, cp } from "node:fs/promises";
@@ -53,7 +54,16 @@ const app = await _electron.launch({
 try {
   const p = await app.firstWindow();
   p.setDefaultTimeout(7500);
-  await p.setViewportSize({ width: 1420, height: 900 });
+  if (process.platform === "darwin")
+    await app.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows()[0];
+      w.webContents.setBackgroundThrottling(false);
+      w.setIgnoreMouseEvents(true);
+    });
+  const real = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].getContentSize(),
+  );
+  await p.setViewportSize({ width: real[0], height: real[1] });
   await p.locator(".paper").waitFor();
   const cdp = await p.context().newCDPSession(p),
     title = (s) => p.getByTitle(s, { exact: true }),
@@ -84,12 +94,7 @@ try {
   async function drag(from, to, alt = false) {
     const a = await at(...from),
       b = await at(...to);
-    if (alt) await p.keyboard.down("Alt");
-    await p.mouse.move(a.x, a.y);
-    await p.mouse.down();
-    await p.mouse.move(b.x, b.y, { steps: 8 });
-    await p.mouse.up();
-    if (alt) await p.keyboard.up("Alt");
+    await gesture(p, a, b, alt ? 1 : 0);
   }
   async function drop(paths, x, y) {
     const point = await at(x, y);
@@ -156,10 +161,12 @@ try {
   await p.screenshot({ path: "evidence/Editor-Gruppe.png" });
   const handle = scope.locator('[data-grip="se"]'),
     r = await handle.boundingBox();
-  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
-  await p.mouse.down();
-  await p.mouse.move(r.x - 70, r.y - 50, { steps: 10 });
-  await p.mouse.up();
+  await gesture(
+    p,
+    { x: r.x + r.width / 2, y: r.y + r.height / 2 },
+    { x: r.x - 70, y: r.y - 50 },
+    0,
+  );
   const a2 = await pos(els.nth(0)),
     b2 = await pos(els.nth(1)),
     ratio = a2[2] / a[2];
@@ -168,27 +175,55 @@ try {
   near(b2[0] - a2[0], (b[0] - a[0]) * ratio);
   // Move the entire group towards the slide centre inside the six-pixel snap band.
   const gw = Math.max(a2[0] + a2[2], b2[0] + b2[2]) - a2[0],
-    start = [a2[0] + 36, a2[1] + 24],
+    start = [a2[0] + a2[2] * 0.35, a2[1] + a2[3] * 0.43],
     r0 = await scope.boundingBox(),
     factor = r0.width / 960;
   const targetX = 480 - gw / 2,
     delta = targetX - a2[0] + 3 / factor,
     from = await at(...start),
     to = await at(start[0] + delta, start[1] + 20);
-  await p.mouse.move(from.x, from.y);
-  await p.mouse.down();
-  await p.mouse.move(to.x, to.y, { steps: 10 });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ ...from, id: 2 }],
+  });
+  for (let i = 1; i <= 8; i++)
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          x: from.x + ((to.x - from.x) * i) / 8,
+          y: from.y + ((to.y - from.y) * i) / 8,
+          id: 2,
+        },
+      ],
+    });
+  await p.evaluate(
+    () =>
+      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  console.log("Gruppenzug", {
+    a2,
+    b2,
+    targetX,
+    from,
+    to,
+    preview: await pos(els.first()),
+    guides: await scope.locator(".guide").count(),
+  });
   assert.equal(await scope.locator(".guide.vertical").count(), 1);
   await p.screenshot({ path: "evidence/Gruppe-Einrasten.png" });
-  await p.mouse.up();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
   near((await pos(els.nth(0)))[0], targetX, 0.5);
   assert.equal(await scope.locator(".guide").count(), 0);
   await p.keyboard.press(cmd + "+z");
   await drag([60, 55], [150, 142]);
   const altBefore = await pos(els.nth(0));
   await drag(
-    [altBefore[0] + 36, altBefore[1] + 24],
-    [altBefore[0] + 36 + delta, altBefore[1] + 44],
+    [altBefore[0] + a2[2] * 0.35, altBefore[1] + a2[3] * 0.43],
+    [altBefore[0] + a2[2] * 0.35 + delta, altBefore[1] + a2[3] * 0.43 + 20],
     true,
   );
   near((await pos(els.nth(0)))[0], altBefore[0] + delta);
@@ -201,16 +236,35 @@ try {
   await stableCount(2);
   await drag([60, 55], [150, 142]);
   assert.equal(await sel.count(), 2);
+  const front = () =>
+    app.evaluate(({ app, BrowserWindow }) => {
+      app.focus({ steal: true });
+      BrowserWindow.getAllWindows()[0].focus();
+    });
+  await front();
+  await p.evaluate(() => {
+    window.clipEvents = [];
+    for (const type of ["copy", "paste"])
+      window.addEventListener(type, (e) =>
+        window.clipEvents.push([
+          type,
+          e.target.tagName,
+          e.defaultPrevented,
+          [...(e.clipboardData?.types ?? [])],
+        ]),
+      );
+  });
   await p.keyboard.press(cmd + "+c");
   await open("Ziel");
+  await front();
   await p.keyboard.press(cmd + "+v");
+  console.log("Tastaturablage", await p.evaluate(() => window.clipEvents));
   await stableCount(2);
-  const clickedGroup = await sel.first().boundingBox();
-  await p.mouse.click(clickedGroup.x + 44, clickedGroup.y + 26, {
-    button: "right",
-  });
+  await objectMenu(p);
   await button("Kopieren").click();
+  await front();
   await p.keyboard.press(cmd + "+v");
+  console.log("Menüablage", await p.evaluate(() => window.clipEvents));
   await stableCount(4);
   await p.keyboard.press(cmd + "+Shift+g");
   await p.keyboard.press(cmd + "+z");

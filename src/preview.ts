@@ -1,3 +1,5 @@
+import { labelBox } from "./shape-label";
+import { gridTracks, cellMinimum } from "./table-layout";
 import { vertices, arrowTip, connector, isLine } from "./connectors";
 import { inkColor, linePath } from "./board";
 import { stackItems } from "./layers";
@@ -94,8 +96,11 @@ export async function cover(doc: Doc) {
       );
     } else if (it.kind === "table" && it.table) {
       const t = it.table,
-        total = (a: number[]) => a.reduce((x, y) => x + y, 0);
-      let y = 0;
+        gap = it.strokeWidth ?? 0,
+        rows = gridTracks(t.rows, it.h, gap, cellMinimum.rows),
+        cols = gridTracks(t.cols, it.w, gap, cellMinimum.cols);
+      c.fillStyle = it.stroke ?? "#ffffff";
+      c.fillRect(0, 0, it.w, it.h);
       c.font =
         (it.weight ?? 400) +
         " " +
@@ -103,19 +108,11 @@ export async function cover(doc: Doc) {
         "px " +
         JSON.stringify(it.font);
       c.textBaseline = "top";
-      t.rows.forEach((v, r) => {
-        const h = (it.h * v) / total(t.rows);
-        let x = 0;
-        t.cols.forEach((w0, k) => {
-          const w = (it.w * w0) / total(t.cols),
-            cell = t.cells[r][k];
+      rows.forEach(({ start: y, width: h }, r) => {
+        cols.forEach(({ start: x, width: w }, k) => {
+          const cell = t.cells[r][k];
           c.fillStyle = cell.fill ?? it.fill;
           c.fillRect(x, y, w, h);
-          if (it.strokeWidth) {
-            c.lineWidth = it.strokeWidth;
-            c.strokeStyle = it.stroke!;
-            c.strokeRect(x, y, w, h);
-          }
           c.save();
           c.beginPath();
           c.rect(x, y, w, h);
@@ -148,9 +145,7 @@ export async function cover(doc: Doc) {
               ),
             );
           c.restore();
-          x += w;
         });
-        y += h;
       });
     } else if (isLine(it)) {
       const pts = vertices(it);
@@ -179,6 +174,32 @@ export async function cover(doc: Doc) {
     } else if (it.kind === "shape") {
       c.fillStyle = it.fill;
       c.fillRect(0, 0, it.w, it.h);
+    }
+    if (it.kind === "shape" && it.html) {
+      const box = labelBox(it),
+        size = it.size ?? 26;
+      const text =
+        new DOMParser().parseFromString(
+          it.html.replace(/<br\s*\/?>|<\/div>/gi, "\n"),
+          "text/html",
+        ).body.textContent ?? "";
+      c.fillStyle = it.color;
+      c.font =
+        (it.weight ?? 400) +
+        " " +
+        size +
+        "px " +
+        JSON.stringify(it.font ?? "DM Sans");
+      c.textAlign = it.align ?? "center";
+      c.textBaseline = "middle";
+      c.fillText(
+        text.split("\n")[0],
+        box.x +
+          box.w *
+            (c.textAlign === "left" ? 0 : c.textAlign === "right" ? 1 : 0.5),
+        box.y + box.h / 2,
+        box.w,
+      );
     }
     c.restore();
   }

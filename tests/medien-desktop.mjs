@@ -1,3 +1,4 @@
+import { objectMenu } from "./direct-object.mjs";
 import { nativeScreenshot } from "./native-screenshot.mjs";
 import { _electron } from "playwright-core";
 import {
@@ -144,7 +145,7 @@ try {
     ),
     JSON.stringify({ old, observed }),
   );
-  await p.getByText("Anordnen", { exact: true }).click();
+  await objectMenu(p);
   await p
     .getByRole("button", { name: "Ganz nach hinten", exact: true })
     .click();

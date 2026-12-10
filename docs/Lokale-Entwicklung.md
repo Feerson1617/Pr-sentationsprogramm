@@ -43,3 +43,14 @@ Die Geräteergebnisse und offenen physischen Prüfungen stehen im [Prüfbericht]
 Am Ende einer Entwicklungsrunde auf diesem Mac `npm run mac:entwicklung` ausführen. Das Skript baut die native arm64-App zunächst unter `release/.entwicklung-…`, prüft Signatur und Architektur und tauscht das Bundle am festen Pfad `release/Folio-darwin-arm64/Folio.app` aus. Eine noch laufende App an diesem Pfad muss vorher regulär geschlossen werden. Ein erfolgreicher Abschluss aktualisiert **Folio – Entwicklung** auf dem Desktop als echten Finder-Alias. Künftige Runden verwenden denselben Pfad und Aliasnamen. Eine dort bereits vorhandene fremde Datei wird nicht ersetzt.
 
 Der Bundle-Identifier bleibt `de.folio.unterricht`. Materialordner, seine Auswahl in `material.json` und das Electron-Benutzerprofil liegen außerhalb des Bundles und werden vom Aktualisierungsskript nicht geöffnet. Die native Prüfung verwendet getrennte Testprofile. Für einen isolierten Wechseltest `node tests/mac-update.mjs ALTE.app NEUE.app` ausführen.
+
+## Nachprüfung von 0.8.1
+
+Nach dem Build liegen die folgenden isolierten Bedienungstests im Checkout. `ffmpeg` und PyMuPDF werden für Film und PDF-Nachweis über den lokalen Testwerkzeugpfad aufgerufen.
+
+```sh
+APP="$PWD/release/Folio-darwin-arm64/Folio.app"
+node --import tsx tests/runde081-desktop.mjs "$APP" nachher
+node --import tsx tests/formbeschriftung-desktop.mjs "$APP"
+node --import tsx tests/bedienung081-desktop.mjs "$APP"
+```

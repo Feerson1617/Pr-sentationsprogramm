@@ -1,3 +1,4 @@
+import { labelBox } from "./shape-label";
 import {
   connector,
   isLine,
@@ -12,6 +13,7 @@ import { DocumentCamera } from "./camera/DocumentCamera";
 import {
   grips,
   resizeSelection,
+  rotateSelection,
   selectionFrame,
   type Grip,
   type Changes,
@@ -32,7 +34,7 @@ import { Application } from "./Application";
 import { useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link2, LockKeyhole } from "lucide-react";
+import { Link2, LockKeyhole, RotateCw, EyeOff } from "lucide-react";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
 import { cleanHTML } from "./storage";
 
@@ -143,11 +145,13 @@ function TextBody({
   editing,
   onInput,
   onFinish,
+  caretEnd = false,
 }: {
   it: Item;
   editing: boolean;
   onInput?: (html: string) => void;
   onFinish?: () => void;
+  caretEnd?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -163,6 +167,7 @@ function TextBody({
       el.focus();
       const range = document.createRange();
       range.selectNodeContents(el);
+      if (caretEnd) range.collapse(false);
       window.getSelection()?.removeAllRanges();
       window.getSelection()?.addRange(range);
     }
@@ -174,7 +179,13 @@ function TextBody({
       contentEditable={editing}
       suppressContentEditableWarning
       role={editing ? "textbox" : undefined}
-      aria-label={editing ? "Text auf der Folie" : undefined}
+      aria-label={
+        editing
+          ? it.kind === "shape"
+            ? "Formbeschriftung"
+            : "Text auf der Folie"
+          : undefined
+      }
       onPaste={(e) => {
         if (editing) {
           e.preventDefault();
@@ -186,21 +197,100 @@ function TextBody({
         }
       }}
       onInput={(e) => {
-        if (editing) onInput?.(cleanHTML(e.currentTarget.innerHTML));
+        if (editing)
+          onInput?.(
+            it.kind === "shape" &&
+              !e.currentTarget.textContent?.trim() &&
+              !e.currentTarget.innerText.trim()
+              ? ""
+              : cleanHTML(e.currentTarget.innerHTML),
+          );
       }}
       onBlur={onFinish}
       style={{
         fontFamily:
           JSON.stringify(it.font || "DM Sans") +
           ', "STIX Two Text", sans-serif',
-        fontSize: it.size,
+        fontSize: it.size ?? (it.kind === "shape" ? 26 : undefined),
         fontWeight: it.weight,
         lineHeight: it.leading,
         color: it.color,
-        background: it.fill,
-        textAlign: it.align,
+        background: it.kind === "shape" ? undefined : it.fill,
+        textAlign: it.align ?? (it.kind === "shape" ? "center" : undefined),
       }}
     />
+  );
+}
+interface ShapeEditing {
+  selected: boolean;
+  id: string | null;
+  seed: boolean;
+  start: (id: string) => void;
+  input: (id: string, html: string) => void;
+  finish: () => void;
+  select: (id: string) => void;
+}
+function ShapeLabel({
+  it,
+  editing,
+  controls,
+}: {
+  it: Item;
+  editing: boolean;
+  controls?: ShapeEditing;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const box = labelBox(it);
+  useLayoutEffect(() => {
+    const el = ref.current,
+      body = el?.firstElementChild;
+    if (!el || !(body instanceof HTMLElement)) return;
+    const check = () =>
+      setOverflow(
+        body.scrollHeight > el.clientHeight + 1 ||
+          body.scrollWidth > el.clientWidth + 1,
+      );
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(body);
+    ro.observe(el);
+    const fonts = document.fonts;
+    fonts.addEventListener("loadingdone", check);
+    return () => {
+      ro.disconnect();
+      fonts.removeEventListener("loadingdone", check);
+    };
+  }, [it.html, it.font, it.size, it.leading, it.weight, it.w, it.h, editing]);
+  return (
+    <div
+      ref={ref}
+      className={"shape-label" + (isLine(it) ? " line-label" : "")}
+      style={{
+        left: box.x,
+        top: box.y,
+        width: box.w,
+        height: box.h,
+        transform: isLine(it) ? "rotate(" + -it.rotation + "deg)" : undefined,
+      }}
+    >
+      <TextBody
+        it={it}
+        editing={editing}
+        caretEnd={controls?.seed}
+        onInput={(html) => controls?.input(it.id, html)}
+        onFinish={controls?.finish}
+      />
+      {overflow && !editing && (
+        <span
+          className="label-overflow"
+          title="Beschriftung länger als die Fläche. Zum Lesen oder Ändern doppelklicken oder die Form vergrößern."
+          aria-label="Beschriftung gekürzt"
+        >
+          …
+        </span>
+      )}
+    </div>
   );
 }
 export function SlideSurface({
@@ -213,6 +303,11 @@ export function SlideSurface({
   boardInput,
   onLink,
   tableControls,
+  uncovered = [],
+  uncover,
+  editorMarks = false,
+  opacityPreview,
+  shapeEditing,
   camera,
   step,
 }: {
@@ -229,6 +324,11 @@ export function SlideSurface({
   };
   onLink?: (id: string) => void;
   tableControls?: TableControls;
+  uncovered?: string[];
+  uncover?: (id: string) => void;
+  editorMarks?: boolean;
+  opacityPreview?: number | null;
+  shapeEditing?: ShapeEditing;
   camera?: { session: number; adopt: (it: Item, data: string) => void };
   step?: number;
   boardInput?: Omit<BoardInputProps, "items">;
@@ -246,6 +346,13 @@ export function SlideSurface({
   const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number } | null>(
     null,
   );
+  const turning = useRef<{
+    pointer: number;
+    parts: Item[];
+    cx: number;
+    cy: number;
+    angle: number;
+  } | null>(null);
   const items = stackItems(doc, slide);
   const draftItems = items.map((it) =>
     preview.has(it.id) ? { ...it, ...preview.get(it.id) } : it,
@@ -254,7 +361,9 @@ export function SlideSurface({
   const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
 
   const visible = (it: Item) =>
-    !it.hidden && (step === undefined || (it.reveal ?? 0) <= step);
+    !uncovered.includes(it.id) &&
+    !it.hidden &&
+    (step === undefined || (it.reveal ?? 0) <= step);
   const picked = items.filter((it) => edit?.selected.includes(it.id));
   const frame = picked.some(visible)
     ? selectionFrame(picked.map((it) => drawn.get(it.id)!))
@@ -274,14 +383,31 @@ export function SlideSurface({
         h: Math.abs(marquee.y - marquee.endY),
       }
     : null;
+  const selectedTable = items.find(
+    (i) =>
+      i.kind === "table" &&
+      (edit?.selected.includes(i.id) || tableControls?.cell?.id === i.id),
+  );
+  const tableBounds = selectedTable ? outerBox(selectedTable) : null;
+  const scrollTable =
+    !!tableBounds &&
+    (tableBounds.x + tableBounds.w > doc.width + 0.5 ||
+      tableBounds.y + tableBounds.h > doc.height + 0.5);
+  useLayoutEffect(() => {
+    if (!scrollTable) board.current?.scrollTo(0, 0);
+  }, [scrollTable, slide.id]);
   function point(e: React.PointerEvent) {
-    return slidePoint(
+    const pt = slidePoint(
       e.clientX,
       e.clientY,
       board.current!.getBoundingClientRect(),
       doc.width,
       doc.height,
     );
+    return {
+      x: pt.x + (board.current?.scrollLeft ?? 0),
+      y: pt.y + (board.current?.scrollTop ?? 0),
+    };
   }
 
   const z = new Map(items.map((it, index) => [it.id, index + 1]));
@@ -298,6 +424,7 @@ export function SlideSurface({
   });
   function cancel() {
     endpoint.current = null;
+    turning.current = null;
     drag.current = null;
     setPreview(new Map());
     setGuides({});
@@ -327,7 +454,10 @@ export function SlideSurface({
         );
     if (multi || parts.some((i) => i.locked || i.id === applications?.max))
       return;
-    if (grip) e.preventDefault();
+    if (grip) {
+      e.preventDefault();
+      (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { parts, grip, pointer: e.pointerId, start: point(e) };
   }
@@ -394,6 +524,19 @@ export function SlideSurface({
     return { changes, guides };
   }
   function motion(e: React.PointerEvent) {
+    if (turning.current?.pointer === e.pointerId) {
+      const t = turning.current,
+        p = point(e),
+        angle = Math.atan2(p.y - t.cy, p.x - t.cx);
+      setPreview(
+        rotateSelection(
+          t.parts,
+          ((angle - t.angle) * 180) / Math.PI,
+          !!edit?.snap && !e.altKey,
+        ).changes,
+      );
+      return;
+    }
     if (endpoint.current?.pointer === e.pointerId) {
       const { item, n } = endpoint.current;
       setPreview(
@@ -413,6 +556,19 @@ export function SlideSurface({
     }
   }
   function finish(e: React.PointerEvent) {
+    if (turning.current?.pointer === e.pointerId) {
+      const t = turning.current,
+        p = point(e),
+        angle = Math.atan2(p.y - t.cy, p.x - t.cx),
+        next = rotateSelection(
+          t.parts,
+          ((angle - t.angle) * 180) / Math.PI,
+          !!edit?.snap && !e.altKey,
+        );
+      if (Math.abs(next.delta) > 1e-6) edit?.transform(next.changes);
+      cancel();
+      return;
+    }
     if (endpoint.current?.pointer === e.pointerId) {
       const { item, n } = endpoint.current;
       edit?.transform(
@@ -456,9 +612,33 @@ export function SlideSurface({
   return (
     <div
       {...touchMenu}
+      onPointerDownCapture={(e) => {
+        touchMenu.onPointerDownCapture(e);
+        if (
+          !edit &&
+          (tableControls?.cell || shapeEditing?.selected) &&
+          !(e.target as Element).closest(
+            ".table-object,.context-menu,[data-kind=shape]",
+          )
+        ) {
+          const active = document.activeElement;
+          if (
+            active instanceof HTMLTextAreaElement &&
+            active.closest(".table-object")
+          )
+            active.blur();
+          tableControls?.clear();
+        }
+      }}
       ref={board}
-      className="slide-surface"
-      style={{ width: doc.width, height: doc.height, background: slide.bg }}
+      tabIndex={edit ? -1 : undefined}
+      className={"slide-surface" + (scrollTable ? " scroll-table" : "")}
+      style={{
+        width: doc.width,
+        height: doc.height,
+        background: slide.bg,
+        touchAction: edit && !scrollTable ? "none" : undefined,
+      }}
       onPointerDown={(e) => {
         if (
           !edit ||
@@ -469,6 +649,8 @@ export function SlideSurface({
           )
         )
           return;
+        e.preventDefault();
+        e.currentTarget.focus({ preventScroll: true });
         const add = e.shiftKey || e.ctrlKey || e.metaKey;
         if (!add) edit.clear();
         const pt = point(e);
@@ -492,7 +674,8 @@ export function SlideSurface({
       onLostPointerCapture={(e) => {
         if (
           drag.current?.pointer === e.pointerId ||
-          endpoint.current?.pointer === e.pointerId
+          endpoint.current?.pointer === e.pointerId ||
+          turning.current?.pointer === e.pointerId
         )
           cancel();
       }}
@@ -515,10 +698,24 @@ export function SlideSurface({
         .map((original) => {
           const it = drawn.get(original.id)!;
           const selected = !!edit?.selected.includes(it.id);
+          const canUncover = !!uncover && !!it.cover && !edit && !boardInput;
           return (
             <div
               key={it.id}
-              tabIndex={edit ? 0 : undefined}
+              tabIndex={edit || canUncover ? 0 : undefined}
+              role={canUncover ? "button" : undefined}
+              aria-label={canUncover ? "Aufdecken" : undefined}
+              onKeyDown={
+                canUncover
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        uncover!(it.id);
+                      }
+                    }
+                  : undefined
+              }
               onFocus={(e) => {
                 if (
                   edit &&
@@ -538,6 +735,15 @@ export function SlideSurface({
               data-item={it.id}
               data-kind={it.kind}
               data-cover={it.cover || undefined}
+              onClick={
+                canUncover
+                  ? (e) => {
+                      e.stopPropagation();
+                      uncover!(it.id);
+                    }
+                  : undefined
+              }
+              data-line={isLine(it) || undefined}
               className={
                 "element" +
                 (selected ? " selected" : "") +
@@ -545,7 +751,9 @@ export function SlideSurface({
               }
               style={{
                 display:
-                  it.hidden || (step !== undefined && (it.reveal ?? 0) > step)
+                  uncovered.includes(it.id) ||
+                  it.hidden ||
+                  (step !== undefined && (it.reveal ?? 0) > step)
                     ? "none"
                     : undefined,
                 mixBlendMode: it.ink?.tool === "marker" ? "darken" : undefined,
@@ -567,13 +775,45 @@ export function SlideSurface({
                   : {}),
                 touchAction: edit ? "none" : undefined,
               }}
-              onPointerDown={(e) => down(e, it)}
+              onPointerDown={(e) => {
+                if (
+                  shapeEditing?.id === it.id &&
+                  (e.target as Element).closest("[contenteditable=true]")
+                )
+                  return;
+                if (
+                  !edit &&
+                  !boardInput &&
+                  it.kind === "shape" &&
+                  !it.locked &&
+                  !canUncover &&
+                  !(e.target as Element).closest("button")
+                )
+                  shapeEditing?.select(it.id);
+                down(e, it);
+              }}
               onDoubleClick={() => {
                 if (edit && it.kind === "text" && !it.locked)
                   edit.setEditing(it.id);
+                if (
+                  shapeEditing &&
+                  !boardInput &&
+                  it.kind === "shape" &&
+                  !it.locked &&
+                  !canUncover
+                )
+                  shapeEditing.start(it.id);
               }}
             >
-              <div className="element-body" style={{ opacity: it.opacity }}>
+              <div
+                className="element-body"
+                style={{
+                  opacity:
+                    selected && opacityPreview != null
+                      ? opacityPreview
+                      : it.opacity,
+                }}
+              >
                 {it.kind === "text" ? (
                   <TextBody
                     it={it}
@@ -647,7 +887,16 @@ export function SlideSurface({
                     />
                   </svg>
                 ) : it.kind === "shape" ? (
-                  <ShapeArt it={it} />
+                  <>
+                    <ShapeArt it={it} />
+                    {(it.html || shapeEditing?.id === it.id) && (
+                      <ShapeLabel
+                        it={it}
+                        editing={shapeEditing?.id === it.id}
+                        controls={shapeEditing}
+                      />
+                    )}
+                  </>
                 ) : (
                   <Countdown
                     it={it}
@@ -660,7 +909,7 @@ export function SlideSurface({
                   />
                 )}
               </div>
-              {it.link && onLink && !edit && !boardInput && (
+              {it.link && !it.cover && onLink && !edit && !boardInput && (
                 <button
                   className="slide-link"
                   title={
@@ -699,6 +948,12 @@ export function SlideSurface({
                     ⠿
                   </button>
                 )}
+              {editorMarks && it.cover && (
+                <EyeOff
+                  className="cover-mark"
+                  aria-label="Bei Klick aufdecken"
+                />
+              )}
               {selected && it.locked && <LockKeyhole className="lock-mark" />}
             </div>
           );
@@ -722,6 +977,57 @@ export function SlideSurface({
               transform: "rotate(" + frame.rotation + "deg)",
             }}
           >
+            {["top", "right", "bottom", "left"].map((edge) => (
+              <span
+                key={edge}
+                className={"frame-edge " + edge}
+                onPointerDown={(e) => down(e, picked[0])}
+              />
+            ))}
+            {!(
+              picked.length === 1 &&
+              isLine(picked[0]) &&
+              picked[0].connection?.ends.some((e) => e.target)
+            ) && (
+              <button
+                className={"turn-grip" + (frame.y < 45 ? " inset" : "")}
+                aria-label="Auswahl drehen"
+                title="Ziehen zum Drehen · Alt ohne Einrasten"
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  e.preventDefault();
+                  e.currentTarget.focus({ preventScroll: true });
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const f = selectionFrame(picked),
+                    cx = f.x + f.w / 2,
+                    cy = f.y + f.h / 2,
+                    p = point(e);
+                  turning.current = {
+                    pointer: e.pointerId,
+                    parts: picked,
+                    cx,
+                    cy,
+                    angle: Math.atan2(p.y - cy, p.x - cx),
+                  };
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    edit.transform(
+                      rotateSelection(
+                        picked,
+                        (e.key === "ArrowLeft" ? -1 : 1) * (e.altKey ? 1 : 15),
+                        false,
+                      ).changes,
+                    );
+                  }
+                }}
+              >
+                <RotateCw />
+              </button>
+            )}
             {picked.length === 1 &&
               isLine(picked[0]) &&
               connector(drawn.get(picked[0].id)!).ends.map((end, n) => (

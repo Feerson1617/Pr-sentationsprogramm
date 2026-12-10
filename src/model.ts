@@ -1,3 +1,4 @@
+import { fitTableFrame } from "./table-layout";
 import { remapEnds, syncLines, type Connector } from "./connectors";
 import { makeTable, type TableData } from "./table";
 import { limitTranslation } from "./geometry";
@@ -172,12 +173,18 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
                   w: 260,
                   h: 160,
                   shape: "rect",
+                  size: 26,
+                  font: fonts[0],
+                  weight: 400,
+                  align: "center",
                   fill: "#cf7955",
                   stroke: "#93462c",
                   strokeWidth: 0,
                 }
               : { w: 420, h: 320, fit: "contain" };
-  return { ...base, ...spec, ...props };
+  const obj = { ...base, ...spec, ...props };
+  fitTableFrame(obj);
+  return obj;
 }
 export function slide(name = "Neue Folie"): Slide {
   return { id: uid(), name, bg: "#faf7ef", notes: "", items: [] };

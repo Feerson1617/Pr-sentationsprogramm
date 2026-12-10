@@ -15,7 +15,7 @@ await mkdir(docs);
 let app;
 async function launch(path) {
   app = await _electron.launch({
-    executablePath: process.env.ELECTRON_PATH,
+    executablePath: path === legacy ? undefined : process.env.ELECTRON_PATH,
     args: [
       "--user-data-dir=" + profile,
       ...(process.env.FOLIO_CONTAINER_TEST === "1"

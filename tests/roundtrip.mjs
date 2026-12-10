@@ -1,3 +1,4 @@
+import { placeSelected, objectMenu } from "./direct-object.mjs";
 import { _electron } from "playwright-core";
 import { PDFDocument, StandardFonts, rgb, degrees } from "pdf-lib";
 import assert from "node:assert/strict";
@@ -95,22 +96,7 @@ const text = async (s) => {
   await field.press("Escape");
 };
 async function geometry(x, y, w, h) {
-  const details = p.locator("details.geometry");
-  if (
-    !(await details.getAttribute("open")) &&
-    !(await details.locator("fieldset").isVisible())
-  )
-    await details.locator("summary").click();
-  for (const [name, n] of [
-    ["X", x],
-    ["Y", y],
-    ["Breite", w],
-    ["Höhe", h],
-  ]) {
-    const field = details.getByLabel(name, { exact: true });
-    await field.fill(String(n));
-    await field.press("Enter");
-  }
+  await placeSelected(p, x, y, w, h);
 }
 const saved = () =>
   p.getByLabel("Lokal gespeichert", { exact: true }).waitFor();
@@ -210,7 +196,7 @@ try {
     .getByRole("menu")
     .getByRole("button", { name: / · Beobachtung/ })
     .click();
-  await p.getByText("Weitere Optionen", { exact: true }).click();
+  await objectMenu(p);
   await click("Ausblenden");
   await p.getByText("Ausgeblendete Elemente", { exact: true }).click();
   await p.getByRole("button", { name: /Einblenden · Text/ }).click();

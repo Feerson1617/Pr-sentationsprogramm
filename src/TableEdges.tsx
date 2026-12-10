@@ -1,3 +1,4 @@
+import { cellMinimum } from "./table-layout";
 import {
   useRef,
   useState,
@@ -14,7 +15,7 @@ import {
   alterTracks,
   formatCells,
   gridTracks,
-  resizeTracks,
+  resizeGrid,
   type Axis,
   type CellRange,
 } from "./table-edit";
@@ -56,6 +57,24 @@ export function TableEdges({
   const [draft, setDraft] = useState<{ axis: Axis; weights: number[] } | null>(
     null,
   );
+  const root = useRef<HTMLDivElement>(null);
+  const [canvas, setCanvas] = useState({ scale: 1, width: 1280, height: 720 });
+  useEffect(() => {
+    const board = root.current?.closest<HTMLElement>(".slide-surface"),
+      paper = board?.closest<HTMLElement>(".paper");
+    if (!board || !paper) return;
+    const measure = () =>
+      setCanvas({
+        scale: paper.getBoundingClientRect().width / board.offsetWidth,
+        width: board.offsetWidth,
+        height: board.offsetHeight,
+      });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(paper);
+    ro.observe(board);
+    return () => ro.disconnect();
+  }, []);
   const gap = it.strokeWidth ?? 0;
   useEffect(() => {
     const cancel = () => {
@@ -96,13 +115,14 @@ export function TableEdges({
     const delta = col
       ? dx * Math.cos(rad) + dy * Math.sin(rad)
       : -dx * Math.sin(rad) + dy * Math.cos(rad);
-    d.weights = resizeTracks(
+    d.weights = resizeGrid(
       d.base[d.axis],
       d.i,
       delta,
       col ? it.w : it.h,
       gap,
-      (col ? 28 : 20) / d.scale,
+      d.axis,
+      cellMinimum[d.axis] / d.scale,
     );
     const value = { axis: d.axis, weights: d.weights };
     setDraft(value);
@@ -136,7 +156,7 @@ export function TableEdges({
         op === "insert"
           ? at
           : op === "duplicate"
-            ? indices.at(-1)! + 1
+            ? Math.max(...indices) + 1
             : indices[0],
       );
       select({
@@ -183,6 +203,7 @@ export function TableEdges({
   }
   return (
     <div
+      ref={root}
       className="table-edges"
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => {
@@ -197,16 +218,36 @@ export function TableEdges({
             draft?.axis === axis ? draft.weights : t[axis],
             length,
             gap,
+            cellMinimum[axis],
           ),
           label = col ? "Spalte" : "Zeile";
         const axisClass = col ? "col" : "row",
           position = (pos: number): CSSProperties =>
             col ? { left: pos } : { top: pos };
-        const near = col ? it.y < 44 : it.x < 44;
+        const compact = tracks.some((k) => k.width * canvas.scale < 40);
+        const angle = (it.rotation * Math.PI) / 180,
+          cos = Math.cos(angle),
+          sin = Math.sin(angle);
+        const outside = (x: number, y: number) => {
+          const dx = x - it.w / 2,
+            dy = y - it.h / 2,
+            wx = it.x + it.w / 2 + dx * cos - dy * sin,
+            wy = it.y + it.h / 2 + dx * sin + dy * cos;
+          return wx < 0 || wy < 0 || wx > canvas.width || wy > canvas.height;
+        };
+        const distance = (compact ? 44 : 30) / canvas.scale;
+        const near = col
+          ? [0, it.w].some((x) => outside(x, -distance))
+          : [0, it.h].some((y) => outside(-distance, y));
         return (
           <div
             key={axis}
-            className={"edge-axis " + axisClass + (near ? " inset" : "")}
+            className={
+              "edge-axis " +
+              axisClass +
+              (near ? " inset" : "") +
+              (compact ? " compact" : "")
+            }
           >
             {tracks.map(({ start, end: pos, width }, i) => (
               <span key={i}>
@@ -235,17 +276,16 @@ export function TableEdges({
                       if (amount) {
                         e.preventDefault();
                         e.stopPropagation();
-                        save({
-                          ...it.table!,
-                          [axis]: resizeTracks(
-                            t[axis],
-                            i,
-                            amount * 4,
-                            length,
-                            gap,
-                            16,
-                          ),
-                        });
+                        const weights = resizeGrid(
+                          t[axis],
+                          i,
+                          amount * 4,
+                          length,
+                          gap,
+                          axis,
+                        );
+                        if (weights !== t[axis])
+                          save({ ...it.table!, [axis]: weights });
                       }
                     }}
                   />

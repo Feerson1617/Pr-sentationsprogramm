@@ -1,3 +1,4 @@
+import { placeSelected, objectMenu } from "./direct-object.mjs";
 import { record } from "./record.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -201,13 +202,12 @@ try {
   await expect(async () => (await deadline()) === after + 1000);
   await click("Werkzeuge einblenden");
   await clock.locator('svg[role="img"]').click();
-  await page.getByText("Größe und Position", { exact: true }).click();
-  await field("Breite", 250);
+  await placeSelected(page, undefined, undefined, 250);
   await expect(
     async () => (await clock.getAttribute("data-layout")) === "round",
   );
   assert.equal(await deadline(), after + 1000);
-  await field("Breite", 660);
+  await placeSelected(page, undefined, undefined, 660);
   await expect(
     async () => (await clock.getAttribute("data-layout")) === "wide",
   );
@@ -297,7 +297,7 @@ try {
   assert.match(await paper.innerText(), /PDF-Überlagerung/);
   await click("Entsperren");
   const count = await paper.locator(".element").count();
-  await page.getByText("Weitere Optionen", { exact: true }).click();
+  await objectMenu(page);
   await click("Duplizieren");
   assert.equal(await paper.locator(".element").count(), count + 1);
   await click("Mehr");
@@ -307,10 +307,11 @@ try {
   await click("Wiederholen");
   assert.equal(await paper.locator(".element").count(), count + 1);
   await page.keyboard.press("Control+a");
-  await page.getByText("Weitere Optionen", { exact: true }).click();
+  await objectMenu(page);
   await click("Gruppieren");
+  await objectMenu(page);
   await click("Gruppe auflösen");
-  await page.getByText("Anordnen", { exact: true }).click();
+  await objectMenu(page);
   await click("Ganz nach vorne");
   await click("Mehr");
   const downloaded = page.waitForEvent("download");

@@ -1,4 +1,33 @@
-# Prüfbericht zu Folio 0.8.0
+# Prüfbericht zu Folio 0.8.1
+
+## Entwicklungsrunde 08.1 auf dem MacBook Air M1
+
+Verglichen wurden der native Ausgangsbuild 0.8.0 zum Commit `284e68fe` und der native arm64-Entwicklungsbuild 0.8.1. Die vollständige Lieferkennung steht in jeder ZIP in `COMMIT.txt`. Die Tests verwendeten temporäre Profile und Testbibliotheken. Der Finder-Alias verweist auf die feste Entwicklungs-App.
+
+| Gegenstand | Beobachtung im laufenden Programm |
+| --- | --- |
+| R08-01 | Sechs Spalten mit Gewicht 0,1. Im Ausgangsbuild scheiterte die Speicherung nach gleichmäßiger Verteilung. In 0.8.1 bleiben Gewichte, Undo-Verlauf und die gültige gespeicherte Fassung bei dieser Bedienung unverändert. |
+| R08-02 | Der seitliche Griff konnte die Breite vorher auf 4 Einheiten und alle drei Zellbreiten auf 0 ziehen. Mit Rahmenstärke 2 stoppt er jetzt bei 92. Vorschau und Endstand zeigen drei Zellen mit jeweils 28 Einheiten nutzbarer Breite. |
+| R08-03 | 64 Zeilen in einem ursprünglich 120 Einheiten hohen Rahmen hatten vorher 0 nutzbare Höhe. Die neue Rahmenhöhe beträgt 1410 und jede Zelle hat 20 Einheiten. Die letzte Zeile lässt sich beim Bearbeiten durch Scrollen erreichen. Die Präsentation und der PDF-Export zeigen den Folienausschnitt. |
+| Zellfokus | Nach Einfügen einer vierten Spalte blieb der Fokus früher leer. Undo ließ keine markierte Zelle zurück. In 0.8.1 wechseln Fokus und Markierung beim Undo von Spalte vier nach drei und beim Redo zurück. Löschen und Weiterarbeiten nach Undo/Redo wurden ebenfalls bedient. Ein Außenklick schließt die spontane Live-Zelle und die Randwerkzeuge. |
+| Tabellen am Rand | Kleine Tabelle um 18° nahe der oberen linken Ecke gedreht. Einfügen benötigte je einen Klick, Löschen je zwei. Im normalen Tabellenfall wurden die Ereignisse für Mauszug, simulierte Berührung, Direkteingabe und Doppelklick mitgezählt. Alle acht Außengriffe wurden gezogen. |
+| Formtext | Rechteck, abgerundetes Rechteck, Ellipse, Dreieck, Linie und Verbindungspfeil durch Tippen beschriftet. Mischformatierung, alle acht Griffe, Umbruch, Überlaufhinweis und spontane Live-Eingabe geprüft. Alle sechs Beschriftungen ließen sich aus dem nativen PDF als Text extrahieren. |
+| Seitenleiste | Bei 1280 × 718 Punkten Fensterinhalt waren Aufdecken, Einblendschritt, Folienlink, Linienstärke, Deckkraft, Füll- und Rahmenfarbe ohne Scrollen sichtbar. Kein horizontaler Überhang. Der Drehgriff wurde einzeln und für eine Gruppe geprüft, mit Einrasten, Alt, Undo und Redo. |
+| Aufdecken | Vorhandene Formabdeckung und neu aktiviertes Textfeld mit Einblendschritt. Einzelklick und simulierte Berührung im sauberen Live-Modus, rückgängig und wiederholt, danach erneut gestartet. Kein Folienwechsel beim Aufdecken, kein Aufdecken beim Zeichnen. Ausgangsdatei bytegleich. |
+| Vorlagen | Einzelfolienvorlagen lokalisieren globale Elemente beim Einfügen. Die übrigen Zielfolien bleiben unverändert. Modellprüfungen vergleichen Gruppen-IDs, Verbindungsziele und Reihenfolge mit dem normalen Folientransfer. |
+
+### Aussage der automatisierten Prüfungen
+
+219 lokale Modell- und Dateisystemtests bestanden. Für die unabhängigen Tests aus `Folio_Unabhaengige_Pruefnachweise_284e68fe.zip` wurden die aktuellen Projektmodule lokal übersetzt. Für die gelieferten Plattformadapter wurden lokale Pfade angepasst. Vor der Korrektur bestätigten Modelltest und grafischer Ablauf alle drei Fehler. Anschließend bestanden alle drei Sollprüfungen sowie die 188 älteren Fälle. Das unveränderte unabhängige Archiv ergibt **207 von 209**. Seine beiden weiterhin roten Diagnosetests erwarten ausdrücklich den früheren ungültigen Rechenwert beziehungsweise die frühere globale Ausbreitung eines Vorlagenelements. Eigene Tests prüfen den gewünschten Gegenfall, einschließlich Zurückweisung einer absichtlich beschädigten Datei. Die unabhängige PDF-Prüfung erhielt alle 868 Referenz-Schriftpixel.
+
+Die Testprotokolle im Sichtprüfungsarchiv unterscheiden native Fenster, ergänzende Chromium- und SCORM-Läufe, Modelltests und Dateisystemtests. Der SCORM-Pilot wurde im lokalen LMS-Testfenster gestartet. Die Formabdeckung reagierte auf Touch und Undo. Die Pfeilbeschriftung war im SCO sichtbar und editierbar. Der Test beobachtete keine externen Anfragen und keine persistente Datenbank.
+
+### Offene Geräteabnahmen
+
+Der Mac-Lauf umfasst keine physische Touchoberfläche. Unabhängige Sichtprüfung durch die Lehrkraft, Finder-Zug von Hand, Excel als Zwischenablagequelle, Schul-iPad mit itslearning, Smartboard, externe Kamera und Projektion bleiben offen. Die native Entwicklungsfassung ist lokal ad hoc signiert und nicht notarisiert. Frühere Hardwarebefunde werden nicht als neue Geräteprüfungen gezählt.
+
+## Historischer Prüfstand 0.8.0
+
 
 ## Entwicklungsrunde 08 auf dem MacBook Air M1
 

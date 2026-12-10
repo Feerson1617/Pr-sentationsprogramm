@@ -1,3 +1,4 @@
+import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
 import { makeTemplate } from "./slide-transfer";
@@ -16,10 +17,10 @@ import {
   captureFormat,
   applyFormat,
 } from "./slide-transfer";
-import { bounds, slidePoint } from "./geometry";
+import { slidePoint } from "./geometry";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, steps, type BoardTool } from "./board";
-import { Pencil, Layers2, MonitorOff } from "lucide-react";
+import { Pencil, MonitorOff } from "lucide-react";
 import { Filmstrip } from "./Filmstrip";
 import { LayerButtons } from "./LayerButtons";
 import { ContextMenu } from "./ContextMenu";
@@ -148,24 +149,8 @@ export function App({ initial }: { initial: Workspace }) {
       if (live) setTools(false);
     }
   }
-  function addCover() {
-    const cover = item("shape", {
-      shape: "rect",
-      cover: true,
-      x: doc.width * 0.24,
-      y: doc.height * 0.3,
-      w: doc.width * 0.45,
-      h: doc.height * 0.22,
-      fill: "#dce5db",
-      stroke: "#718476",
-      strokeWidth: 2,
-    });
-    styleItem(cover, doc.design);
-    st.editSlide((sl) => sl.items.push(cover));
-    st.selectIds([cover.id]);
-    setBoardTool("select");
-    setPalette(false);
-  }
+
+  const labelSeed = useRef(false);
   const [picked, setPicked] = useState<string[]>([]),
     anchor = useRef(""),
     slideClip = useRef<Doc | null>(null);
@@ -340,9 +325,15 @@ export function App({ initial }: { initial: Workspace }) {
     ];
     setContext({ type, x, y, hits });
   }
+  function closeObjectContext() {
+    setContext(null);
+    area.current
+      ?.querySelector<HTMLElement>(".paper .slide-surface")
+      ?.focus({ preventScroll: true });
+  }
   function contextAction(a: string) {
     action(a);
-    setContext(null);
+    closeObjectContext();
   }
   useLayoutEffect(() => {
     const el = area.current;
@@ -759,6 +750,28 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       if (
+        it?.kind === "shape" &&
+        !it.locked &&
+        !(it.cover && liveMode && !tools) &&
+        selected.length === 1 &&
+        !blackout &&
+        boardTool === "select" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.isComposing &&
+        [...e.key].length === 1 &&
+        (!target.closest(".filmstrip,.inspector,dialog,.context-menu") ||
+          !!target.closest(".insert-tools"))
+      ) {
+        e.preventDefault();
+        labelSeed.current = true;
+        st.setEditing(it.id);
+        const first = document.createElement("span");
+        first.textContent = e.key;
+        st.editText(it.id, first.innerHTML);
+        return;
+      }
+      if (
         liveMode &&
         !e.metaKey &&
         !e.ctrlKey &&
@@ -1078,9 +1091,47 @@ export function App({ initial }: { initial: Workspace }) {
       </button>
     </div>
   );
+  const [opacityPreview, setOpacityPreview] = useState<number | null>(null);
   const [cell, setCell] = useState<CellSelection | null>(null);
+  const selectedTable =
+    cell && selected.includes(cell.id)
+      ? st.stack.find((i) => i.id === cell.id)?.table
+      : null;
+  const activeCell =
+    cell && selectedTable ? validRange(cell, selectedTable) : null;
+  useLayoutEffect(() => {
+    if (
+      cell &&
+      (!activeCell || JSON.stringify(cell) !== JSON.stringify(activeCell))
+    )
+      setCell(activeCell);
+  }, [cell, selectedTable, selected]);
+  useEffect(() => {
+    if (!liveMode || tools || !activeCell) return;
+    const away = (e: PointerEvent) => {
+      if (
+        !(e.target instanceof Element) ||
+        e.target.closest(".table-object,.context-menu")
+      )
+        return;
+      const previous = document.activeElement;
+      if (
+        previous instanceof HTMLTextAreaElement &&
+        previous.closest(".table-object")
+      )
+        previous.blur();
+      setCell(null);
+      st.clear();
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [liveMode, tools, activeCell?.id]);
   const tableControls: TableControls = {
-    cell: cell && selected.includes(cell.id) ? cell : null,
+    cell: activeCell,
+    clear: () => {
+      setCell(null);
+      st.clear();
+    },
     select: (id, r, c, range) => {
       if (!selected.includes(id)) st.select(id);
       setCell({ ...range, id, r, c });
@@ -1232,10 +1283,7 @@ export function App({ initial }: { initial: Workspace }) {
           <span>Kamera</span>
         </button>
       )}
-      <button className="tool" title="Abdeckung hinzufügen" onClick={addCover}>
-        <Layers2 />
-        <span>Abdeckung</span>
-      </button>
+
       {window.folioDesktop?.apps && (
         <button
           className="tool"
@@ -1509,6 +1557,27 @@ export function App({ initial }: { initial: Workspace }) {
                           : undefined
                       }
                       tableControls={tableControls}
+                      uncovered={liveMode ? st.uncovered : undefined}
+                      uncover={
+                        liveMode && !tools && !palette && !blackout
+                          ? st.uncover
+                          : undefined
+                      }
+                      editorMarks={!liveMode || tools}
+                      opacityPreview={opacityPreview}
+                      shapeEditing={{
+                        selected: it?.kind === "shape",
+                        id: editing,
+                        seed: labelSeed.current,
+                        select: (id) => st.select(id),
+                        start: (id) => {
+                          labelSeed.current = false;
+                          st.select(id);
+                          st.setEditing(id);
+                        },
+                        input: st.editText,
+                        finish: () => st.setEditing(null),
+                      }}
                       camera={
                         pilotMode()
                           ? undefined
@@ -1582,11 +1651,7 @@ export function App({ initial }: { initial: Workspace }) {
               transferDesign={() => st.change(applyDesign)}
               s={s}
               it={it}
-              selectionBox={
-                selected.length > 1
-                  ? bounds(st.stack.filter((i) => selected.includes(i.id)))
-                  : undefined
-              }
+              previewOpacity={setOpacityPreview}
               count={selected.length}
               backgroundImage={(file) => void importImages([file], true)}
               updateSlide={(p) => st.editSlide((s) => Object.assign(s, p))}
@@ -1604,7 +1669,7 @@ export function App({ initial }: { initial: Workspace }) {
                 else setProps(false);
               }}
               action={action}
-              cell={cell}
+              cell={activeCell}
               appControls={
                 it?.kind === "video" ? (
                   <button
@@ -1734,6 +1799,30 @@ export function App({ initial }: { initial: Workspace }) {
                     Einfügen
                   </button>
                 )}{" "}
+                {st.stack.some((obj) => obj.hidden) && (
+                  <details>
+                    <summary>Ausgeblendete Elemente</summary>
+                    {st.stack
+                      .filter((obj) => obj.hidden)
+                      .map((obj) => (
+                        <button
+                          key={obj.id}
+                          onClick={() => {
+                            st.editElements((items) => {
+                              const target = items.find((i) => i.id === obj.id);
+                              if (target) target.hidden = false;
+                            });
+                            st.selectIds([obj.id]);
+                            setContext(null);
+                          }}
+                        >
+                          Einblenden ·{" "}
+                          {obj.html?.replace(/<[^>]+>/g, " ").slice(0, 30) ||
+                            obj.kind}
+                        </button>
+                      ))}
+                  </details>
+                )}
                 {it && (
                   <>
                     {context.hits.length > 1 && (
@@ -1780,7 +1869,7 @@ export function App({ initial }: { initial: Workspace }) {
                         } finally {
                           menuCopy.current = false;
                         }
-                        setContext(null);
+                        closeObjectContext();
                       }}
                     >
                       Kopieren
@@ -1795,6 +1884,53 @@ export function App({ initial }: { initial: Workspace }) {
                         Gruppe auflösen
                       </button>
                     )}
+                    {selected.length > 1 &&
+                      !st.stack.some(
+                        (i) => selected.includes(i.id) && i.locked,
+                      ) && (
+                        <div className="selection-commands">
+                          {[
+                            ["left", "Links ausrichten"],
+                            ["center", "Horizontal zentrieren"],
+                            ["right", "Rechts ausrichten"],
+                            ...(selected.length >= 3
+                              ? [
+                                  ["distribute", "Horizontal verteilen"],
+                                  ["distributeY", "Vertikal verteilen"],
+                                ]
+                              : []),
+                          ].map(([cmd, label]) => (
+                            <button
+                              key={cmd}
+                              onClick={() => contextAction(cmd)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    {!["app", "audio", "video", "timer"].includes(it.kind) && (
+                      <button
+                        disabled={it.locked}
+                        onClick={() => {
+                          st.patch({ global: !it.global });
+                          setContext(null);
+                        }}
+                      >
+                        {it.global
+                          ? "Nur auf dieser Folie"
+                          : "Auf allen Folien"}
+                      </button>
+                    )}
+                    <button
+                      disabled={it.locked}
+                      onClick={() => {
+                        st.patch({ hidden: true });
+                        setContext(null);
+                      }}
+                    >
+                      Ausblenden
+                    </button>
                     <LayerButtons locked={it.locked} act={contextAction} />
                     <button
                       disabled={
@@ -2100,6 +2236,7 @@ export function App({ initial }: { initial: Workspace }) {
         )}
         {presenter && liveMode && (
           <Presenter
+            uncovered={st.uncovered}
             win={presenter}
             doc={doc}
             index={index}

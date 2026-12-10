@@ -1,5 +1,7 @@
+import { gridTracks, cellMinimum, type Axis } from "./table-layout";
+export { gridTracks, type Axis } from "./table-layout";
 import { tableLimit, type TableData, type TableCell } from "./table";
-export type Axis = "rows" | "cols";
+
 export type CellRange = {
   id: string;
   r: number;
@@ -56,14 +58,26 @@ export function alterTracks(
     (op === "duplicate" && n + selected.length > tableLimit)
   )
     return t;
+  if (op === "equal") {
+    const first = tracks[selected[0]],
+      low = Math.min(...selected.map((i) => tracks[i])),
+      high = Math.max(...selected.map((i) => tracks[i]));
+    if (high - low <= 1e-12 * Math.max(1, high)) return t;
+    const mean = Math.max(
+      low,
+      Math.min(
+        high,
+        first +
+          selected.reduce((sum, i) => sum + (tracks[i] - first), 0) /
+            selected.length,
+      ),
+    );
+    const weights = tracks.slice();
+    selected.forEach((i) => (weights[i] = mean));
+    return { ...t, [axis]: weights };
+  }
   const order = tracks.map((_, i) => i),
     out = structuredClone(t);
-  if (op === "equal") {
-    const mean =
-      selected.reduce((sum, i) => sum + tracks[i], 0) / selected.length;
-    selected.forEach((i) => (out[axis][i] = mean));
-    return out;
-  }
   if (op === "insert") order.splice(at, 0, -1);
   if (op === "duplicate") order.splice(selected.at(-1)! + 1, 0, ...selected);
   const parts =
@@ -80,18 +94,6 @@ export function alterTracks(
       parts.map((i) => copy(row[i < 0 ? Math.max(0, at - 1) : i], i < 0)),
     );
   return out;
-}
-// Grid gaps consume fixed space. Only the two neighbouring fractional tracks exchange width.
-export function gridTracks(weights: number[], length: number, gap: number) {
-  const total = weights.reduce((a, b) => a + b, 0),
-    space = Math.max(0, length - gap * (weights.length + 1));
-  let pos = gap;
-  return weights.map((w) => {
-    const width = (w / total) * space,
-      start = pos;
-    pos += width + gap;
-    return { start, width, end: pos - gap / 2 };
-  });
 }
 export function resizeTracks(
   weights: number[],
@@ -113,5 +115,78 @@ export function resizeTracks(
   const next = weights.slice();
   next[i] = Math.max(low, Math.min(high, a + (delta * total) / space));
   next[i + 1] = Math.max(0.1, Math.min(100, a + b - next[i]));
+  return next;
+}
+
+export function resizeGrid(
+  weights: number[],
+  i: number,
+  delta: number,
+  length: number,
+  gap: number,
+  axis: Axis,
+  minimum = cellMinimum[axis] as number,
+) {
+  if (!delta) return weights;
+  const tracks = gridTracks(weights, length, gap, cellMinimum[axis]),
+    space = tracks.reduce((s, k) => s + k.width, 0),
+    total = weights.reduce((a, b) => a + b, 0);
+  if (!space) return weights;
+  let base = weights;
+  if (
+    tracks.some(
+      (t, k) => Math.abs(t.width - (space * weights[k]) / total) > 1e-7,
+    )
+  ) {
+    const widths = tracks.map((t) => t.width);
+    const ratio = Math.max(
+      0.1 / Math.min(...widths),
+      Math.min(100 / Math.max(...widths), total / space),
+    );
+    base = widths.map((v) => Math.max(0.1, Math.min(100, v * ratio)));
+  }
+  const next = resizeTracks(
+    base,
+    i,
+    delta,
+    length,
+    gap,
+    Math.max(cellMinimum[axis], minimum),
+  );
+  return next.every((v, k) => Math.abs(v - base[k]) < 1e-10) ? weights : next;
+}
+export function validRange(s: CellRange, t: TableData): CellRange {
+  const limit = (v: number, n: number) =>
+    Math.max(0, Math.min(Math.trunc(v) || 0, n - 1));
+  const nr = t.rows.length,
+    nc = t.cols.length,
+    r = limit(s.r, nr),
+    c = limit(s.c, nc);
+  const next: CellRange = { id: s.id, r, c };
+  if (s.axis) {
+    next.axis = s.axis;
+    next.indices = [
+      ...new Set(
+        (s.indices ?? []).filter(
+          (i) => Number.isInteger(i) && i >= 0 && i < t[s.axis!].length,
+        ),
+      ),
+    ];
+    if (!next.indices.length) next.indices = [s.axis === "rows" ? r : c];
+  } else if (s.cells) {
+    next.cells = s.cells.filter((key) => {
+      const [y, x] = key.split("-").map(Number);
+      return (
+        Number.isInteger(y) &&
+        y >= 0 &&
+        y < nr &&
+        Number.isInteger(x) &&
+        x >= 0 &&
+        x < nc
+      );
+    });
+    if (!next.cells.length) next.cells = [r + "-" + c];
+  } else if (s.anchor)
+    next.anchor = [limit(s.anchor[0], nr), limit(s.anchor[1], nc)];
   return next;
 }

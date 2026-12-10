@@ -33,7 +33,8 @@ for i,(kind,filename,entry) in enumerate([('video','Bewegung.mp4','clip.mp4'),('
     payload['media/'+revision+'/'+entry]=data
     lesson['items'].append(dict(base,id='pilot-'+kind,kind=kind,x=32+i*350,y=500,w=320,h=180 if i==0 else 68,app=dict(id='quelle-'+kind,rev=revision,entry=entry,name=filename)))
 lesson['items'].append(dict(base,id='pilot-tabelle',kind='table',x=760,y=500,w=450,h=160,size=23,weight=400,font='DM Sans',align='left',stroke='#68816e',strokeWidth=2,table=dict(rows=[1,1],cols=[1,1],cells=[[{'text':'Beobachtung'},{'text':'Erklärung'}],[{'text':''},{'text':''}]])))
-lesson['items'].append(dict(base,id='pilot-pfeil',kind='shape',shape='arrow',x=700,y=480,w=60,h=45,stroke='#426a50',strokeWidth=3,connection=dict(route='elbow',head='end',ends=[dict(x=0.1,y=0.2),dict(x=1,y=1,target='pilot-tabelle',anchor=dict(x=0,y=0.15625))])))
+lesson['items'].append(dict(base,id='pilot-aufdecken',kind='shape',shape='round',cover=True,html='Tipp',size=24,x=42,y=326,w=186,h=78))
+lesson['items'].append(dict(base,id='pilot-pfeil',kind='shape',shape='arrow',html='<b>Messreihe</b>',font='DM Sans',size=15,x=700,y=480,w=60,h=45,stroke='#426a50',strokeWidth=3,connection=dict(route='elbow',head='end',ends=[dict(x=0.1,y=0.2),dict(x=1,y=1,target='pilot-tabelle',anchor=dict(x=0,y=0.15625))])))
 payload['pilot.json']=json.dumps({'doc':doc,'applications':{rev:html},'media':media},ensure_ascii=False,separators=(',',':')).encode()
 paths=[p for p in sorted(dist.rglob('*')) if p.is_file() and p.relative_to(dist).as_posix() not in payload and not p.is_relative_to(dist/'examples')]
 ns='http://www.imsproject.org/xsd/imscp_rootv1p1p2'

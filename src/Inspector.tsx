@@ -3,8 +3,7 @@ import { designDefaults, type Design } from "./design";
 import { connector, isLine, type Connector } from "./connectors";
 import { structure, tableLimit } from "./table";
 import type { CellSelection } from "./TableElement";
-import type { ReactNode } from "react";
-import { LayerButtons } from "./LayerButtons";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   Table2,
   Music,
@@ -24,13 +23,6 @@ import {
   Timer,
   Plus,
   Check,
-  AlignStartVertical,
-  AlignCenterVertical,
-  AlignEndVertical,
-  Group,
-  Ungroup,
-  Copy,
-  Trash2,
   List,
 } from "lucide-react";
 import { type Item, type Slide, fonts, type Shape } from "./model";
@@ -135,8 +127,15 @@ function NumberField({
         step={step}
         onBlur={(e) => {
           const n = e.target.valueAsNumber;
-          if (Number.isFinite(n))
-            set(Math.min(max ?? 1e6, Math.max(min ?? -1e6, n)));
+          const next = Math.min(max ?? 1e6, Math.max(min ?? -1e6, n));
+          if (Number.isFinite(n) && next !== n)
+            e.target.value = String(Number(next.toFixed(2)));
+          if (
+            Number.isFinite(n) &&
+            e.target.value !== String(Number(value.toFixed(2))) &&
+            Math.abs(next - value) > 1e-12
+          )
+            set(next);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
@@ -153,7 +152,7 @@ export function Inspector({
   setDesign,
   transferDesign,
   slides,
-  selectionBox,
+  previewOpacity,
   tools,
   backgroundImage,
   hidden,
@@ -174,7 +173,7 @@ export function Inspector({
   setDesign?: (patch: Design) => void;
   transferDesign: () => void;
   slides: Slide[];
-  selectionBox?: import("./geometry").Box;
+  previewOpacity: (n: number | null) => void;
   hidden: Item[];
   reveal: (id: string) => void;
   tools: ReactNode;
@@ -197,11 +196,119 @@ export function Inspector({
       cell?.id === it?.id ? (cell?.c ?? 0) : 0,
     );
   const chosen = it && cell?.id === it.id ? cell : { id: it?.id ?? "", r, c };
+  const textStyle = it ? (
+    <div className="text-style">
+      <label className="field">
+        Schrift
+        <select
+          value={it.font ?? fonts[0]}
+          onChange={(e) => patch({ font: e.target.value })}
+        >
+          {it.font && !fonts.includes(it.font) && (
+            <option value={it.font ?? fonts[0]}>
+              {it.font} (Systemschrift)
+            </option>
+          )}
+          {fonts.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+      </label>
+      <div className="grid2">
+        <NumberField
+          label="Größe"
+          value={it.size ?? 32}
+          min={4}
+          max={450}
+          set={(size) => patch({ size })}
+        />
+        <NumberField
+          label="Zeilenhöhe"
+          value={it.leading ?? 1.15}
+          step={0.05}
+          min={0.6}
+          max={4}
+          set={(leading) => patch({ leading })}
+        />
+      </div>
+      <label className="field">
+        Schriftstärke
+        <select
+          value={it.weight ?? 400}
+          onChange={(e) => patch({ weight: +e.target.value })}
+        >
+          {[300, 400, 500, 600, 650, 700, 800].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+      </label>
+      <div className="actions">
+        {[
+          [Bold, "Fett", "bold"],
+          [Italic, "Kursiv", "italic"],
+          [Underline, "Unterstrichen", "underline"],
+          [List, "Aufzählung", "insertUnorderedList"],
+        ].map(([I, t, c]) => {
+          const Icon = I as typeof Bold;
+          return (
+            <IconButton
+              title={String(t)}
+              key={String(c)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => format(String(c))}
+            >
+              <Icon />
+            </IconButton>
+          );
+        })}
+      </div>
+      <div className="actions">
+        {[
+          [AlignLeft, "left"],
+          [AlignCenter, "center"],
+          [AlignRight, "right"],
+        ].map(([I, a]) => {
+          const Icon = I as typeof Bold;
+          return (
+            <IconButton
+              key={String(a)}
+              title={"Textausrichtung " + a}
+              onClick={() => patch({ align: a as Item["align"] })}
+            >
+              <Icon />
+            </IconButton>
+          );
+        })}
+      </div>
+      <label className="field">
+        Textfarbe
+        <input
+          type="color"
+          list="folio-palette"
+          value={it.color}
+          onChange={(e) => patch({ color: e.target.value })}
+        />
+      </label>
+    </div>
+  ) : null;
+  const [alpha, setAlpha] = useState<number | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    panel.current?.scrollTo(0, 0);
+    setAlpha(null);
+    previewOpacity(null);
+  }, [it?.id]);
+  const finishAlpha = (el: HTMLInputElement) => {
+    const n = el.valueAsNumber / 100;
+    if (it && n !== it.opacity) patch({ opacity: n });
+    setAlpha(null);
+    previewOpacity(null);
+  };
   return (
-    <aside className="inspector">
-      <div className="inspector-scroll">
+    <aside className={"inspector" + (it ? " has-selection" : "")}>
+      <div ref={panel} className="inspector-scroll">
         <div className="panel-title">
-          <span>Einfügen</span>
+          <span>{it ? "Eigenschaften" : "Einfügen"}</span>
           <IconButton title="Eigenschaften ausblenden" onClick={close}>
             <PanelRightClose />
           </IconButton>
@@ -329,11 +436,9 @@ export function Inspector({
               <h3>
                 {count > 1
                   ? count + " Elemente"
-                  : it.cover
-                    ? "Abdeckung"
-                    : it.ink?.tool === "marker"
-                      ? "Markierung"
-                      : kindNames[it.kind]}
+                  : it.ink?.tool === "marker"
+                    ? "Markierung"
+                    : kindNames[it.kind]}
               </h3>
               <IconButton
                 title={it.locked ? "Entsperren" : "Fixieren"}
@@ -343,6 +448,92 @@ export function Inspector({
                 {it.locked ? <LockKeyhole /> : <UnlockKeyhole />}
               </IconButton>
             </div>
+            <fieldset className="teaching-fields" disabled={it.locked}>
+              {count === 1 && (it.kind === "text" || it.kind === "shape") && (
+                <label className="toggle">
+                  Bei Klick aufdecken
+                  <input
+                    type="checkbox"
+                    checked={!!it.cover}
+                    onChange={(e) => patch({ cover: e.target.checked })}
+                  />
+                </label>
+              )}
+              <div className="grid2">
+                <NumberField
+                  label="Einblendschritt"
+                  value={it.reveal ?? 0}
+                  min={0}
+                  max={999}
+                  set={(n) => patch({ reveal: Math.round(n) })}
+                />
+                {count === 1 && (
+                  <label
+                    className="field"
+                    title={
+                      it.cover
+                        ? "Folienlink ruht beim Aufdecken"
+                        : "Im Live-Modus gezielt zur Folie springen"
+                    }
+                  >
+                    Folienlink
+                    <select
+                      aria-label="Zielfolie"
+                      disabled={!!it.cover}
+                      value={it.link ?? ""}
+                      onChange={(e) =>
+                        patch({ link: e.target.value || undefined })
+                      }
+                    >
+                      <option value="">Kein Link</option>
+                      {slides.map((sl, i) =>
+                        sl.id !== s.id || sl.id === it.link ? (
+                          <option key={sl.id} value={sl.id}>
+                            {i + 1} · {sl.name}
+                          </option>
+                        ) : null,
+                      )}
+                    </select>
+                  </label>
+                )}
+              </div>
+            </fieldset>
+            <fieldset className="appearance-row" disabled={it.locked}>
+              {(it.kind === "table" || it.kind === "shape") && (
+                <NumberField
+                  label={it.kind === "shape" ? "Linienstärke" : "Rahmenstärke"}
+                  value={it.strokeWidth ?? 0}
+                  min={0}
+                  max={it.kind === "shape" ? 64 : 50}
+                  step={0.5}
+                  set={(strokeWidth) => patch({ strokeWidth })}
+                />
+              )}
+              <label className="field">
+                Deckkraft · {alpha ?? Math.round(it.opacity * 100)} %
+                <input
+                  type="range"
+                  aria-label="Deckkraft"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={alpha ?? Math.round(it.opacity * 100)}
+                  onChange={(e) => {
+                    setAlpha(e.target.valueAsNumber);
+                    previewOpacity(e.target.valueAsNumber / 100);
+                  }}
+                  onPointerUp={(e) => finishAlpha(e.currentTarget)}
+                  onKeyUp={(e) => finishAlpha(e.currentTarget)}
+                  onBlur={(e) => {
+                    if (alpha !== null) finishAlpha(e.currentTarget);
+                  }}
+                  onPointerCancel={() => {
+                    setAlpha(null);
+                    previewOpacity(null);
+                  }}
+                />
+              </label>
+            </fieldset>
             {count === 1 && (
               <section className="kind-properties">
                 <fieldset disabled={it.locked}>
@@ -403,21 +594,33 @@ export function Inspector({
                           );
                         })}
                       </details>
-                      <label className="field">
-                        Zellhintergrund
-                        <input
-                          type="color"
-                          list="folio-palette"
-                          value={t.cells[r][c].fill ?? it.fill}
-                          onChange={(e) => {
-                            patch({
-                              table: formatCells(t, chosen, {
-                                fill: e.target.value,
-                              }),
-                            });
-                          }}
-                        />
-                      </label>
+                      <div className="grid2">
+                        {" "}
+                        <label className="field">
+                          Zellhintergrund
+                          <input
+                            type="color"
+                            list="folio-palette"
+                            value={t.cells[r][c].fill ?? it.fill}
+                            onChange={(e) => {
+                              patch({
+                                table: formatCells(t, chosen, {
+                                  fill: e.target.value,
+                                }),
+                              });
+                            }}
+                          />
+                        </label>{" "}
+                        <label className="field">
+                          Rahmenfarbe
+                          <input
+                            type="color"
+                            list="folio-palette"
+                            value={it.stroke}
+                            onChange={(e) => patch({ stroke: e.target.value })}
+                          />
+                        </label>
+                      </div>
                       <label className="field">
                         Zellausrichtung
                         <select
@@ -501,119 +704,10 @@ export function Inspector({
                           onChange={(e) => patch({ color: e.target.value })}
                         />
                       </label>
-                      <label className="field">
-                        Rahmenfarbe
-                        <input
-                          type="color"
-                          list="folio-palette"
-                          value={it.stroke}
-                          onChange={(e) => patch({ stroke: e.target.value })}
-                        />
-                      </label>
-                      <NumberField
-                        label="Rahmenstärke"
-                        value={it.strokeWidth ?? 1}
-                        min={0}
-                        max={50}
-                        step={0.5}
-                        set={(strokeWidth) => patch({ strokeWidth })}
-                      />
                     </>
                   ) : it.kind === "text" ? (
                     <>
-                      <label className="field">
-                        Schrift
-                        <select
-                          value={it.font}
-                          onChange={(e) => patch({ font: e.target.value })}
-                        >
-                          {it.font && !fonts.includes(it.font) && (
-                            <option value={it.font}>
-                              {it.font} (Systemschrift)
-                            </option>
-                          )}
-                          {fonts.map((f) => (
-                            <option key={f}>{f}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="grid2">
-                        <NumberField
-                          label="Größe"
-                          value={it.size ?? 32}
-                          min={4}
-                          max={450}
-                          set={(size) => patch({ size })}
-                        />
-                        <NumberField
-                          label="Zeilenhöhe"
-                          value={it.leading ?? 1.15}
-                          step={0.05}
-                          min={0.6}
-                          max={4}
-                          set={(leading) => patch({ leading })}
-                        />
-                      </div>
-                      <label className="field">
-                        Schriftstärke
-                        <select
-                          value={it.weight}
-                          onChange={(e) => patch({ weight: +e.target.value })}
-                        >
-                          {[300, 400, 500, 600, 650, 700, 800].map((v) => (
-                            <option key={v}>{v}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="actions">
-                        {[
-                          [Bold, "Fett", "bold"],
-                          [Italic, "Kursiv", "italic"],
-                          [Underline, "Unterstrichen", "underline"],
-                          [List, "Aufzählung", "insertUnorderedList"],
-                        ].map(([I, t, c]) => {
-                          const Icon = I as typeof Bold;
-                          return (
-                            <IconButton
-                              title={String(t)}
-                              key={String(c)}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => format(String(c))}
-                            >
-                              <Icon />
-                            </IconButton>
-                          );
-                        })}
-                      </div>
-                      <div className="actions">
-                        {[
-                          [AlignLeft, "left"],
-                          [AlignCenter, "center"],
-                          [AlignRight, "right"],
-                        ].map(([I, a]) => {
-                          const Icon = I as typeof Bold;
-                          return (
-                            <IconButton
-                              key={String(a)}
-                              title={"Textausrichtung " + a}
-                              onClick={() =>
-                                patch({ align: a as Item["align"] })
-                              }
-                            >
-                              <Icon />
-                            </IconButton>
-                          );
-                        })}
-                      </div>
-                      <label className="field">
-                        Textfarbe
-                        <input
-                          type="color"
-                          list="folio-palette"
-                          value={it.color}
-                          onChange={(e) => patch({ color: e.target.value })}
-                        />
-                      </label>
+                      {textStyle}
                       <label className="field">
                         Textfläche
                         <input
@@ -776,166 +870,33 @@ export function Inspector({
                           </option>
                         ))}
                       </select>
-                      <label className="field">
-                        Füllfarbe
-                        <input
-                          type="color"
-                          list="folio-palette"
-                          value={it.fill}
-                          onChange={(e) => patch({ fill: e.target.value })}
-                        />
-                      </label>
-                      <label className="field">
-                        Rahmenfarbe
-                        <input
-                          type="color"
-                          list="folio-palette"
-                          value={it.stroke ?? "#000000"}
-                          onChange={(e) => patch({ stroke: e.target.value })}
-                        />
-                      </label>
-                      <NumberField
-                        label="Linienstärke"
-                        value={it.strokeWidth ?? 0}
-                        min={0}
-                        max={64}
-                        set={(strokeWidth) => patch({ strokeWidth })}
-                      />
+                      <div className="grid2">
+                        {" "}
+                        <label className="field">
+                          Füllfarbe
+                          <input
+                            type="color"
+                            list="folio-palette"
+                            value={it.fill}
+                            onChange={(e) => patch({ fill: e.target.value })}
+                          />
+                        </label>
+                        <label className="field">
+                          Rahmenfarbe
+                          <input
+                            type="color"
+                            list="folio-palette"
+                            value={it.stroke ?? "#000000"}
+                            onChange={(e) => patch({ stroke: e.target.value })}
+                          />
+                        </label>
+                      </div>
+                      {it.html && textStyle}
                     </>
                   )}
                 </fieldset>
               </section>
             )}
-            <details className="options">
-              <summary>Einblenden</summary>
-              <fieldset disabled={it.locked}>
-                <NumberField
-                  label="Schritt (0 = sofort)"
-                  value={it.reveal ?? 0}
-                  min={0}
-                  max={999}
-                  set={(n) => patch({ reveal: Math.round(n) })}
-                />
-              </fieldset>
-            </details>
-            <details className="options geometry">
-              <summary>Größe und Position</summary>
-              <fieldset disabled={it.locked}>
-                <div className="grid2">
-                  <NumberField
-                    label="X"
-                    value={selectionBox?.x ?? it.x}
-                    set={(x) => patch({ x })}
-                  />
-                  <NumberField
-                    label="Y"
-                    value={selectionBox?.y ?? it.y}
-                    set={(y) => patch({ y })}
-                  />
-                  <NumberField
-                    label="Breite"
-                    value={selectionBox?.w ?? it.w}
-                    set={(w) => patch({ w })}
-                    min={it.kind === "timer" ? 104 : 16}
-                  />
-                  <NumberField
-                    label="Höhe"
-                    value={selectionBox?.h ?? it.h}
-                    set={(h) => patch({ h })}
-                    min={it.kind === "timer" ? 104 : 16}
-                  />
-                  <NumberField
-                    label="Drehung (°)"
-                    value={it.rotation}
-                    set={(rotation) => patch({ rotation })}
-                  />
-                  <NumberField
-                    label="Deckkraft (%)"
-                    value={it.opacity * 100}
-                    set={(n) => patch({ opacity: n / 100 })}
-                    min={0}
-                    max={100}
-                  />
-                </div>
-              </fieldset>
-            </details>
-            {count === 1 && (
-              <details className="options">
-                <summary>Folienlink{it.link ? " · aktiv" : ""}</summary>
-                <label className="field">
-                  Zielfolie
-                  <select
-                    aria-label="Zielfolie"
-                    disabled={it.locked}
-                    value={it.link ?? ""}
-                    onChange={(e) =>
-                      patch({ link: e.target.value || undefined })
-                    }
-                  >
-                    <option value="">Kein Link</option>
-                    {slides.map((sl, i) =>
-                      sl.id !== s.id || sl.id === it.link ? (
-                        <option key={sl.id} value={sl.id}>
-                          {i + 1} · {sl.name}
-                        </option>
-                      ) : null,
-                    )}
-                  </select>
-                </label>
-              </details>
-            )}
-            <details className="options">
-              <summary>Anordnen</summary>
-              <LayerButtons locked={it.locked} act={action} />
-            </details>
-            <details className="options">
-              <summary>Weitere Optionen</summary>
-              <div className="actions wrap">
-                {[
-                  [Copy, "Duplizieren", "duplicate"],
-                  [Trash2, "Löschen", "delete"],
-                  [Group, "Gruppieren", "group"],
-                  [Ungroup, "Gruppe auflösen", "ungroup"],
-                  [AlignStartVertical, "Links ausrichten", "left"],
-                  [AlignCenterVertical, "Horizontal zentrieren", "center"],
-                  [AlignEndVertical, "Rechts ausrichten", "right"],
-                ].map(([I, t, a]) => {
-                  const Icon = I as typeof Bold;
-                  return (
-                    <IconButton
-                      title={String(t)}
-                      key={String(a)}
-                      disabled={
-                        it.locked ||
-                        (a === "group" && count < 2) ||
-                        (a === "ungroup" && !it.group)
-                      }
-                      onClick={() => action(String(a))}
-                    >
-                      <Icon />
-                    </IconButton>
-                  );
-                })}
-              </div>
-              {count >= 3 && (
-                <>
-                  <button onClick={() => action("distribute")}>
-                    Horizontal verteilen
-                  </button>
-                  <button onClick={() => action("distributeY")}>
-                    Vertikal verteilen
-                  </button>
-                </>
-              )}
-              <button
-                disabled={it.locked}
-                onClick={() => {
-                  patch({ hidden: true });
-                }}
-              >
-                Ausblenden
-              </button>
-            </details>
           </div>
         )}
         {hidden.length > 0 && (

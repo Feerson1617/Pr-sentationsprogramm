@@ -1,3 +1,4 @@
+import { turnSelected } from "./direct-object.mjs";
 import { _electron } from "playwright-core";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -7,7 +8,7 @@ import { nativeScreenshot } from "./native-screenshot.mjs";
 import assert from "node:assert/strict";
 const home = await mkdtemp(join(tmpdir(), "folio-tabelle-")),
   root = join(home, "Material"),
-  out = "evidence/runde08";
+  out = process.env.FOLIO_EVIDENCE ?? "evidence/runde08";
 await mkdir(root);
 await mkdir(out, { recursive: true });
 await writeFile(join(home, "material.json"), JSON.stringify({ root }));
@@ -288,12 +289,9 @@ try {
   console.log(
     "PASS Alle acht äußeren Tabellengriffe ändern den Objektrahmen, die relativen Zellmaße bleiben erhalten.",
   );
-  await p.getByText("Größe und Position", { exact: true }).click();
-  const rot = p.getByLabel("Drehung (°)");
-  await rot.fill("35");
-  await rot.press("Enter");
+  await turnSelected(p, 35);
   await pull("row", true, 16);
-  assert.equal((await data()).rotation, 35);
+  assert.ok(Math.abs((await data()).rotation - 35) < 1);
   await p.keyboard.press(cmd + "+z");
   await p.keyboard.press(cmd + "+z");
   await stop();

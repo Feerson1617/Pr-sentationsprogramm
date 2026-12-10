@@ -1,6 +1,6 @@
 # Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 08 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 08.1 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 
@@ -135,3 +135,13 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Interne Folienlinks | A | Objektbezogene stabile Ziele, sichere Behandlung gelöschter und nicht mitkopierter Ziele. Eigener Live-Auslöser im nativen Programm und im SCORM-Pilot. |
 | App-Icon | B | Gemeinsame Vektordatei, zehn native Iconvarianten, Bundle und Browser-Favicon. macOS liefert das Leinwandmotiv für Datei und laufendes Programm. Manuelle Sichtabnahme von Dock und Programmwechsler offen. |
 | Geräte- und Unterrichtsabnahme | B | Lokale automatisierte Bedienung auf dem M1. Physischer Finder-Drop, erneute reale Kameraabnahme und schulisches itslearning bleiben gesondert. |
+
+## Runde 08.1
+
+| Anforderung | Stand | Nachweis oder Grenze |
+| --- | --- | --- |
+| Tabellenmaße und Struktur | A | Grenzwerte für 1–64 Zeilen und Spalten, beide Achsen, Rahmenbreite, acht Griffe, Zwischenablage und Vorlagen. Nutzbare Zellflächen im nativen Fenster gemessen. |
+| Zellfokus und Live-Abschluss | A | Einfügen, Löschen, Undo/Redo, Weiterarbeiten per Tastatur und Abschluss durch Außenklick. |
+| Globale Elemente in Einzelvorlagen | A | Bereits vorhandene Zielfolien unverändert. Gruppen, Referenzen, Reihenfolge und der gewöhnliche Folientransfer separat geprüft. |
+| Beschriftete Formen und Linien | B | Direkte Eingabe, sechs Geometrien und durchsuchbarer PDF-Text. Physische Touch-Erprobung im Unterricht offen. |
+| Drehgriff, kompakte Eigenschaften und Aufdecken | B | Gemeinsames Datenmodell für Editor, Live und Pilot. Anzeigefläche und konkrete Bedienwege im Prüfbericht. Schul-iPad und Smartboard offen. |

@@ -101,6 +101,15 @@ try {
     i++
   )
     await next.tap();
+  await sco.getByTitle("Werkzeuge ausblenden").tap();
+  const cover = sco.locator(".paper [data-item=pilot-aufdecken]");
+  await cover.tap();
+  await cover.waitFor({ state: "hidden" });
+  await page.keyboard.press("Control+z");
+  await cover.waitFor();
+  console.log(
+    "PASS Form per Touch im sauberen SCO aufgedeckt und mit Undo zurückgeholt.",
+  );
   await sco.getByRole("button", { name: /▶ Bewegung.mp4/ }).tap();
   await frame.waitForFunction(
     () => document.querySelector(".paper video")?.currentTime > 0.05,
@@ -118,6 +127,15 @@ try {
     .waitFor();
   assert.ok(
     (await sco.locator(".paper [data-item=pilot-pfeil] polyline").count()) >= 2,
+  );
+  const label = sco.locator(".paper [data-item=pilot-pfeil] .shape-label");
+  await label.getByText("Messreihe", { exact: true }).waitFor();
+  await label.locator(".text-body").dblclick();
+  await sco.getByRole("textbox", { name: "Formbeschriftung" }).fill("Ergebnis");
+  await page.keyboard.press("Escape");
+  assert.equal(await label.innerText(), "Ergebnis");
+  console.log(
+    "PASS Pfeilbeschriftung im SCO sichtbar und in der Live-Ansicht direkt bearbeitet.",
   );
   await page.screenshot({ path: "evidence/SCORM-Medien-Runde07.png" });
   console.log(

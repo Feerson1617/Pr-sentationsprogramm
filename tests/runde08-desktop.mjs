@@ -21,7 +21,7 @@ import { record } from "./record.mjs";
 import { framePress } from "./frame-input.mjs";
 const dir = await mkdtemp(join(tmpdir(), "folio-vorlagen-")),
   root = join(dir, "Material"),
-  out = resolve("evidence/runde08");
+  out = resolve(process.env.FOLIO_EVIDENCE ?? "evidence/runde08");
 await mkdir(out, { recursive: true });
 await mkdir(root);
 await writeFile(join(dir, "material.json"), JSON.stringify({ root }));
@@ -242,7 +242,6 @@ try {
   await thumb(0).click();
   const obj = paper().locator('[data-item="' + title.id + '"]');
   await obj.click();
-  await p.getByText("Folienlink", { exact: true }).click();
   await p.getByLabel("Zielfolie").selectOption(src.slides[1].id);
   await button("Live präsentieren").click();
   await p.locator(".paper .slide-link").waitFor();

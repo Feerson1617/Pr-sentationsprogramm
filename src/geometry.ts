@@ -1,3 +1,4 @@
+import { frameFloor, fitTableFrame } from "./table-layout";
 import type { Item } from "./model";
 export interface Box {
   x: number;
@@ -18,6 +19,8 @@ export function validGeometry(it: Box & { rotation: number }) {
   );
 }
 export function dimensionFloor(it: Item, axis: "w" | "h") {
+  if (it.kind === "table" && it.table)
+    return frameFloor(it, axis === "w" ? "cols" : "rows");
   return Math.min(it[axis], it.kind === "timer" ? 104 : 1);
 }
 export function limited(
@@ -54,7 +57,9 @@ export function constrainGeometry(it: Item, before: Item = it) {
   for (const axis of ["w", "h"] as const) {
     const floor = Math.max(
       smallestDimension,
-      dimensionFloor(before, axis) || smallestDimension,
+      (it.kind === "table"
+        ? smallestDimension
+        : dimensionFloor(before, axis)) || smallestDimension,
     );
     it[axis] = limited(
       it[axis],
@@ -63,6 +68,7 @@ export function constrainGeometry(it: Item, before: Item = it) {
       Number.isFinite(before[axis]) ? before[axis] : floor,
     );
   }
+  fitTableFrame(it);
 }
 export function outerBox(it: Item): Box {
   const r = (it.rotation * Math.PI) / 180,

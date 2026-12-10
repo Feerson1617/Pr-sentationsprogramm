@@ -12,6 +12,7 @@ export function Presenter({
   step,
   blanked,
   advance,
+  uncovered,
   closed,
 }: {
   win: Window;
@@ -21,6 +22,7 @@ export function Presenter({
   step: number;
   blanked: boolean;
   advance: (d: number) => void;
+  uncovered: string[];
   closed: () => void;
 }) {
   const [target, setTarget] = useState<HTMLElement | null>(null);
@@ -71,14 +73,25 @@ export function Presenter({
             {blanked ? "Präsentationsfläche ausgeblendet" : "Aktuelle Folie"}
           </h3>
           <div style={{ aspectRatio: doc.width / doc.height }}>
-            <FittedSlide doc={doc} slide={slide} step={step} clocks={clocks} />
+            <FittedSlide
+              uncovered={uncovered}
+              doc={doc}
+              slide={slide}
+              step={step}
+              clocks={clocks}
+            />
           </div>
         </section>
         {doc.slides[index + 1] && (
           <section>
             <h3>Als Nächstes</h3>
             <div style={{ aspectRatio: doc.width / doc.height }}>
-              <FittedSlide doc={doc} slide={doc.slides[index + 1]} step={0} />
+              <FittedSlide
+                uncovered={uncovered}
+                doc={doc}
+                slide={doc.slides[index + 1]}
+                step={0}
+              />
             </div>
           </section>
         )}

@@ -1,5 +1,10 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand der Runde 08.1
+
+Die Tabellenkorrekturen, Formbeschriftungen, der gemeinsame Drehgriff und die reduzierte Eigenschaftenseitenleiste sind implementiert. Die nächsten praktischen Schritte sind die Unterrichtserprobung am Touchgerät, mit projizierter Folie und im schulischen LMS. Prüfumfang und Grenzen stehen im [Prüfbericht](Pruefbericht.md).
+
+
 ## In dieser Fassung nutzbar
 
 | Bereich | Umfang |

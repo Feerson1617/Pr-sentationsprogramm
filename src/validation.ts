@@ -1,3 +1,4 @@
+import { fitTableFrame } from "./table-layout";
 import { validDesign } from "./design";
 import { cleanLinks } from "./slide-transfer";
 import { validConnection, isLine, syncLines } from "./connectors";
@@ -207,7 +208,8 @@ export function readDoc(value: unknown): Doc {
       );
       check(
         it.cover === undefined ||
-          (it.kind === "shape" && typeof it.cover === "boolean"),
+          ((it.kind === "shape" || it.kind === "text") &&
+            typeof it.cover === "boolean"),
         "Ungültige Abdeckung.",
       );
       if (it.connection !== undefined)
@@ -254,6 +256,7 @@ export function readDoc(value: unknown): Doc {
             allowed(it.align, ["left", "center", "right"]),
           "Ungültige Tabelle.",
         );
+        fitTableFrame(it);
       } else if (it.kind === "text") {
         check(
           text(it.html) &&
@@ -348,7 +351,7 @@ export function readDoc(value: unknown): Doc {
             (it.sound === undefined || typeof it.sound === "boolean"),
           "Ungültige Timerdauer.",
         );
-      } else
+      } else {
         check(
           allowed(it.shape, [
             "rect",
@@ -362,6 +365,17 @@ export function readDoc(value: unknown): Doc {
             (it.stroke === undefined || color(it.stroke)),
           "Ungültige Form.",
         );
+        check(
+          (it.html === undefined || text(it.html)) &&
+            (it.font === undefined || text(it.font)) &&
+            optionalRange(it.size, 1, 4096) &&
+            optionalRange(it.weight, 1, 1000) &&
+            optionalRange(it.leading, 0.1, 10) &&
+            allowed(it.align, ["left", "center", "right"]),
+          "Ungültige Formbeschriftung.",
+        );
+        if (it.html !== undefined) it.html = cleanHTML(it.html);
+      }
     }
     positions.set(
       s.id,

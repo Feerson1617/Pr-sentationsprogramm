@@ -2,7 +2,7 @@
 
 ## Bedienung
 
-Die verbindliche Usability-Maxime für alle Entwicklungsrunden ist maximale Flexibilität bei minimalem Bedienungsaufwand. Neue oder geänderte Abläufe mit möglichst wenigen Klicks, kurzen Mauswegen und ohne unnötige Menüwechsel gestalten. Direkte Manipulation, sinnvolle Standardwerte, Kontextbedienung, gemeinsame Tastaturkürzel, sofortige visuelle Rückmeldung und Undo bevorzugen. Häufige Abläufe im tatsächlich laufenden Programm prüfen.
+Die verbindliche Usability-Maxime für alle Entwicklungsrunden ist maximale Flexibilität bei minimalem Bedienungsaufwand. Neue oder geänderte Abläufe mit möglichst wenigen Klicks, kurzen Mauswegen und ohne unnötige Menüwechsel gestalten. Direkte Manipulation, sinnvolle Standardwerte, Kontextbedienung, gemeinsame Tastaturkürzel, sofortige visuelle Rückmeldung und Undo bevorzugen. Häufige Abläufe im tatsächlich laufenden Programm prüfen. Für alle Elementtypen die gemeinsame kompakte Eigenschaftenseitenleiste verwenden. Geometrie auf der Folie bearbeiten, Auswahlbefehle im Objektkontextmenü halten und die Unterrichtseigenschaften ohne Untermenü anbieten.
 
 ## Abschluss jeder Entwicklungsrunde auf diesem Mac
 

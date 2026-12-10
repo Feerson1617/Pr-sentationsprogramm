@@ -30,3 +30,5 @@ Bei einer nativen Ausgabe mit Tafelmarkierungen verwendet Folio den Vektorkompos
 ## Runde 07
 
 Der PDF-Druck verwendet für lokale Audio- und Videoelemente eine beschriftete statische Fläche. Tabellenzellen erscheinen mit ihren Texten, Flächen und Rahmen. Gerade und rechtwinklige Pfeile verwenden dieselben aufgelösten Endpunkte wie die Folienansicht. Die native Prüfung hat die Tabelleninhalte nach einem Projektneustart aus dem exportierten PDF extrahiert.
+
+Formbeschriftungen verwenden im PDF dieselbe Textfläche wie im Editor und bleiben in der nativen Ausgabe als Text durchsuchbar. Der flüchtige Aufdeckzustand einer Unterrichtssitzung verändert den gespeicherten PDF-Ausgangsstand nicht.

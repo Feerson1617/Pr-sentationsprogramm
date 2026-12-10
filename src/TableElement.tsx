@@ -1,6 +1,8 @@
+import { gridStyle } from "./table-layout";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -24,6 +26,7 @@ export interface TableControls {
     range?: Partial<CellRange>,
   ) => void;
   save: (id: string, table: TableData) => void;
+  clear: () => void;
   report: (message: unknown) => void;
 }
 export function TableElement({
@@ -52,10 +55,15 @@ export function TableElement({
       for (const axis of ["rows", "cols"] as const) {
         const weights = draft?.axis === axis ? draft.weights : original[axis];
         el.style[axis === "rows" ? "gridTemplateRows" : "gridTemplateColumns"] =
-          weights.map((n) => "minmax(0," + n + "fr)").join(" ");
+          gridStyle(
+            weights,
+            axis === "rows" ? it.h : it.w,
+            it.strokeWidth ?? 0,
+            axis,
+          );
       }
     },
-    [original],
+    [original, it.w, it.h, it.strokeWidth],
   );
   const writable = controls && !it.locked,
     current = controls?.cell?.id === it.id ? controls.cell : null;
@@ -70,10 +78,30 @@ export function TableElement({
   }, [selected, preview]);
   const keyFor = (r: number, c: number) => r + "-" + c;
   function focus(r: number, c: number) {
-    grid.current
-      ?.querySelector<HTMLElement>('[data-cell="' + keyFor(r, c) + '"]')
-      ?.focus({ preventScroll: true });
+    const el = grid.current?.querySelector<HTMLElement>(
+      '[data-cell="' + keyFor(r, c) + '"]',
+    );
+    el?.focus({ preventScroll: true });
+    const board = el?.closest<HTMLElement>(".scroll-table");
+    if (el && board) {
+      const b = board.getBoundingClientRect(),
+        v = el.getBoundingClientRect(),
+        scale = b.width / board.offsetWidth;
+      const shift = (min: number, max: number, low: number, high: number) =>
+        min < low ? min - low : max > high ? max - high : 0;
+      board.scrollBy(
+        shift(v.left, v.right, b.left, b.right) / scale,
+        shift(v.top, v.bottom, b.top, b.bottom) / scale,
+      );
+    }
   }
+  const dimensions = t.rows.length + "x" + t.cols.length;
+  const previous = useRef(dimensions);
+  useLayoutEffect(() => {
+    if (previous.current !== dimensions && selected && !editingKey.current)
+      focus(sel.r, sel.c);
+    previous.current = dimensions;
+  }, [dimensions, selected, sel.r, sel.c]);
   function choose(r: number, c: number, extend = false) {
     const anchor = extend
       ? (sel.anchor ?? ([sel.r, sel.c] as [number, number]))
@@ -91,7 +119,12 @@ export function TableElement({
     if (editingKey.current !== keyFor(r, c)) return;
     editingKey.current = "";
     setEditing("");
-    if (writable && commit && value !== original.cells[r][c].text) {
+    if (
+      writable &&
+      commit &&
+      original.cells[r]?.[c] &&
+      value !== original.cells[r][c].text
+    ) {
       const next = structuredClone(original);
       next.cells[r][c].text = value;
       controls!.save(it.id, next);
@@ -127,12 +160,18 @@ export function TableElement({
         role="table"
         ref={grid}
         style={{
-          gridTemplateRows: t.rows
-            .map((n) => "minmax(0," + n + "fr)")
-            .join(" "),
-          gridTemplateColumns: t.cols
-            .map((n) => "minmax(0," + n + "fr)")
-            .join(" "),
+          gridTemplateRows: gridStyle(
+            t.rows,
+            it.h,
+            it.strokeWidth ?? 0,
+            "rows",
+          ),
+          gridTemplateColumns: gridStyle(
+            t.cols,
+            it.w,
+            it.strokeWidth ?? 0,
+            "cols",
+          ),
           fontFamily: it.font,
           fontWeight: it.weight,
           fontSize: it.size,

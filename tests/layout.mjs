@@ -1,3 +1,4 @@
+import { menuAction } from "./direct-object.mjs";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
@@ -132,13 +133,11 @@ try {
     ],
   };
   await click("Materialbibliothek");
-  await p
-    .locator('input[accept=".folio,application/json"]')
-    .setInputFiles({
-      name: "4zu3.folio",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(deck)),
-    });
+  await p.locator('input[accept=".folio,application/json"]').setInputFiles({
+    name: "4zu3.folio",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(deck)),
+  });
   await click("Ebenenprüfung öffnen");
   const fixed = await size();
   assert.ok(Math.abs(fixed.width / fixed.height - 4 / 3) < 0.001);
@@ -167,14 +166,13 @@ try {
   const cm = p.getByRole("menu", { name: "Kontextmenü" });
   await cm.getByText("Eine Ebene nach vorne", { exact: true }).click();
   assert.deepEqual(await order(), ["blue", "red", "clock"]);
-  await side.getByText("Anordnen", { exact: true }).click();
-  await side.getByText("Ganz nach vorne", { exact: true }).click();
+  await menuAction(p, "Ganz nach vorne");
   assert.deepEqual(await order(), ["blue", "clock", "red"]);
-  await side.getByText("Eine Ebene nach hinten", { exact: true }).click();
+  await menuAction(p, "Eine Ebene nach hinten");
   assert.deepEqual(await order(), ["blue", "red", "clock"]);
-  await side.getByText("Ganz nach hinten", { exact: true }).click();
+  await menuAction(p, "Ganz nach hinten");
   assert.deepEqual(await order(), ["red", "blue", "clock"]);
-  await side.getByText("Ganz nach vorne", { exact: true }).click();
+  await menuAction(p, "Ganz nach vorne");
   assert.ok(Math.abs((await size()).width - fixed.width) < 1);
   await p.screenshot({ path: "evidence/07-Kontext-Ebenen.png" });
   const ib = await side.boundingBox();
@@ -185,13 +183,11 @@ try {
       .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   );
   await p.setViewportSize({ width: 1280, height: 540 });
-  await side.getByText("Größe und Position", { exact: true }).click();
-  await side.getByText("Weitere Optionen", { exact: true }).click();
-  assert.ok(
-    await side
-      .locator(".inspector-scroll")
-      .evaluate((el) => el.scrollHeight > el.clientHeight),
+  assert.equal(
+    await side.getByText("Größe und Position", { exact: true }).count(),
+    0,
   );
+  assert.ok(await side.getByLabel("Zielfolie").isVisible());
   await p.setViewportSize({ width: 1440, height: 900 });
   await clip();
   await p.reload();
@@ -232,13 +228,11 @@ try {
     await rm(dir, { recursive: true, force: true });
   }
   await p.locator(".thumb").last().click();
-  await p
-    .locator('input[aria-label="Hintergrundbild wählen"]')
-    .setInputFiles({
-      name: "Hintergrund.jpg",
-      mimeType: "image/jpeg",
-      buffer: Buffer.from(image.split(",")[1], "base64"),
-    });
+  await p.locator('input[aria-label="Hintergrundbild wählen"]').setInputFiles({
+    name: "Hintergrund.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(image.split(",")[1], "base64"),
+  });
   await paper.locator(".slide-backdrop").waitFor();
   await p.getByRole("button", { name: "Farbe Salbei", exact: true }).click();
   assert.equal(await paper.locator(".slide-backdrop").count(), 0);

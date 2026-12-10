@@ -6,7 +6,12 @@ import {
   layerCommands,
   type LayerCommand,
 } from "./layers";
-import { bounds, constrainGeometry, limitTranslation } from "./geometry";
+import {
+  bounds,
+  outerBox,
+  constrainGeometry,
+  limitTranslation,
+} from "./geometry";
 import { resizeSelection } from "./transform";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -42,7 +47,9 @@ export function useStudio(initial: Workspace) {
     [editing, setEditingState] = useState<string | null>(null);
   const [editorClocks, setEditorClocks] = useState<Record<string, Clock>>({}),
     audio = useRef<AudioContext | null>(null);
-  const history = useRef<{ past: Doc[]; future: Doc[] }>({
+  const [uncovered, setUncovered] = useState<string[]>([]);
+  type UndoState = Doc | { uncovered: string[] };
+  const history = useRef<{ past: UndoState[]; future: UndoState[] }>({
       past: [],
       future: [],
     }),
@@ -134,7 +141,9 @@ export function useStudio(initial: Workspace) {
       current =
         state.live?.doc ??
         state.entries.find((e) => e.doc.id === state.active)!.doc;
-    const target = current.slides.find((sl) => sl.id === s.id),
+    const target = current.slides.find((sl) =>
+        sl.items.some((obj) => obj.id === id && (sl.id === s.id || obj.global)),
+      ),
       obj = target?.items.find((i) => i.id === id);
     if (!obj || obj.locked || obj.html === html) return;
     if (textHistory.current !== id) {
@@ -148,7 +157,15 @@ export function useStudio(initial: Workspace) {
         sl === target
           ? {
               ...sl,
-              items: sl.items.map((i) => (i === obj ? { ...i, html } : i)),
+              items: sl.items.map((i) =>
+                i === obj
+                  ? {
+                      ...i,
+                      ...(i.kind === "shape" && !i.size ? { size: 26 } : {}),
+                      html,
+                    }
+                  : i,
+              ),
             }
           : sl,
       ),
@@ -161,6 +178,7 @@ export function useStudio(initial: Workspace) {
   const session = useRef(0);
   function resetHistory() {
     session.current++;
+    setUncovered([]);
     history.current = { past: [], future: [] };
     clear();
   }
@@ -203,7 +221,27 @@ export function useStudio(initial: Workspace) {
       ),
     );
     for (const sl of d.slides)
-      for (const obj of sl.items) constrainGeometry(obj, original.get(obj.id));
+      for (const obj of sl.items) {
+        const old = original.get(obj.id),
+          wantedW = obj.w,
+          wantedH = obj.h;
+        constrainGeometry(obj, old);
+        // Keep newly expanded tables on the slide when possible. A deliberate drag keeps its anchor.
+        if (
+          obj.kind === "table" &&
+          (!old || obj.w > wantedW + 0.001 || obj.h > wantedH + 0.001)
+        ) {
+          const box = outerBox(obj);
+          if (!old || (old.x === obj.x && old.y === obj.y)) {
+            obj.x +=
+              Math.max(0, Math.min(box.x, Math.max(0, d.width - box.w))) -
+              box.x;
+            obj.y +=
+              Math.max(0, Math.min(box.y, Math.max(0, d.height - box.h))) -
+              box.y;
+          }
+        }
+      }
     syncLines(d);
     const globalIds = new Set(
       d.slides.flatMap((sl) =>
@@ -274,11 +312,23 @@ export function useStudio(initial: Workspace) {
   function editElements(fn: (items: Item[]) => void) {
     change((d) => fn(stackItems(d, d.slides[index])));
   }
+  function uncover(id: string) {
+    if (!live || uncovered.includes(id)) return;
+    history.current.past = [...history.current.past.slice(-59), { uncovered }];
+    history.current.future = [];
+    setUncovered([...uncovered, id]);
+    clear();
+  }
   function undo(redo = false) {
     const from = redo ? history.current.future : history.current.past,
       to = redo ? history.current.past : history.current.future;
     const d = from.pop();
     if (d) {
+      if ("uncovered" in d) {
+        to.push({ uncovered });
+        setUncovered(d.uncovered);
+        return;
+      }
       to.push(doc);
       replace(d);
       const restored = d.slides.find((sl) => sl.id === s.id);
@@ -645,6 +695,8 @@ export function useStudio(initial: Workspace) {
     editElements,
     stack,
     undo,
+    uncover,
+    uncovered,
     history,
     go,
     open,

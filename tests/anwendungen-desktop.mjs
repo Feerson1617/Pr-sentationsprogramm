@@ -1,3 +1,4 @@
+import { placeSelected, objectMenu } from "./direct-object.mjs";
 import { framePress } from "./frame-input.mjs";
 import { createHash } from "node:crypto";
 import { _electron } from "playwright-core";
@@ -428,18 +429,7 @@ try {
     await modelFrame
       .locator("canvas")
       .evaluate((el) => el.scrollIntoView({ block: "center" }));
-    const textGeometry = p.locator("details.geometry");
-    await textGeometry.locator("summary").click();
-    for (const [name, n] of [
-      ["X", 390],
-      ["Y", 355],
-      ["Breite", 290],
-      ["Höhe", 86],
-    ]) {
-      const input = textGeometry.getByLabel(name, { exact: true });
-      await input.fill(String(n));
-      await input.press("Enter");
-    }
+    await placeSelected(p, 390, 355, 290, 86);
     const hit = () =>
       p
         .locator(".paper [data-kind=text]")
@@ -452,34 +442,19 @@ try {
             ?.getAttribute("data-kind");
         });
     assert.equal(await hit(), "text");
-    await p
-      .locator("details")
-      .filter({ has: p.locator("summary", { hasText: "Anordnen" }) })
-      .locator("summary")
-      .click();
+    await objectMenu(p);
     await p
       .getByRole("button", { name: "Ganz nach hinten", exact: true })
       .click();
     assert.equal(await hit(), "app");
+    await objectMenu(p);
     await p
       .getByRole("button", { name: "Ganz nach vorne", exact: true })
       .click();
     assert.equal(await hit(), "text");
     await p.getByTitle("Form hinzufügen").click();
     await p.getByRole("button", { name: "Rechteck", exact: true }).click();
-    const geometry = p.locator("details.geometry");
-    if (!(await geometry.evaluate((el) => el.open)))
-      await geometry.locator("summary").click();
-    for (const [name, n] of [
-      ["X", 630],
-      ["Y", 470],
-      ["Breite", 140],
-      ["Höhe", 45],
-    ]) {
-      const input = geometry.getByLabel(name, { exact: true });
-      await input.fill(String(n));
-      await input.press("Enter");
-    }
+    await placeSelected(p, 630, 470, 140, 45);
     const shapeHit = await p
       .locator(".paper [data-kind=shape]")
       .evaluate((el) => {

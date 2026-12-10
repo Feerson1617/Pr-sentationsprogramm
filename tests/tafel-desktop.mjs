@@ -1,3 +1,4 @@
+import { placeSelected, gesture } from "./direct-object.mjs";
 import { _electron } from "playwright-core";
 import { PDFDocument, rgb } from "pdf-lib";
 import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -99,36 +100,15 @@ try {
   async function drag(from, to, steps = 12) {
     const a = await coords(...from),
       b = await coords(...to);
-    await p.mouse.move(a.x, a.y);
-    await p.mouse.down();
-    await p.mouse.move(b.x, b.y, { steps });
-    await p.mouse.up();
+    await gesture(p, a, b, 0);
   }
   async function step(n) {
-    const fld = p.getByLabel("Schritt (0 = sofort)");
-    if (!(await fld.isVisible()))
-      await p
-        .locator(".inspector summary")
-        .filter({ hasText: "Einblenden" })
-        .click();
+    const fld = p.getByLabel("Einblendschritt");
     await fld.fill(String(n));
     await fld.press("Enter");
   }
   async function place(x, y, w, h) {
-    const geometry = p.locator("details.geometry");
-    if (!(await geometry.getByLabel("X", { exact: true }).isVisible()))
-      await geometry.locator("summary").click();
-    for (const [name, value] of [
-      ["X", x],
-      ["Y", y],
-      ["Breite", w],
-      ["Höhe", h],
-    ]) {
-      if (value === undefined) continue;
-      const field = geometry.getByLabel(name, { exact: true });
-      await field.fill(String(value));
-      await field.press("Enter");
-    }
+    await placeSelected(p, x, y, w, h);
   }
   await place(830, 252, 320, 192);
   async function addText(html, n) {
@@ -144,7 +124,9 @@ try {
   await click("Countdown hinzufügen");
   await step(1);
   await place(1048, 475, 160, 160);
-  await click("Abdeckung hinzufügen");
+  await click("Form hinzufügen");
+  await click("Rechteck");
+  await p.getByLabel("Bei Klick aufdecken").check();
   await place(78, 406, 698, 88);
   await click("Tafelwerkzeuge öffnen");
   await drag([0.07, 0.75], [0.4, 0.75]);
@@ -195,13 +177,10 @@ try {
   const cover = paper.locator("[data-cover=true]"),
     before = await cover.evaluate((el) => el.style.left);
   const cr = await cover.boundingBox();
-  await p.mouse.move(cr.x + cr.width * 0.9, cr.y + cr.height * 0.8);
-  await p.mouse.down();
-  await p.mouse.move(cr.x + cr.width * 0.9 + 80, cr.y + cr.height * 0.8 + 155, {
-    steps: 10,
-  });
-  await p.mouse.up();
+  const at = { x: cr.x + cr.width * 0.9, y: cr.y + cr.height * 0.8 };
+  await gesture(p, at, { x: at.x + 60, y: at.y + 55 }, 0);
   assert.notEqual(await cover.evaluate((el) => el.style.left), before);
+  await paper.click({ position: { x: 10, y: 12 } });
   await p.keyboard.press("b");
   await p.getByLabel("Präsentation wieder einblenden").waitFor();
   await p.waitForTimeout(1200);

@@ -1,3 +1,4 @@
+import { frameFloor } from "./table-layout";
 import {
   bounds,
   outerBox,
@@ -176,7 +177,16 @@ export function resizeSelection(
   function feasible(value: number) {
     const at = (r: number) => frameAt(items, frame, hx, hy, r);
     const valid = (patches: Changes) =>
-      items.every((it) => validGeometry({ ...it, ...patches.get(it.id) }));
+      items.every((it) => {
+        const obj = { ...it, ...patches.get(it.id) };
+        return (
+          validGeometry(obj) &&
+          (obj.kind !== "table" ||
+            !obj.table ||
+            (obj.w >= frameFloor(obj, "cols") &&
+              obj.h >= frameFloor(obj, "rows")))
+        );
+      });
     let changes = at(value);
     if (valid(changes)) return changes;
     let low = 1,
@@ -244,4 +254,28 @@ export function resizeSelection(
       if (Math.abs(end[axis] - line) < 0.01) guides[axis] = line;
   }
   return { changes, guides };
+}
+
+// A rigid rotation about the common selection centre. All members keep their own dimensions.
+export function rotateSelection(items: Item[], degrees: number, snap = true) {
+  const f = selectionFrame(items),
+    cx = f.x + f.w / 2,
+    cy = f.y + f.h / 2,
+    raw = f.rotation + degrees,
+    nearest = Math.round(raw / 15) * 15;
+  const delta =
+    (snap && Math.abs(raw - nearest) <= 3 ? nearest : raw) - f.rotation;
+  const changes: Changes = new Map();
+  for (const it of items) {
+    const p = rotate(it.x + it.w / 2 - cx, it.y + it.h / 2 - cy, delta);
+    const patch = {
+      x: cx + p.x - it.w / 2,
+      y: cy + p.y - it.h / 2,
+      rotation: ((((it.rotation + delta + 180) % 360) + 360) % 360) - 180,
+    };
+    if (!validGeometry({ ...it, ...patch }))
+      return { changes: new Map() as Changes, delta: 0 };
+    changes.set(it.id, patch);
+  }
+  return { changes, delta };
 }

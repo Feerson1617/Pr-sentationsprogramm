@@ -46,7 +46,7 @@ export function styleItem(it: Item, d?: Design) {
     it.kind === "text" || it.kind === "table"
       ? (["font", "size", "color"] as const)
       : it.kind === "shape"
-        ? (["fill", "stroke", "strokeWidth"] as const)
+        ? (["fill", "stroke", "strokeWidth", "font", "size", "color"] as const)
         : [];
   for (const key of keys as (keyof Design)[])
     if (d[key] !== undefined) Object.assign(it, { [key]: d[key] });

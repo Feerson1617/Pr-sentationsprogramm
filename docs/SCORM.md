@@ -46,3 +46,5 @@ Auf der letzten Pilotfolie liegen ein kurzes synthetisches H.264-Video, ein WAV-
 ## Folienlinks in Runde 08
 
 Das verlinkte Objekt auf der ersten Pilotfolie öffnet über das Kettensymbol die Kontrastaufgabe. Der Test löst den Sprung per Touch in einem lokalen LMS-Rahmen aus und bedient anschließend die HTML-Anwendung. Das Paket bleibt ein einzelner SCORM-1.2-Pilot. Allgemeiner Export und itslearning auf dem Schul-iPad sind offen.
+
+Der Pilot für 0.8.1 enthält eine beschriftete Verbindung und eine antippbare Formabdeckung. Beide verwenden den regulären Live-Renderer. Die Aufdeckung schreibt keine LMS-Daten.

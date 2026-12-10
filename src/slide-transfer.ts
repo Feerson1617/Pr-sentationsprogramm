@@ -57,7 +57,10 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
     target.media[key] = data;
   }
   const reuse = (it: Item) =>
-    snapshot.id === target.id && it.global && globals.has(it.id);
+    !snapshot.template &&
+    snapshot.id === target.id &&
+    it.global &&
+    globals.has(it.id);
   for (const sl of snapshot.slides)
     for (const it of sl.items) {
       items.set(it.id, reuse(it) ? it.id : reserveId(used));
@@ -79,6 +82,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
     sl.order = sl.order?.flatMap((id) => items.get(id) ?? []);
     sl.items = sl.items.filter((it) => !reuse(it));
     for (const it of sl.items) {
+      if (snapshot.template) delete it.global;
       if (it.link) {
         const to =
           slideIds.get(it.link) ??
@@ -194,7 +198,18 @@ const styleFields = {
     "leading",
     "opacity",
   ],
-  shape: ["fill", "stroke", "strokeWidth", "opacity"],
+  shape: [
+    "fill",
+    "stroke",
+    "strokeWidth",
+    "opacity",
+    "font",
+    "size",
+    "leading",
+    "weight",
+    "color",
+    "align",
+  ],
   image: ["opacity"],
   timer: ["color", "opacity"],
   app: ["opacity"],

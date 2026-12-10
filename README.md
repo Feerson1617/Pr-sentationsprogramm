@@ -1,5 +1,7 @@
 # Folio
 
+**Entwicklung 0.8.1 für Apple Silicon.** Formen direkt beschriften, am Drehgriff drehen und als flüchtige Abdeckung einsetzen. Objektmaße lassen sich an der Folie verändern. Die rechte Seitenleiste zeigt die Unterrichtseigenschaften direkt. [Kurzanleitung](docs/Bedienung.md) · [Prüfstand und verbleibende Geräteabnahmen](docs/Pruefbericht.md)
+
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 
 In der Desktopfassung können Lehrkräfte lokale Webanwendungen aus HTML-Dateien, Projektordnern und ZIP-Paketen in die Materialbibliothek aufnehmen. In der laufenden Präsentation öffnet **Plus → Anwendung** dieselbe Sammlung. Folienübergreifende Modelle behalten beim Wechsel der Folie ihren Zustand. Für itslearning liegt ein eigenständiges SCORM-1.2-Pilotpaket zur Erprobung auf Schul-iPads vor. [Anwendungen](docs/HTML-Anwendungen.md) · [SCORM-Pilot](docs/SCORM.md) · [Prüfbericht](docs/Pruefbericht.md)
@@ -58,7 +60,7 @@ Die [lokale Entwicklungsanleitung](docs/Lokale-Entwicklung.md) enthält die gete
 4. Über das Monitor-Symbol das zusätzliche Referentenfenster öffnen und auf den gewünschten Bildschirm ziehen. Aktuelle Folie, Vorschau, Notizen und Navigation gehören zur laufenden Sitzung.
 5. Über den Ausgang unten oder **Esc** beenden. **Übernehmen** aktualisiert das Original. **Verwerfen** öffnet den vorbereiteten Stand. **Als Unterrichtsfassung speichern** legt eine eigenständige Präsentation an. Bei Systemvollbild kann der erste Druck auf Esc zunächst das Vollbild verlassen.
 
-Der Folienstreifen und die Seitenleiste lassen sich vollständig einklappen. Ihre Schaltflächen zum Wiederöffnen stehen oben rechts. Ziehen sortiert Miniaturen um. Ein Rechtsklick oder längeres Berühren einer Miniatur öffnet ihre Folienaktionen. Auf einem Element öffnen dieselben Gesten die individuelle Ebenensteuerung. Die vier Befehle stehen auch unter **Anordnen** in den Eigenschaften. Ein Klick auf den Projektnamen oben benennt die Präsentation um.
+Der Folienstreifen und die Seitenleiste lassen sich vollständig einklappen. Ihre Schaltflächen zum Wiederöffnen stehen oben rechts. Ziehen sortiert Miniaturen um. Ein Rechtsklick oder längeres Berühren einer Miniatur öffnet ihre Folienaktionen. Auf einem Element öffnen dieselben Gesten die individuelle Ebenensteuerung. Ebenenbefehle stehen im Objektkontextmenü. Ein Klick auf den Projektnamen oben benennt die Präsentation um.
 
 ## Dateien und PDF
 

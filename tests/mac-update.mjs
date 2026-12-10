@@ -54,7 +54,8 @@ try {
       };
     });
   }
-  const before = await state(old);
+  const before = await state(old),
+    oldVersion = await app.evaluate(({ app }) => app.getVersion());
   await app.close();
   app = null;
   const next = await launch(to);
@@ -70,7 +71,11 @@ try {
     "Vor dem Update vorbereitet",
   );
   console.log(
-    "PASS Native Folio.app 0.7 → 0.8 im selben isolierten Profil. Bearbeitete Präsentation, aktive ID, Ordner, Favoritenstatus, Materialpfad, Testwert im lokalen Speicher und unveränderte Originaldatei geprüft.",
+    "PASS Native Folio.app " +
+      oldVersion +
+      " → " +
+      (await app.evaluate(({ app }) => app.getVersion())) +
+      " im selben isolierten Profil. Bearbeitete Präsentation, aktive ID, Ordner, Favoritenstatus, Materialpfad, Testwert im lokalen Speicher und unveränderte Originaldatei geprüft.",
   );
 } finally {
   await app?.close().catch(() => {});
