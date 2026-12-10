@@ -13,7 +13,7 @@ const bundle = process.argv[2];
 if (!bundle) throw Error("Folio.app angeben.");
 const temp = await mkdtemp(join(tmpdir(), "folio-formtext-")),
   root = join(temp, "Material"),
-  out = resolve("evidence/runde081/nachher");
+  out = resolve(process.env.FOLIO_EVIDENCE ?? "evidence/runde081/nachher");
 await mkdir(root);
 await mkdir(out, { recursive: true });
 await writeFile(join(temp, "material.json"), JSON.stringify({ root }));

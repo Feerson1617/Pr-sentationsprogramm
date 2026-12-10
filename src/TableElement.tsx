@@ -1,3 +1,5 @@
+import { presentationKey } from "./board";
+import { clippedCells } from "./text-fit";
 import { gridStyle } from "./table-layout";
 import {
   useCallback,
@@ -18,6 +20,7 @@ import { inRange, type Axis, type CellRange } from "./table-edit";
 import { TableEdges } from "./TableEdges";
 export type CellSelection = CellRange;
 export interface TableControls {
+  live: boolean;
   cell: CellSelection | null;
   select: (
     id: string,
@@ -33,11 +36,15 @@ export function TableElement({
   it,
   controls,
   selected = false,
+  editorMarks = false,
+  beyondSlide = false,
   palette,
 }: {
   it: Item;
   controls?: TableControls;
   selected?: boolean;
+  editorMarks?: boolean;
+  beyondSlide?: boolean;
   palette?: string[];
 }) {
   const original = it.table!,
@@ -48,6 +55,50 @@ export function TableElement({
     selectText = useRef(true),
     cellDrag = useRef<{ r: number; c: number; id: number } | null>(null);
   const t = original;
+  const updateMarks = useCallback(() => {
+    if (!grid.current || !editorMarks) return;
+    const clipped = new Set(clippedCells(grid.current));
+    for (const cell of grid.current.querySelectorAll<HTMLElement>(
+      "[data-cell]",
+    )) {
+      const clippedNow = clipped.has(cell);
+      if (cell.hasAttribute("data-clipped") === clippedNow) continue;
+      cell.toggleAttribute("data-clipped", clippedNow);
+      if (clippedNow) cell.title = "Zelltext abgeschnitten";
+      else cell.removeAttribute("title");
+    }
+  }, [editorMarks]);
+  useLayoutEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    if (!editorMarks) {
+      for (const cell of el.querySelectorAll("[data-clipped]")) {
+        cell.removeAttribute("data-clipped");
+        cell.removeAttribute("title");
+      }
+      return;
+    }
+    updateMarks();
+    const observer = new ResizeObserver(updateMarks);
+    observer.observe(el);
+    document.fonts.addEventListener("loadingdone", updateMarks);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener("loadingdone", updateMarks);
+    };
+  }, [
+    original,
+    it.w,
+    it.h,
+    it.size,
+    it.leading,
+    it.font,
+    it.weight,
+    it.strokeWidth,
+    editing,
+    editorMarks,
+    updateMarks,
+  ]);
   const preview = useCallback(
     (draft: { axis: Axis; weights: number[] } | null) => {
       const el = grid.current;
@@ -62,8 +113,9 @@ export function TableElement({
             axis,
           );
       }
+      updateMarks();
     },
-    [original, it.w, it.h, it.strokeWidth],
+    [original, it.w, it.h, it.strokeWidth, updateMarks],
   );
   const writable = controls && !it.locked,
     current = controls?.cell?.id === it.id ? controls.cell : null;
@@ -175,6 +227,7 @@ export function TableElement({
           fontFamily: it.font,
           fontWeight: it.weight,
           fontSize: it.size,
+          lineHeight: it.leading ?? 1.15,
           color: it.color,
           background: it.stroke,
           gap: it.strokeWidth,
@@ -261,6 +314,7 @@ export function TableElement({
                   if (
                     !writable ||
                     editing === key ||
+                    (controls.live && presentationKey(e.key)) ||
                     e.metaKey ||
                     e.ctrlKey ||
                     e.altKey ||
@@ -361,6 +415,15 @@ export function TableElement({
           }),
         )}
       </div>
+      {editorMarks && beyondSlide && (
+        <span
+          className="table-boundary-mark"
+          title="Tabelle ragt über den Folienrand"
+          aria-label="Tabelle ragt über den Folienrand"
+        >
+          ↗
+        </span>
+      )}
       {writable && selected && (
         <TableEdges
           palette={palette}

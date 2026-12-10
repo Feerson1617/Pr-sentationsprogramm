@@ -1,6 +1,6 @@
 # Folio
 
-**Entwicklung 0.8.1 für Apple Silicon.** Formen direkt beschriften, am Drehgriff drehen und als flüchtige Abdeckung einsetzen. Objektmaße lassen sich an der Folie verändern. Die rechte Seitenleiste zeigt die Unterrichtseigenschaften direkt. [Kurzanleitung](docs/Bedienung.md) · [Prüfstand und verbleibende Geräteabnahmen](docs/Pruefbericht.md)
+**Entwicklung 0.8.2 für Apple Silicon.** In Live steuern B, Punkt, T und die Navigationstasten die Präsentation. Ein Doppelklick öffnet die Formbeschriftung zum Schreiben. Im Editor beginnt die Eingabe direkt beim Tippen. Vor Präsentation und PDF-Export weist Folio auf abgeschnittenen Zell- und Formtext sowie auf Tabellen außerhalb der Folie hin. [Kurzanleitung](docs/Bedienung.md) · [Prüfstand und verbleibende Geräteabnahmen](docs/Pruefbericht.md)
 
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 

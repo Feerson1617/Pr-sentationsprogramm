@@ -179,6 +179,22 @@ export function steps(doc: Doc, slide: Slide) {
     ),
   ].sort((a, b) => a - b);
 }
+export function presentationKey(key: string) {
+  switch (key.toLowerCase()) {
+    case ".":
+    case "b":
+      return "blackout";
+    case "t":
+      return "tools";
+    case " ":
+    case "pagedown":
+    case "arrowright":
+      return "next";
+    case "pageup":
+    case "arrowleft":
+      return "previous";
+  }
+}
 export function navigateStep(
   doc: Doc,
   index: number,

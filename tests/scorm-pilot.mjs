@@ -130,12 +130,34 @@ try {
   );
   const label = sco.locator(".paper [data-item=pilot-pfeil] .shape-label");
   await label.getByText("Messreihe", { exact: true }).waitFor();
+  assert.equal(
+    await label.evaluate((el) => getComputedStyle(el).justifyContent),
+    "center",
+  );
+  await label.locator(".text-body").click();
+  await page.keyboard.press("b");
+  await sco.getByLabel("Präsentation wieder einblenden").waitFor();
+  await page.keyboard.press(".");
+  assert.equal(await label.innerText(), "Messreihe");
   await label.locator(".text-body").dblclick();
   await sco.getByRole("textbox", { name: "Formbeschriftung" }).fill("Ergebnis");
   await page.keyboard.press("Escape");
   assert.equal(await label.innerText(), "Ergebnis");
+  await page.keyboard.press("t");
+  await sco.getByTitle("Werkzeuge ausblenden").waitFor();
+  await page.keyboard.press("t");
+  await sco.getByTitle("Werkzeuge einblenden").waitFor();
+  assert.equal(await label.innerText(), "Ergebnis");
+  assert.equal(
+    await sco
+      .locator(
+        ".paper .label-overflow,.paper [data-clipped],.paper .table-boundary-mark",
+      )
+      .count(),
+    0,
+  );
   console.log(
-    "PASS Pfeilbeschriftung im SCO sichtbar und in der Live-Ansicht direkt bearbeitet.",
+    "PASS Zentrierte Pfeilbeschriftung im SCO direkt bearbeitet. Schwarzbild und Werkzeuge per Taste, Text erhalten, keine Überlaufzeichen im sauberen SCO.",
   );
   await page.screenshot({ path: "evidence/SCORM-Medien-Runde07.png" });
   console.log(

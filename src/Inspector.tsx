@@ -280,6 +280,21 @@ export function Inspector({
           );
         })}
       </div>
+      {it.kind === "shape" && (
+        <label className="field">
+          Vertikale Ausrichtung
+          <select
+            value={it.verticalAlign ?? "middle"}
+            onChange={(e) =>
+              patch({ verticalAlign: e.target.value as Item["verticalAlign"] })
+            }
+          >
+            <option value="top">Oben</option>
+            <option value="middle">Mittig</option>
+            <option value="bottom">Unten</option>
+          </select>
+        </label>
+      )}
       <label className="field">
         Textfarbe
         <input

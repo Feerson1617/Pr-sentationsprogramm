@@ -54,3 +54,13 @@ node --import tsx tests/runde081-desktop.mjs "$APP" nachher
 node --import tsx tests/formbeschriftung-desktop.mjs "$APP"
 node --import tsx tests/bedienung081-desktop.mjs "$APP"
 ```
+
+## Nachprüfung von 0.8.2
+
+Mit dem lokalen Testwerkzeugpfad für PyMuPDF prüft folgender Lauf die Tastatursteuerung, Zellmaße, Vertikalausrichtung, Katalogminiatur und PDF-Ausgabe in einem temporären Profil.
+
+```sh
+node --import tsx tests/runde082-desktop.mjs "$PWD/release/Folio-darwin-arm64/Folio.app" nachher
+```
+
+Der gleiche Test mit dem archivierten Ausgangsbundle zu `08098d01` und dem Argument `vorher` reproduziert den Tastaturkonflikt und zeigt den früheren Überlaufhinweis in Live. Die Dateien unter `evidence/runde082` enthalten die jeweiligen Bildschirmbilder und Messwerte. Für den Weitergabetest das SCORM-Paket der aktuellen Commitkennung verwenden.

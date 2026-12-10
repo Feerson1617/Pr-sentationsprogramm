@@ -1,3 +1,5 @@
+import { outsideSlide } from "./geometry";
+import { captionClipped } from "./text-fit";
 import { labelBox } from "./shape-label";
 import {
   connector,
@@ -230,13 +232,15 @@ interface ShapeEditing {
   finish: () => void;
   select: (id: string) => void;
 }
-function ShapeLabel({
+export function ShapeLabel({
   it,
   editing,
   controls,
+  editorMarks = false,
 }: {
   it: Item;
   editing: boolean;
+  editorMarks?: boolean;
   controls?: ShapeEditing;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -245,12 +249,8 @@ function ShapeLabel({
   useLayoutEffect(() => {
     const el = ref.current,
       body = el?.firstElementChild;
-    if (!el || !(body instanceof HTMLElement)) return;
-    const check = () =>
-      setOverflow(
-        body.scrollHeight > el.clientHeight + 1 ||
-          body.scrollWidth > el.clientWidth + 1,
-      );
+    if (!editorMarks || !el || !(body instanceof HTMLElement)) return;
+    const check = () => setOverflow(captionClipped(body));
     check();
     const ro = new ResizeObserver(check);
     ro.observe(body);
@@ -261,12 +261,28 @@ function ShapeLabel({
       ro.disconnect();
       fonts.removeEventListener("loadingdone", check);
     };
-  }, [it.html, it.font, it.size, it.leading, it.weight, it.w, it.h, editing]);
+  }, [
+    it.html,
+    it.font,
+    it.size,
+    it.leading,
+    it.weight,
+    it.w,
+    it.h,
+    editing,
+    editorMarks,
+  ]);
   return (
     <div
       ref={ref}
       className={"shape-label" + (isLine(it) ? " line-label" : "")}
       style={{
+        justifyContent:
+          it.verticalAlign === "top"
+            ? "flex-start"
+            : it.verticalAlign === "bottom"
+              ? "flex-end"
+              : "center",
         left: box.x,
         top: box.y,
         width: box.w,
@@ -281,7 +297,7 @@ function ShapeLabel({
         onInput={(html) => controls?.input(it.id, html)}
         onFinish={controls?.finish}
       />
-      {overflow && !editing && (
+      {editorMarks && overflow && !editing && (
         <span
           className="label-overflow"
           title="Beschriftung länger als die Fläche. Zum Lesen oder Ändern doppelklicken oder die Form vergrößern."
@@ -825,6 +841,8 @@ export function SlideSurface({
                   />
                 ) : it.kind === "table" ? (
                   <TableElement
+                    editorMarks={editorMarks}
+                    beyondSlide={outsideSlide(it, doc.width, doc.height)}
                     palette={doc.design?.palette}
                     selected={
                       edit
@@ -893,6 +911,7 @@ export function SlideSurface({
                       <ShapeLabel
                         it={it}
                         editing={shapeEditing?.id === it.id}
+                        editorMarks={editorMarks}
                         controls={shapeEditing}
                       />
                     )}

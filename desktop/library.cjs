@@ -58,6 +58,7 @@ const {
   reference,
   resolveReference,
 } = require("./revisions.cjs");
+const catalogVersion = 2; // Regenerate earlier thumbnails with wrapped, aligned shape captions.
 const { summary } = require("./catalog.cjs");
 const filename = (type, id, label = "") => {
   const stem = String(label)
@@ -105,7 +106,7 @@ class LibraryStore {
           (await optional(join(catalogDir, catalogName))) ?? "null",
         );
         if (
-          saved?.version === 1 &&
+          saved?.version === catalogVersion &&
           hash(JSON.stringify(saved.rows)) === saved.checksum
         )
           this.diskIndex = new Map(saved.rows);
@@ -202,7 +203,7 @@ class LibraryStore {
           catalogDir,
           catalogName,
           JSON.stringify({
-            version: 1,
+            version: catalogVersion,
             rows,
             checksum: hash(JSON.stringify(rows)),
           }),

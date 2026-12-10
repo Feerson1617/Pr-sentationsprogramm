@@ -1,9 +1,39 @@
-import { labelBox } from "./shape-label";
+import { labelBox, wrapCaption } from "./shape-label";
 import { gridTracks, cellMinimum } from "./table-layout";
-import { vertices, arrowTip, connector, isLine } from "./connectors";
+import {
+  vertices,
+  arrowTip,
+  connector,
+  isLine,
+  resolveLine,
+} from "./connectors";
 import { inkColor, linePath } from "./board";
 import { stackItems } from "./layers";
 import type { Doc } from "./model";
+
+// A contenteditable line break can be a BR or a new block after inline text.
+function captionText(html: string) {
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  let result = "";
+  function visit(node: Node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      result += node.textContent ?? "";
+      return;
+    }
+    if (node.nodeName === "BR") {
+      result += "\n";
+      return;
+    }
+    const block = ["DIV", "P", "LI"].includes(node.nodeName);
+    if (block && result && !result.endsWith("\n")) result += "\n";
+    const start = result.length;
+    node.childNodes.forEach(visit);
+    if (block && (result.length === start || !result.endsWith("\n")))
+      result += "\n";
+  }
+  body.childNodes.forEach(visit);
+  return result;
+}
 
 // Compact cover for the native catalogue. It is generated only when a file changes.
 export async function cover(doc: Doc) {
@@ -42,8 +72,11 @@ export async function cover(doc: Doc) {
     c.restore();
   };
   if (s.bgAsset) await picture(s.bgAsset, 0, 0, doc.width, doc.height);
-  for (const it of stackItems(doc, s)) {
-    if (it.hidden) continue;
+  const items = stackItems(doc, s),
+    targets = new Map(items.map((it) => [it.id, it]));
+  for (const element of items) {
+    if (element.hidden) continue;
+    const it = resolveLine(element, targets);
     c.save();
     c.globalAlpha = it.opacity;
     c.translate(it.x + it.w / 2, it.y + it.h / 2);
@@ -178,28 +211,46 @@ export async function cover(doc: Doc) {
     if (it.kind === "shape" && it.html) {
       const box = labelBox(it),
         size = it.size ?? 26;
-      const text =
-        new DOMParser().parseFromString(
-          it.html.replace(/<br\s*\/?>|<\/div>/gi, "\n"),
-          "text/html",
-        ).body.textContent ?? "";
-      c.fillStyle = it.color;
+      const text = captionText(it.html);
       c.font =
         (it.weight ?? 400) +
         " " +
         size +
         "px " +
         JSON.stringify(it.font ?? "DM Sans");
+      await document.fonts.load(c.font, text.slice(0, 128)).catch(() => []);
+      const lines = wrapCaption(
+        text,
+        box.w,
+        (value) => c.measureText(value).width,
+      );
+      const lineHeight = size * (it.leading ?? 1.15),
+        available = Math.max(0, box.h - lines.length * lineHeight);
+      c.save();
+      c.translate(box.x + box.w / 2, box.y + box.h / 2);
+      if (isLine(it)) c.rotate((-it.rotation * Math.PI) / 180);
+      c.translate(-box.w / 2, -box.h / 2);
+      c.beginPath();
+      c.rect(0, 0, box.w, box.h);
+      c.clip();
+      c.fillStyle = it.color;
       c.textAlign = it.align ?? "center";
       c.textBaseline = "middle";
-      c.fillText(
-        text.split("\n")[0],
-        box.x +
-          box.w *
-            (c.textAlign === "left" ? 0 : c.textAlign === "right" ? 1 : 0.5),
-        box.y + box.h / 2,
-        box.w,
-      );
+      const x =
+        c.textAlign === "left"
+          ? 0
+          : c.textAlign === "right"
+            ? box.w
+            : box.w / 2;
+      const y =
+        it.verticalAlign === "top"
+          ? 0
+          : it.verticalAlign === "bottom"
+            ? available
+            : available / 2;
+      for (let n = 0; n < lines.length && y + n * lineHeight < box.h; n++)
+        c.fillText(lines[n], x, y + (n + 0.5) * lineHeight);
+      c.restore();
     }
     c.restore();
   }

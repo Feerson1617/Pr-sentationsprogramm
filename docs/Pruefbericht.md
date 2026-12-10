@@ -1,4 +1,31 @@
-# Prüfbericht zu Folio 0.8.1
+# Prüfbericht zu Folio 0.8.2
+
+## Gezielte Nachkorrektur auf dem MacBook Air M1
+
+Ausgangspunkt war der native Build zu `08098d018f7f4002e10dca8ea33621a6e8073890`. Der Ausgangsbuild und die aktuelle Entwicklungsfassung wurden jeweils mit eigener Testbibliothek und temporärem Profil gestartet. Die Lieferkennung steht in der `COMMIT.txt` jedes Archivs.
+
+| Ablauf | Beobachtung im nativen Fenster |
+| --- | --- |
+| Präsentationstasten | In 0.8.1 ersetzte B nach einem Klick auf die Form „Arbeitsauftrag“ deren Inhalt durch „b“. In 0.8.2 dunkelte B die Präsentation ab. Punkt stellte sie wieder her. T schaltete die Werkzeuge. Leertaste, Bild-ab und Pfeil rechts wechselten die Folie, Bild-auf und Pfeil links kehrten zurück. Der Formtext blieb auch nach vorheriger Texteingabe erhalten. |
+| Bewusstes Schreiben | Im Editor begann B auf der ausgewählten Form sofort die Eingabe. In Live erlaubte Doppelklick die Eingabe von „b.t T“ einschließlich Leerzeichen. Aufdecken mit hinterlegtem Folienlink, Undo, Gruppendrehung und Zeichnen wurden erneut bedient. |
+| Zellinhalt und Tabellenrahmen | Die dreizeilige Zelle benötigte mit Schriftgröße 26 einschließlich Umbruch und Innenabstand 99 Pixel bei 50 Pixeln verfügbarer Höhe. Die Zelle erhielt eine Eckmarkierung, der kurze Nachbartext „Ja“ keine. Bei bewusst gewählter Schriftgröße 12 verschwand die Markierung. Undo stellte sie wieder her. Die Tabelle ragte rechts über die Folie. Bereitschaft und Exportdialog meldeten den Rand sowie Zeile und Spalte des abgeschnittenen Inhalts. Der Startdialog erschien nach dem macOS-Vollbildwechsel sichtbar vor der Folie. |
+| Formen und Katalog | Die Textoberkante derselben Form lag oben bei 0, mittig bei 47 und unten bei 93 Pixeln im Innenrahmen. Undo und Redo stellten die Positionen wieder her. Die erzeugte Miniatur zeigte drei getrennte Schriftzeilen aus Absatz und Zeilenumbruch. Der blaue Text am um 78° gedrehten Pfeil belegte horizontal 20 und vertikal 3 Pixel Abstand zwischen den äußersten gemessenen Farbpixeln. |
+| Saubere Ausgabe | Das Auslassungszeichen der zu langen Formbeschriftung war in 0.8.1 in Live sichtbar. In 0.8.2 erschienen die Hinweise im Editor, in der Unterrichtsbereitschaft und vor der PDF-Ausgabe. In der sauberen Präsentation fehlten alle drei Editorzeichen. Der echte PDF-Export enthielt „Arbeitsauftrag“ als durchsuchbaren Text und keine zusätzlichen Hinweiszeichen. |
+| Bedienungswege | Die inneren Trennlinien ließen sich mit einem Zug verschieben. Einfügen benötigte je einen Klick, Löschen je zwei. Direkteingabe in der ausgewählten Zelle benötigte keinen weiteren Klick. Alle acht Außengriffe, Aufdecken per Klick oder simuliertem Touch und die reduzierte Seitenleiste im 1280 × 718 Punkte großen Fenster wurden erneut geprüft. |
+| Aktualisierung | Beim Wechsel von 0.8.1 auf 0.8.2 im selben isolierten Profil blieben aktive Präsentation, bearbeiteter Projektstand, Ordner, Favoritenstatus, Materialpfad und Testeinstellung erhalten. Die Original-Testdatei blieb bytegleich. macOS öffnete die Entwicklungsfassung über den Finder-Alias und startete die Testpräsentation. |
+
+### Regression und unabhängige Prüfnachweise
+
+**222 lokale Modell- und Dateisystemtests bestanden.** Aus `Folio_Unabhaengige_Pruefnachweise_08098d01.zip` wurden die Originalfälle mit den lokalen Produktionsmodulen wiederholt. Die Prüfmengen überlappen sich. Die 188 älteren Fälle (25 + 157 + 6) und die zwölf neuen Fälle bestanden vollständig. Von den weiteren 21 Tests bestanden 19. Die zwei historischen Diagnosen erwarten ausdrücklich die frühere ungültige Spaltenbreite und die frühere Ausbreitung eines globalen Vorlagenelements. Die aktuellen Sollprüfungen für beide Korrekturen bestanden. Das ergibt **219 von 221** im Originalarchiv. Der gesonderte PDF-Referenzvergleich erhielt 868 von 868 dunklen Schriftpixeln. Dieser Modell- und Pixelvergleich ergänzt den nativen PDF-Export.
+
+Die Einzelprotokolle der 28 bestehenden Laufzeitsuiten, der gezielten nativen Bedienprüfung, der PDF-, Browser-, SCORM- und Startprüfungen liegen im Sichtprüfungsarchiv. Die Läufe umfassen native Fenster, ergänzende Chromium-Tests, lokale Dienste und synthetische Geräteeingaben. In der lokalen LMS-Simulation blieben die Pfeilbeschriftung, der Folienlink und das Aufdecken per Touch bedienbar. Die Bildschirmbilder und Bedienfilme stammen aus den jeweiligen Testprojekten.
+
+### Grenzen der Abnahme
+
+Die auf dem M1 getesteten Fernbedienungsbefehle wurden als Tastaturereignisse ausgelöst. Eine physische Präsentationsfernbedienung, ein Smartboard, die Projektion und das Schul-iPad mit itslearning stehen für die Geräteabnahme aus. Der PDF-Export gibt den gewählten Folienausschnitt wieder. Bei Überlauf entscheidet die Lehrkraft über Zellmaße, Schriftgröße oder eine Aufteilung der Tabelle. Die Katalogminiatur verwendet die Grundschrift des Objekts. Gemischte Zeichenformatierung bleibt in der eigentlichen Folie und im PDF erhalten.
+
+## Historischer Prüfstand 0.8.1
+
 
 ## Entwicklungsrunde 08.1 auf dem MacBook Air M1
 

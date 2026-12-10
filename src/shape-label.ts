@@ -39,3 +39,35 @@ export function labelBox(it: Item) {
     h: it.h * (1 - t - b),
   };
 }
+
+// Preserve paragraph breaks and wrap at words, including long labels with no spaces.
+export function wrapCaption(
+  text: string,
+  width: number,
+  measure: (value: string) => number,
+) {
+  const lines: string[] = [];
+  for (const paragraph of text.replace(/\n$/, "").split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/(\s+)/).filter(Boolean)) {
+      if (line && measure(line + word) > width) {
+        lines.push(line.trimEnd());
+        line = "";
+      }
+      if (!line && !word.trim()) continue;
+      if (measure(word) <= width) {
+        line += word;
+        continue;
+      }
+      for (const ch of word) {
+        if (line && measure(line + ch) > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += ch;
+      }
+    }
+    lines.push(line.trimEnd());
+  }
+  return lines;
+}

@@ -1,3 +1,4 @@
+import { readabilityIssues } from "./readability";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -19,7 +20,7 @@ import {
 } from "./slide-transfer";
 import { slidePoint } from "./geometry";
 import { BoardPalette } from "./BoardPalette";
-import { navigateStep, steps, type BoardTool } from "./board";
+import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
 import { Pencil, MonitorOff } from "lucide-react";
 import { Filmstrip } from "./Filmstrip";
 import { LayerButtons } from "./LayerButtons";
@@ -366,9 +367,17 @@ export function App({ initial }: { initial: Workspace }) {
     setMenu("");
     st.clear();
   }
+  const acknowledgedReadability = useRef<Doc | null>(null);
   async function readiness(start = false) {
     try {
-      const issues = await checkLesson(doc);
+      const resourceIssues = await checkLesson(doc);
+      if (
+        start &&
+        !resourceIssues.length &&
+        acknowledgedReadability.current === doc
+      )
+        return true;
+      const issues = [...resourceIssues, ...(await readabilityIssues(doc))];
       if (!issues.length) {
         if (!start) report("Alle benötigten Ressourcen sind lokal verfügbar.");
         return true;
@@ -378,12 +387,17 @@ export function App({ initial }: { initial: Workspace }) {
         return false;
       }
       setBusy("");
-      return !!(await ask(
-        "Unterrichtsmaterial unvollständig",
+      const accepted = !!(await ask(
+        resourceIssues.length
+          ? "Unterrichtsmaterial unvollständig"
+          : "Lesbarkeit vor dem Start",
         "Trotzdem präsentieren",
         [],
         issues.join("\n"),
       ));
+      if (accepted && !resourceIssues.length)
+        acknowledgedReadability.current = doc;
+      return accepted;
     } catch (error) {
       report(error);
       return false;
@@ -402,9 +416,11 @@ export function App({ initial }: { initial: Workspace }) {
         : Promise.resolve(false);
     try {
       setBusy("Unterrichtsmaterial wird geprüft …");
+      // Entering full screen changes the browser's top layer. Show readiness dialogs afterwards.
+      const entered = await enter;
       const ready = await readiness(true);
       if (!ready) {
-        if ((await enter) && document.fullscreenElement)
+        if (entered && document.fullscreenElement)
           await document.exitFullscreen().catch(() => {});
         return;
       }
@@ -558,21 +574,24 @@ export function App({ initial }: { initial: Workspace }) {
   }
   async function exportPDF(d: Doc, initial = "") {
     setMenu("");
-    const r = await ask(
-      "Als PDF exportieren",
-      "Exportieren",
-      [
-        {
-          name: "pages",
-          label: "Folien (leer für alle)",
-          optional: true,
-          initial,
-        },
-      ],
-      d.name + " · " + d.slides.length + " Folien",
-    );
-    if (!r) return;
     try {
+      const r = await ask(
+        "Als PDF exportieren",
+        "Exportieren",
+        [
+          {
+            name: "pages",
+            label: "Folien (leer für alle)",
+            optional: true,
+            initial,
+          },
+        ],
+        [
+          d.name + " · " + d.slides.length + " Folien",
+          ...(await readabilityIssues(d)),
+        ].join("\n"),
+      );
+      if (!r) return;
       const pages = slideNumbers(r.pages, d.slides.length);
       async function render(document: Doc, indices: number[]) {
         flushSync(() => setPrint({ doc: document, pages: indices }));
@@ -750,9 +769,9 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       if (
+        !liveMode &&
         it?.kind === "shape" &&
         !it.locked &&
-        !(it.cover && liveMode && !tools) &&
         selected.length === 1 &&
         !blackout &&
         boardTool === "select" &&
@@ -771,12 +790,11 @@ export function App({ initial }: { initial: Workspace }) {
         st.editText(it.id, first.innerHTML);
         return;
       }
-      if (
-        liveMode &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        (e.key === "." || e.key.toLowerCase() === "b")
-      ) {
+      const command =
+        liveMode && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing
+          ? presentationKey(e.key)
+          : undefined;
+      if (command === "blackout") {
         e.preventDefault();
         if (!e.repeat) setBlackout((v) => !v);
         return;
@@ -792,13 +810,9 @@ export function App({ initial }: { initial: Workspace }) {
         setPalette(false);
         return;
       }
-      if (
-        liveMode &&
-        !tools &&
-        ["PageDown", "PageUp", "ArrowRight", "ArrowLeft", " "].includes(e.key)
-      ) {
+      if (command === "next" || command === "previous") {
         e.preventDefault();
-        advance(e.key === "PageUp" || e.key === "ArrowLeft" ? -1 : 1);
+        advance(command === "previous" ? -1 : 1);
         return;
       }
       if (e.key === "Home" || e.key === "End") {
@@ -813,9 +827,9 @@ export function App({ initial }: { initial: Workspace }) {
         setExit(true);
         return;
       }
-      if (liveMode && k === "t" && !cmd) {
+      if (command === "tools") {
         e.preventDefault();
-        reveal();
+        if (!e.repeat) reveal();
         return;
       }
       if (liveMode && !tools) {
@@ -891,8 +905,8 @@ export function App({ initial }: { initial: Workspace }) {
         }
       }
       if (
-        ["ArrowRight", "PageDown", "ArrowLeft", "PageUp"].includes(e.key) ||
-        (liveMode && e.key === " " && target.tagName !== "BUTTON")
+        !liveMode &&
+        ["ArrowRight", "PageDown", "ArrowLeft", "PageUp"].includes(e.key)
       ) {
         e.preventDefault();
         advance(["ArrowLeft", "PageUp"].includes(e.key) ? -1 : 1);
@@ -1127,6 +1141,7 @@ export function App({ initial }: { initial: Workspace }) {
     return () => document.removeEventListener("pointerdown", away, true);
   }, [liveMode, tools, activeCell?.id]);
   const tableControls: TableControls = {
+    live: liveMode,
     cell: activeCell,
     clear: () => {
       setCell(null);

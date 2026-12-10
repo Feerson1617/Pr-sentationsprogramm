@@ -165,3 +165,14 @@ export function slidePoint(
     y: ((clientY - r.top) * h) / r.height,
   };
 }
+
+export function outsideSlide(it: Item, width: number, height: number) {
+  const box = outerBox(it),
+    tolerance = 0.01;
+  return (
+    box.x < -tolerance ||
+    box.y < -tolerance ||
+    box.x + box.w > width + tolerance ||
+    box.y + box.h > height + tolerance
+  );
+}

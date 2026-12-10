@@ -8,7 +8,7 @@ import { turnSelected, objectMenu } from "./direct-object.mjs";
 import { nativeScreenshot } from "./native-screenshot.mjs";
 const profile = await mkdtemp(join(tmpdir(), "folio-eigenschaften-")),
   material = join(profile, "Material"),
-  out = resolve("evidence/runde081/nachher");
+  out = resolve(process.env.FOLIO_EVIDENCE ?? "evidence/runde081/nachher");
 await mkdir(material);
 await mkdir(out, { recursive: true });
 await writeFile(

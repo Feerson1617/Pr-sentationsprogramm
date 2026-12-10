@@ -93,7 +93,7 @@ export function FormDialog({
           finish(result);
         }}
       >
-        {request.detail && <p>{request.detail}</p>}
+        {request.detail && <p className="dialog-detail">{request.detail}</p>}
         {request.fields.map((f) => (
           <label className="field" key={f.name}>
             {f.label}

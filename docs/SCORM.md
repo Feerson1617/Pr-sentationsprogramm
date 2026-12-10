@@ -48,3 +48,7 @@ Auf der letzten Pilotfolie liegen ein kurzes synthetisches H.264-Video, ein WAV-
 Das verlinkte Objekt auf der ersten Pilotfolie öffnet über das Kettensymbol die Kontrastaufgabe. Der Test löst den Sprung per Touch in einem lokalen LMS-Rahmen aus und bedient anschließend die HTML-Anwendung. Das Paket bleibt ein einzelner SCORM-1.2-Pilot. Allgemeiner Export und itslearning auf dem Schul-iPad sind offen.
 
 Der Pilot für 0.8.1 enthält eine beschriftete Verbindung und eine antippbare Formabdeckung. Beide verwenden den regulären Live-Renderer. Die Aufdeckung schreibt keine LMS-Daten.
+
+## 0.8.2
+
+Der Pilot benutzt dieselbe Tastenzuordnung wie die Mac-App. Im lokalen LMS-Testfenster wurden B, Punkt und T bei ausgewählter oder zuvor bearbeiteter Pfeilbeschriftung bedient. Der Text blieb erhalten. Doppelklick öffnete die direkte Eingabe. In der sauberen SCO-Ansicht waren die Editorhinweise ausgeblendet.

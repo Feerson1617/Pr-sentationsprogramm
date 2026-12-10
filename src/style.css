@@ -1534,7 +1534,7 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .local-playback small {position:absolute;top:0;background:#fff;color:#452}
 .media-rewind {position:absolute;right:4px;top:2px;font-size:12px;padding:1px 5px}
 .folio-table {display:grid;height:100%;width:100%;overflow:hidden;box-sizing:border-box}
-.table-cell {padding:.18em .3em;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;line-height:1.15;min-width:0;min-height:0}
+.table-cell {position:relative;padding:.18em .3em;white-space:pre-wrap;overflow:hidden;overflow-wrap:anywhere;line-height:inherit;min-width:0;min-height:0}
 .table-cell.current {outline:2px solid #718a72;outline-offset:-2px}
 .table-cell textarea {font:inherit;text-align:inherit;color:inherit;line-height:inherit;resize:none;display:block;background:transparent;border:0;padding:0;width:100%;height:100%;min-height:0}
 .line-endpoint {width:calc(11 * var(--screen-pixel,1px));height:calc(11 * var(--screen-pixel,1px));min-width:0;padding:0;position:absolute;transform:translate(-50%,-50%);border-radius:50%;border:1px solid #fff;background:#a35923;pointer-events:auto;cursor:crosshair;touch-action:none;z-index:2}
@@ -1629,3 +1629,11 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .inspector .text-style>.field:last-child{grid-row:3;grid-column:2}
 .inspector .text-style>.actions{align-self:end}
 .inspector.has-selection .text-style .actions .icon-button{width:22px;min-width:20px;padding:2px}
+
+.table-cell[data-clipped]::after{content:"";position:absolute;right:1px;bottom:1px;width:.36em;height:.36em;background:#8b5a28;clip-path:polygon(100% 0,100% 100%,0 100%);pointer-events:none}
+.table-boundary-mark{position:absolute;top:2px;left:2px;padding:1px 3px;border-radius:3px;background:#fffcdf;color:#654319;font:600 13px/1 system-ui;pointer-events:none}
+@media print{.table-cell[data-clipped]::after,.table-boundary-mark,.label-overflow{display:none}}
+
+.readability-probe{position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none;contain:layout style}
+
+.dialog-detail,.modal p[role="alert"]{white-space:pre-line;overflow-y:auto;max-height:42vh}

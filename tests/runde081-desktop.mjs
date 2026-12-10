@@ -10,7 +10,7 @@ import { nativeScreenshot } from "./native-screenshot.mjs";
 const [bundle, phase = "nachher", only] = process.argv.slice(2);
 if (!bundle) throw Error("Folio.app als erstes Argument angeben");
 const before = phase === "vorher",
-  out = resolve("evidence/runde081", phase);
+  out = resolve(process.env.FOLIO_EVIDENCE ?? join("evidence/runde081", phase));
 await mkdir(out, { recursive: true });
 for (const name of [
   "Griff",

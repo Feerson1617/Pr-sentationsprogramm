@@ -205,6 +205,7 @@ const styleFields = {
     "opacity",
     "font",
     "size",
+    "verticalAlign",
     "leading",
     "weight",
     "color",

@@ -1,0 +1,92 @@
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { TableElement } from "./TableElement";
+import { ShapeLabel } from "./SlideView";
+import { clippedCells, captionClipped } from "./text-fit";
+import { stackItems } from "./layers";
+import { outsideSlide } from "./geometry";
+import { resolveLine } from "./connectors";
+import type { Doc, Item } from "./model";
+
+const checkItem = (it: Item) =>
+  !it.hidden && (it.kind === "table" || (it.kind === "shape" && !!it.html));
+
+// Lay out only text-bearing tables and shapes at slide scale, including slides not currently open.
+export async function readabilityIssues(doc: Doc) {
+  const issues: string[] = [];
+  if (!doc.slides.some((sl) => sl.items.some(checkItem))) return issues;
+  const host = document.createElement("div");
+  host.className = "readability-probe";
+  host.inert = true;
+  host.setAttribute("aria-hidden", "true");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    for (const [index, sl] of doc.slides.entries()) {
+      const items = stackItems(doc, sl),
+        targets = new Map(items.map((it) => [it.id, it]));
+      const relevant = items
+        .filter(checkItem)
+        .map((it) => resolveLine(it, targets));
+      if (!relevant.length) continue;
+      flushSync(() =>
+        root.render(
+          relevant.map((it) => (
+            <div
+              key={it.id}
+              style={{ width: it.w, height: it.h, position: "relative" }}
+            >
+              {it.kind === "table" ? (
+                <TableElement it={it} />
+              ) : (
+                <ShapeLabel it={it} editing={false} />
+              )}
+            </div>
+          )),
+        ),
+      );
+      // Force layout before awaiting web fonts, so fonts used only on later slides also load.
+      void host.offsetHeight;
+      await document.fonts.ready;
+      const slideName =
+        "Folie " + (index + 1) + (sl.name ? " · " + sl.name : "");
+      let tableNumber = 0;
+      for (const [n, it] of relevant.entries()) {
+        const element = host.children[n] as HTMLElement;
+        if (it.kind === "table") {
+          const tableName = slideName + " · Tabelle " + ++tableNumber;
+          if (outsideSlide(it, doc.width, doc.height))
+            issues.push(tableName + " ragt über den Folienrand.");
+          const clipped = clippedCells(element);
+          if (clipped.length) {
+            const cells = clipped
+              .slice(0, 4)
+              .map((cell) => cell.getAttribute("aria-label"));
+            issues.push(
+              tableName +
+                " · Zelltext abgeschnitten (" +
+                cells.join(" / ") +
+                (clipped.length > 4
+                  ? " und " + (clipped.length - 4) + " weitere"
+                  : "") +
+                ").",
+            );
+          }
+        } else {
+          const body = element.querySelector<HTMLElement>(".text-body");
+          if (body && captionClipped(body))
+            issues.push(
+              slideName +
+                " · Formbeschriftung abgeschnitten („" +
+                (body.textContent ?? "").trim().slice(0, 38) +
+                "“).",
+            );
+        }
+      }
+    }
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+  return issues;
+}

@@ -244,6 +244,13 @@ try {
   await obj.click();
   await p.getByLabel("Zielfolie").selectOption(src.slides[1].id);
   await button("Live präsentieren").click();
+  const reading = p.getByRole("dialog", { name: "Lesbarkeit vor dem Start" });
+  await reading.waitFor();
+  assert.match(
+    await reading.innerText(),
+    /Zelltext abgeschnitten.*Zeile 1, Spalte 1/,
+  );
+  await reading.getByRole("button", { name: "Trotzdem präsentieren" }).click();
   await p.locator(".paper .slide-link").waitFor();
   await p.waitForTimeout(450);
   await nativeScreenshot(app, join(out, "Folienlink-Live.png"));

@@ -1,5 +1,11 @@
 # Architektur
 
+## Textdarstellung und Unterrichtsbereitschaft
+
+Die optionale Formeigenschaft `verticalAlign` speichert `top`, `middle` oder `bottom`. Fehlt sie, zentriert der Renderer die Beschriftung. Bibliotheksminiaturen brechen Beschriftungen in der verfügbaren Breite um und drehen den Text von Verbindungen unabhängig vom Linienwinkel zurück. Der versionierte Katalog baut seine Vorschaubilder aus den Projektdateien neu auf.
+
+`readabilityIssues` misst Tabellenzellen und Beschriftungen mit denselben React-Komponenten, Schriftdateien und CSS-Maßen wie die Folie. Die Prüfung wartet auf die verwendeten Schriften und bezieht globale Elemente sowie aufgelöste Verbindungen ein. Sie prüft jede Folie an der Dokumentgröße unabhängig vom Editorzoom. Editorhinweise und Unterrichtsprüfung nutzen dieselben Kriterien. Alle Hinweise sind abgeleitete Ansichten und werden nicht im Projekt gespeichert. Die gemeinsame Tastenzuordnung reserviert im Live-Modus die Präsentationsbefehle. Ein aktives Textfeld verarbeitet seine eigenen Eingaben.
+
 ## Dokument und Darstellung
 
 Electron stellt lokale Dateien über den sicheren Ursprung `folio://studio` bereit. Der React-Renderer enthält Editor, Bibliothek und Live-Präsentation. TypeScript beschreibt die Datengrenzen. Der Renderer läuft mit Context Isolation, Sandbox und deaktivierter Node-Integration. Die Preload-Brücke benennt einzelne Operationen für die Materialbibliothek, Projektstände, native Dateidialoge und PDF-Ausgabe. Jede IPC-Operation prüft das Hauptfenster und den Ursprung des aufrufenden Frames. Das Referentenfenster wird als lokale zusätzliche Ansicht geöffnet.

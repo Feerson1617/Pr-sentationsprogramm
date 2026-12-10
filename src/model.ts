@@ -47,6 +47,7 @@ export interface Item {
   color: string;
   fill: string;
   align?: "left" | "center" | "right";
+  verticalAlign?: "top" | "middle" | "bottom";
   leading?: number;
   shape?: Shape;
   stroke?: string;

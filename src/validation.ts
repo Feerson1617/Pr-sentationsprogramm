@@ -249,6 +249,7 @@ export function readDoc(value: unknown): Doc {
         check(
           validTable(it.table) &&
             text(it.font) &&
+            optionalRange(it.leading, 0.1, 10) &&
             inRange(it.size, 1, 4096) &&
             inRange(it.weight, 1, 1000) &&
             color(it.stroke) &&
@@ -371,6 +372,7 @@ export function readDoc(value: unknown): Doc {
             optionalRange(it.size, 1, 4096) &&
             optionalRange(it.weight, 1, 1000) &&
             optionalRange(it.leading, 0.1, 10) &&
+            allowed(it.verticalAlign, ["top", "middle", "bottom"]) &&
             allowed(it.align, ["left", "center", "right"]),
           "Ungültige Formbeschriftung.",
         );

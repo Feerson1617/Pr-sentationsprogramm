@@ -1,5 +1,9 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.8.2
+
+In Live haben Präsentationstasten außerhalb der Texteingabe Vorrang. Formbeschriftungen unterstützen vertikale Ausrichtung. Der Editor und die Unterrichtsbereitschaft zeigen, wo Text abgeschnitten wird oder eine Tabelle den Folienrand überschreitet. Die Lehrkraft entscheidet, ob sie den Rahmen oder die Schrift ändert. Das persönliche Profil und der feste Startort gelten weiter. Die Abnahme mit einer physischen Präsentationsfernbedienung sowie die Unterrichtserprobung am Touchgerät stehen aus.
+
 ## Stand der Runde 08.1
 
 Die Tabellenkorrekturen, Formbeschriftungen, der gemeinsame Drehgriff und die reduzierte Eigenschaftenseitenleiste sind implementiert. Die nächsten praktischen Schritte sind die Unterrichtserprobung am Touchgerät, mit projizierter Folie und im schulischen LMS. Prüfumfang und Grenzen stehen im [Prüfbericht](Pruefbericht.md).

@@ -1,6 +1,6 @@
 # Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 08.1 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 08.2 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 
@@ -65,6 +65,7 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Kanonische Dokument-, Zweig- und Revisionsreferenzen | B | Repliken, Sitzung, letzter Zugriff, Favorit und Ordner wurden auf getrennten Dateibäumen geprüft. Erprobung auf zwei realen Macs mit Synchronisationsdienst steht aus. |
 | Zwischenablage, Projektkopien, Mehrfachauswahl, Gestaltungsvorgaben und Formatübertragung | C | Bildzwischenablage, Objekt- und Folienkopien sowie Formatübertragung sind nutzbar. Präsentationsweite Gestaltungsvorgaben stehen aus. |
 | Bildschirm ausblenden, Fernbedienung, interne Folienlinks, Ressourcenprüfung und Einblendreihenfolge | C | Verdunklung, Ressourcenprüfung, Einblendungen und kompatible Navigationstasten sind verfügbar. Interne Links im nativen Live-Modus und SCORM-Pilot geprüft. Physische Fernbedienung offen. |
+
 
 ## Runde 04 · Stabilisierung und Vorbereitung
 
@@ -145,3 +146,12 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Globale Elemente in Einzelvorlagen | A | Bereits vorhandene Zielfolien unverändert. Gruppen, Referenzen, Reihenfolge und der gewöhnliche Folientransfer separat geprüft. |
 | Beschriftete Formen und Linien | B | Direkte Eingabe, sechs Geometrien und durchsuchbarer PDF-Text. Physische Touch-Erprobung im Unterricht offen. |
 | Drehgriff, kompakte Eigenschaften und Aufdecken | B | Gemeinsames Datenmodell für Editor, Live und Pilot. Anzeigefläche und konkrete Bedienwege im Prüfbericht. Schul-iPad und Smartboard offen. |
+
+## Gezielte Nachkorrektur 0.8.2
+
+| Gegenstand | Stand | Prüfung |
+| --- | --- | --- |
+| Live-Tasten und Formtext | A | Direkteingabe im Editor, Doppelklick in Live, Schwarzbild, Werkzeuge, Folienwechsel und Rückkehr nach Zell- oder Formauswahl im nativen Fenster. |
+| Zelltext und Folienrand | A | Native Messung mit zwei Schriftgrößen. Editor, Bereitschaft und Exportdialog benennen die betroffenen Inhalte. Ausdruck und saubere Präsentation blenden die Hinweise aus. |
+| Ausrichtung und Miniaturen | A | Drei vertikale Positionen an derselben Form, Undo/Redo, drei Textzeilen im WebP und horizontaler Schriftzug am gedrehten Pfeil. |
+| Unterrichtsgeräte | B | Die Mac-Prüfung löst Tastencodes und Touch-Ereignisse aus. Physischer Presenter, Smartboard und schulisches LMS bleiben für die Unterrichtserprobung offen. |
