@@ -1,5 +1,9 @@
 # Entwicklungsstand und nächste Phase
 
+## Stand 0.9.5
+
+Die Nachkorrektur auf Basis von `b86881d3` behebt 094-05. Auch ohne den ersten eingetragenen Zeitpunkt schlägt Folio Zeit als X und Temperatur als Messreihe vor. Die bestehende kompakte Zuordnung dient zur Bestätigung. Neue Zahlen in der Quelltabelle aktualisieren das Diagramm unmittelbar. Vollständige eindeutige Tabellen behalten den Zwei-Klick-Weg. Bereits gespeicherte Fachentscheidungen bleiben erhalten.
+
 ## Stand 0.9.4
 
 Die Nachkorrektur auf Basis von `46c82bd1` behebt 093-06 und 093-07. In Vergleichen nach Gruppe, Probe oder Ort bleibt die Kennung auf der Kategorieachse. Zeit, Dauer und Strecke können dabei die Messreihe bilden. Bei echten Zeitreihen bestimmt die Zeitspalte weiterhin die numerischen X-Abstände. Der Vorschlag berücksichtigt die Werte, die Überschriften, die Einheiten und den gewählten Diagrammtyp gemeinsam.

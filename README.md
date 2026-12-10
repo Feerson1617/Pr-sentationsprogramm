@@ -1,6 +1,6 @@
 # Folio
 
-**Entwicklung 0.9.4 für Apple Silicon.** Aus „Gruppe | Zeit (s)“ erstellt Folio mit zwei Klicks einen Vergleich der gemessenen Zeiten. Gruppennummern bleiben Kategorien. Bei Zeitreihen behalten die Messpunkte ihre tatsächlichen Zeitabstände. Mehrdeutige Tabellen öffnen die kompakte Datenzuordnung. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
+**Entwicklung 0.9.5 für Apple Silicon.** In einer vorbereiteten Zeitreihe bleiben Zeit und Messwert richtig zugeordnet, auch wenn noch alle Zeitangaben fehlen. Später eingetragene Zeiten ergänzen die Punkte im verknüpften Diagramm. Vollständige eindeutige Tabellen ergeben weiterhin mit zwei Klicks ein Diagramm. [Kurzanleitung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md)
 
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 

@@ -1,4 +1,19 @@
-# Prüfbericht zu Folio 0.9.4
+# Prüfbericht zu Folio 0.9.5
+
+**094-05 ist am Ausgangscommit `b86881d3` reproduziert und mit dem unveränderten Archivtest nach der Korrektur geprüft.** In 0.9.4 vertauschten neun der zwölf Varianten X und Y ohne Rückfrage. Auf dem Mac trat der Fehler sowohl im Punktdiagramm mit Zeit links als auch im Liniendiagramm mit Zeit rechts auf. Vorher-Bilder und das Originalprotokoll sind im Sichtprüfungsarchiv enthalten.
+
+| Praktische Prüfung im nativen Programm | Ergebnis mit 0.9.5 |
+| --- | --- |
+| Zeit links und rechts, Linie und Punkte, leere Zellen und Fehlwertmarkierungen | Die kompakte Zuordnung schlägt Zeit als X und Temperatur als Messreihe vor. Nach der Bestätigung werden zunächst keine Messpunkte gezeichnet. |
+| Messzeitpunkte nacheinander in der Tabelle eintragen | Die Temperaturen 15, 17 und 18 erscheinen bei 0, 1,5 und 10 Minuten. Die gezeichnete mittlere X-Position beträgt 15 % der Spannweite. Nach dem Speichern sind die Spaltenreferenzen unverändert. |
+| Bereits gefüllte Zeitreihe | Zwei Klicks ab ausgewählter Tabelle. Die Punkte liegen an denselben numerischen Positionen. |
+
+Alle 249 lokalen Tests und die fünf aktuellen unabhängigen Archivtests bestanden. Zu Letzteren gehören die 160 Gruppenvergleiche, 96 Zeitreihenvarianten und die Ausführung der Einfügefunktion über simulierte Schnittstellen. Einschließlich der älteren unabhängigen Tests bestanden 296 von 299 teilweise überlappenden Fällen. Die drei historischen Diagnosen R08-01, R08-A und 091-15 erwarten früheres Fehlverhalten. Die getrennte native Prüfung verwendet die am festen Speicherort installierte ARM64-App, ein eigenes Profil und eine eigene Materialbibliothek.
+
+Der Updateversuch von 0.9.4 auf 0.9.5 erhielt im Testprofil Präsentation, Ordner, Favoritenstatus, Materialpfad und Testeinstellung. Die Laufzeitprotokolle der früheren Suiten, Alias-, Browser- und SCORM-Prüfungen liegen im Sichtprüfungsarchiv. Touch und LMS werden dort simuliert. Ein physisches Smartboard, Projektor, iPad und das tatsächliche Schul-LMS wurden in dieser Runde nicht geprüft.
+
+## Historischer Prüfbericht zu Folio 0.9.4
+
 
 Ausgangscommit war `46c82bd1b2e2244dac7064d92125a1ce9b6adf03`. Die Tests 093-06 und 093-07 aus `Folio_Unabhaengige_Pruefnachweise_46c82bd1.zip` schlugen vor der Korrektur unverändert fehl. Beide Fälle wurden außerdem in der bisherigen nativen App auf dem MacBook Air M1 nachgestellt.
 

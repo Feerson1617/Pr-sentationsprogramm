@@ -1,5 +1,9 @@
 # Lokal auf dem Mac weiterentwickeln
 
+## Abnahme der Nachkorrektur 0.9.5
+
+`npm test` umfasst die Fälle für ausstehende Koordinaten in `tests/runde095.test.ts`. Die native Bedienprüfung läuft mit `node --import tsx tests/runde095-desktop.mjs release/Folio-darwin-arm64/Folio.app nachher`. Sie verwendet eine temporäre Testbibliothek und benötigt FFmpeg für die Fensteraufnahme. Das Argument `vorher` reproduziert die frühere Vertauschung gegen die gesicherte App von `b86881d3`. Bildschirmbilder und Bedienfilm liegen unter `evidence/runde095` oder dem in `FOLIO_EVIDENCE_ROOT` gesetzten Ziel.
+
 ## Abnahme der Nachkorrektur 0.9.4
 
 `npm test` umfasst die Rollenvergleiche in `tests/runde094.test.ts`. Die Tests variieren Daten, Überschriften, Spaltenpositionen und Diagrammtyp zusammen. Für das tatsächliche Programm auf diesem Mac dient `node --import tsx tests/runde094-desktop.mjs release/Folio-darwin-arm64/Folio.app nachher`. Der Lauf legt ein temporäres Profil und eine Unterrichtsbibliothek an. Er liest die erzeugte Grafik, misst die X-Abstände und prüft das exportierte PDF mit PyMuPDF. Für die Aufzeichnung wird FFmpeg benötigt. `FOLIO_EVIDENCE_ROOT` legt bei Bedarf den Ausgabeordner fest. Mit dem Argument `vorher` lassen sich beide Ausgangsfehler gegen die gesicherte App von `46c82bd1` prüfen.

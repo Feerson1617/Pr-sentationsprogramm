@@ -241,6 +241,12 @@ export function mappedNumericX(
   const values = (header ? rows.slice(1) : rows).map((r) =>
     t.cells[r][x].text.trim(),
   );
+  if (
+    header &&
+    coordinatePreference(t.cells[rows[0]][x].text.trim()) > 0 &&
+    values.every(pendingValue)
+  )
+    return true;
   return (
     values.some((v) => numberValue(v) !== null) &&
     !values.some((v) => !pendingValue(v) && xKind(v) === "category")
@@ -326,9 +332,14 @@ export function suggest(
     (p) => !p.category && !p.note && (p.measured || p.numbers),
   );
   const observed = quantities.filter((p) => p.numbers);
-  const ranked = observed.filter((p) => p.axis).sort((a, b) => b.axis - a.axis);
+  // A prepared coordinate keeps its role before the first measurement.
+  const ranked = quantities
+    .filter((p) => p.axis && (p.numbers || !p.invalid))
+    .sort((a, b) => b.axis - a.axis);
   const preferCoordinates =
-    type === "scatter" && observed.length > 0 && quantities.length >= 2;
+    type === "scatter" &&
+    (observed.length > 0 || ranked.length > 0) &&
+    quantities.length >= 2;
   const dimension = groups.find((p) => p.id) ?? groups[0];
   const x =
     (!preferCoordinates && dimension) ||
@@ -343,11 +354,16 @@ export function suggest(
   const mixed = new Set(units.filter(Boolean)).size > 1;
   const competingAxes =
     !groups.length &&
-    (ranked.length ? ranked[1]?.axis === ranked[0].axis : observed.length > 1);
+    (ranked.length
+      ? ranked[1]?.axis === ranked[0].axis
+      : quantities.length > 1);
   const competingRoles =
     groups.length > 1 ||
     (groups.length > 0 &&
-      (type === "scatter" || (ranked.length > 0 && observed.length > 1)));
+      (type === "scatter" ||
+        (ranked.length > 0 &&
+          quantities.length > 1 &&
+          (observed.length > 1 || !ranked[0].numbers))));
   const ambiguous =
     mixed ||
     competingAxes ||

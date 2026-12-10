@@ -1,5 +1,12 @@
 # Folio · Soll-Ist-Matrix
 
+## Nachkorrektur 0.9.5
+
+| Soll | Umsetzung | Abnahme |
+| --- | --- | --- |
+| 094-05 · Vollständig fehlende X-Messwerte | Vorbereitete Koordinaten behalten ihre Rolle. Die Zuordnung bietet Zeit als numerisches X und Temperatur als Messreihe an. | Unveränderter Originaltest vor und nach der Korrektur. Native Linien- und Punktdiagramme mit beiden Spaltenreihenfolgen, leeren Zellen und Fehlwertmarkierungen. |
+| Spätere Messungen und Bestandsschutz | Die Zeilen bleiben mit den ursprünglichen Spalten verbunden. Vollständige eindeutige Daten benötigen keine Bestätigung. | In der nativen App zunächst null Punkte, anschließend einer, zwei und drei. Der mittlere Zeitpunkt 1,5 von 10 Minuten liegt bei 15 % der X-Spanne. Vollständiges Vergleichsdiagramm in zwei Klicks. |
+
 ## Nachkorrektur 0.9.4
 
 | Soll | Umsetzung | Abnahme |

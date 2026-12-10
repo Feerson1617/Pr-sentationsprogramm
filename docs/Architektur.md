@@ -1,5 +1,9 @@
 # Architektur
 
+## Noch ausstehende Koordinaten ab 0.9.5
+
+Die vorhandene Spaltenbewertung in `src/chart.ts` berücksichtigt eine erkannte Koordinatenüberschrift auch dann, wenn alle zugehörigen Zellen leer sind oder Fehlwertmarkierungen enthalten. Eine vorbereitete numerische Achse behält bei der Bestätigung ihre numerische Skala. Fehlen Koordinaten für alle Zeilen oder lassen mehrere Messgrößen verschiedene Deutungen zu, bleibt die Zuordnung überprüfbar. Die gespeicherten Tabellenbindungen und das Dateiformat sind unverändert.
+
 ## Spaltenrollen ab 0.9.4
 
 `suggest` in `src/chart.ts` prüft die erste Zeile über mehrere Spalten hinweg auf Überschriften. Für jede Spalte ermittelt die Funktion, ob eine Kennung, eine Einheit, eine Messüberschrift oder ein Hinweis auf Notizen vorliegt. Dazu kommen die Zahleneinträge, Kategorien und Fehlwerte im ausgewählten Bereich. So lässt sich beispielsweise die Kennung „Probe“ von der vorbereiteten Messreihe „Probe A (g)“ unterscheiden. Eine benannte Messreihe kann vollständig aus Fehlwerten bestehen.

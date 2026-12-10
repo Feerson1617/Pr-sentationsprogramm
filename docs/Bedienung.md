@@ -1,5 +1,9 @@
 # Kurze Bedienungswege
 
+## Messzeiten später ergänzen
+
+Bei „Zeit (min) | Temperatur (°C)“ dürfen die Zeitwerte anfangs leer sein oder etwa „fehlt“ und „#NV“ enthalten. Für ein Linien- oder Punktdiagramm **Daten zuordnen** mit Zeit als X und Temperatur als Messreihe bestätigen. Jeder in der Tabelle nachgetragene Zeitpunkt ergänzt den zugehörigen Messpunkt. Seine Position entspricht dem Zeitabstand. Bei vollständigen, eindeutigen Daten genügen weiterhin zwei Klicks ab ausgewählter Tabelle.
+
 ## Diagramme aus Gruppen und Messreihen in 0.9.4
 
 - Für einen Gruppenvergleich die Tabelle auswählen, **Diagramm aus Tabelle** anklicken und **Säulen**, **Balken** oder **Linien** wählen. Bei „Gruppe | Zeit (s)“ zeigt das Diagramm die gemessene Zeit für jede Gruppe. Das funktioniert mit Gruppenbuchstaben und mit Gruppennummern. Die Reihenfolge der beiden Spalten ist frei.
