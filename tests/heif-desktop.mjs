@@ -165,23 +165,18 @@ try {
     );
     await p.getByTitle("Zugefügte Bilder", { exact: true }).click();
     const shelf = p.locator(".picture-shelf");
-    await shelf.locator("input").setInputFiles([shot, heif]);
-    try {
-      await shelf
-        .getByTitle("Screenshot.HeIC", { exact: true })
-        .waitFor({ timeout: 12_000 });
-    } catch (error) {
-      const notice = await p.locator("dialog[open]").allTextContents();
-      const gallery = await p.evaluate(() =>
-        window.folioDesktop.collection("list"),
-      );
-      console.error(
-        "Sammlung",
-        gallery.images.map((image) => image.name),
-        notice,
-      );
-      throw error;
-    }
+    await chooser("Bilder zur Sammlung hinzufügen", [shot, heif]);
+    await p.waitForFunction(
+      async () => {
+        const state = await window.folioDesktop.collection("list");
+        return state.images.length === 2;
+      },
+      null,
+      { polling: 300 },
+    );
+    await p.keyboard.press("Escape");
+    await p.getByTitle("Zugefügte Bilder", { exact: true }).click();
+    await shelf.getByTitle("Screenshot.HeIC", { exact: true }).waitFor();
     await shelf.getByTitle("Quer.HeIf", { exact: true }).waitFor();
     const collection = await p.evaluate(() =>
       window.folioDesktop.collection("list"),

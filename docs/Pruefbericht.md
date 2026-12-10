@@ -1,4 +1,10 @@
-# Prüfbericht zu Folio 0.9.6
+# Prüfbericht zu Folio 0.9.6.1
+
+Die native Vorversion wies eine HEIC-Datei per Dateidrag ab. Im neuen Build wurden iPhone-Fotos im Hoch- und Querformat mit bis zu 3024 × 4032 Pixeln sowie ein als HEIC kodierter Screenshot eines neutralen Mac-Testfensters importiert. Das gedrehte Foto erhielt die korrekte Orientierung und behielt sein Display-P3-Farbprofil. Die originalen Eingabedateien wurden per Prüfsumme verglichen. Die Nachweise unterscheiden simuliertes Ziehen echter Dateien im Mac-Fenster und die echte macOS-Zwischenablage. Die Laufzeitprüfungen öffnen die konvertierte PNG-Ressource in der portablen Präsentation und in einem Testlauf des entpackten SCORM-Pilotarchivs.
+
+Die Geräteprüfung auf dem MacBook Air M1 fand das iPhone per USB in Folios Videoauswahl. Der Live-Eingang lieferte 1920 × 1440 Pixel bei gemeldeten 30 Bildern/s ohne Audiotrack. Das direkte Einfrieren hielt das Bild in derselben Größe und schloss den Videotrack. Derselbe Eingang ließ sich erneut starten. Für den Geräteversuch wurde kein Bild gespeichert. Im kabellosen Versuch meldete macOS nur die eingebaute Kamera. Die Unterbrechungstests bei simuliertem `mute`, `unmute` und `ended` wurden separat ausgeführt.
+
+## Prüfbericht zu Folio 0.9.6
 
 **Ausgangsstand** war `1e2aa9645fe4e9ee3103d9623a413b7eec997fbb` auf dem Entwicklungsbranch. In der alten nativen App war die beschriftete Lösung sofort sichtbar und verschwand beim Anklicken. Der Rechtsklick öffnete dort im Editor ein Objektmenü, im sauberen Vortrag keines. Beide Abläufe wurden vor der Änderung im separaten Profil reproduziert.
 
