@@ -42,3 +42,7 @@ Der Pilot der Runde 06 verwendet den gemeinsamen Transformationsrahmen. In der S
 ## Runde 07
 
 Auf der letzten Pilotfolie liegen ein kurzes synthetisches H.264-Video, ein WAV-Ton, eine beschreibbare Tabelle und ein gebundener Pfeil. Die Dateien stehen im ZIP unter lokalen relativen Pfaden und im Manifest. Die Lehrkraft aktiviert den Player durch Antippen. Auf dem Schul-iPad insbesondere Dekodierung, Lautstärkeregelung durch WebKit, Berührungsziele und Ladezeit im echten itslearning-Player prüfen. Der Pilot belegt keinen allgemeinen SCORM-Export beliebiger Präsentationen.
+
+## Folienlinks in Runde 08
+
+Das verlinkte Objekt auf der ersten Pilotfolie öffnet über das Kettensymbol die Kontrastaufgabe. Der Test löst den Sprung per Touch in einem lokalen LMS-Rahmen aus und bedient anschließend die HTML-Anwendung. Das Paket bleibt ein einzelner SCORM-1.2-Pilot. Allgemeiner Export und itslearning auf dem Schul-iPad sind offen.

@@ -1,3 +1,6 @@
+import { Templates, templateFields } from "./Templates";
+import { applyDesign, styleItem } from "./design";
+import { makeTemplate } from "./slide-transfer";
 import { makeTable } from "./table";
 import type { CellSelection, TableControls } from "./TableElement";
 import { Camera } from "lucide-react";
@@ -157,6 +160,7 @@ export function App({ initial }: { initial: Workspace }) {
       stroke: "#718476",
       strokeWidth: 2,
     });
+    styleItem(cover, doc.design);
     st.editSlide((sl) => sl.items.push(cover));
     st.selectIds([cover.id]);
     setBoardTool("select");
@@ -222,6 +226,7 @@ export function App({ initial }: { initial: Workspace }) {
     ),
     [generation, setGeneration] = useState<Record<string, number>>({}),
     [maxApp, setMaxApp] = useState("");
+  const [templates, setTemplates] = useState(false);
   const [library, setLibrary] = useState(false),
     [tools, setTools] = useState(false),
     [nav, setNav] = useState(true),
@@ -475,6 +480,7 @@ export function App({ initial }: { initial: Workspace }) {
         ? { h: 32, strokeWidth: 5 }
         : {}),
     });
+    styleItem(obj, doc.design);
     st.editSlide((s) => s.items.push(placeItem(obj, s, doc)));
     st.selectIds([obj.id]);
     setMenu("");
@@ -633,6 +639,29 @@ export function App({ initial }: { initial: Workspace }) {
     const last = doc.slides
       .map((sl) => chosen.includes(sl.id))
       .lastIndexOf(true);
+    if (a === "template") {
+      const result = await ask(
+        "Folie als Vorlage speichern",
+        "Speichern",
+        templateFields(s.name),
+        "Links zu anderen Folien werden für diese einzelne Vorlage gelöst.",
+      );
+      if (result) {
+        const saved = makeTemplate(doc, s.id, result.name, result.category);
+        st.update((w) => ({
+          ...w,
+          entries: [
+            ...w.entries,
+            { doc: saved, touched: Date.now(), folder: "", favorite: false },
+          ],
+        }));
+      }
+      return;
+    }
+    if (a === "templates") {
+      setTemplates(true);
+      return;
+    }
     const label = chosen.length === 1 ? "Folie" : "Folien";
     if (a === "copy") {
       slideClip.current = captureSlides(doc, chosen);
@@ -665,7 +694,10 @@ export function App({ initial }: { initial: Workspace }) {
         label + " löschen?",
         "Löschen",
         [],
-        chosen.length + " " + label,
+        chosen.length +
+          " " +
+          label +
+          ". Verweise auf gelöschte Folien werden gelöst. Rückgängig stellt beides wieder her.",
       ))
     ) {
       st.change((d) => removeSlides(d, chosen));
@@ -773,7 +805,13 @@ export function App({ initial }: { initial: Workspace }) {
         reveal();
         return;
       }
-      if (liveMode && !tools) return;
+      if (liveMode && !tools) {
+        if (cmd && (k === "z" || k === "y")) {
+          e.preventDefault();
+          st.undo(e.shiftKey || k === "y");
+        }
+        return;
+      }
       if (!liveMode && e.key === "F5") {
         e.preventDefault();
         present();
@@ -1011,6 +1049,19 @@ export function App({ initial }: { initial: Workspace }) {
         <ArrowDown />
         Nach rechts
       </button>
+      {!live && (
+        <>
+          <button
+            disabled={chosen.length !== 1}
+            onClick={() => slideAction("template")}
+          >
+            Als Vorlage speichern
+          </button>
+          <button onClick={() => slideAction("templates")}>
+            Vorlage einfügen
+          </button>
+        </>
+      )}
       <details>
         <summary>Auswahl exportieren</summary>
         <button onClick={() => slideAction("pdf")}>Als PDF</button>
@@ -1030,9 +1081,9 @@ export function App({ initial }: { initial: Workspace }) {
   const [cell, setCell] = useState<CellSelection | null>(null);
   const tableControls: TableControls = {
     cell: cell && selected.includes(cell.id) ? cell : null,
-    select: (id, r, c) => {
+    select: (id, r, c, range) => {
       if (!selected.includes(id)) st.select(id);
-      setCell({ id, r, c });
+      setCell({ ...range, id, r, c });
     },
     save: (id, table) =>
       st.editElements((items) => {
@@ -1041,16 +1092,19 @@ export function App({ initial }: { initial: Workspace }) {
       }),
     report,
   };
-  async function addTable() {
-    const a = await ask("Tabelle einfügen", "Einfügen", [
-      { name: "rows", label: "Zeilen", initial: "3" },
-      { name: "cols", label: "Spalten", initial: "3" },
-    ]);
+  async function addTable(custom = false) {
+    const a = custom
+      ? await ask("Tabelle einfügen", "Einfügen", [
+          { name: "rows", label: "Zeilen", initial: "3" },
+          { name: "cols", label: "Spalten", initial: "3" },
+        ])
+      : { rows: "3", cols: "3" };
     if (!a) return;
     try {
       const t = item("table", {
         table: makeTable(Number(a.rows), Number(a.cols)),
       });
+      styleItem(t, doc.design);
       st.editSlide((sl) => sl.items.push(placeItem(t, sl, doc)));
       st.selectIds([t.id]);
       setCell({ id: t.id, r: 0, c: 0 });
@@ -1127,6 +1181,11 @@ export function App({ initial }: { initial: Workspace }) {
       <button
         className="tool"
         title="Tabelle hinzufügen"
+        aria-description="Standardtabelle mit drei Zeilen und Spalten. Rechtsklick für andere Startmaße."
+        onContextMenu={(e) => {
+          e.preventDefault();
+          void addTable(true);
+        }}
         onClick={() => void addTable()}
       >
         <Table2 />
@@ -1439,6 +1498,16 @@ export function App({ initial }: { initial: Workspace }) {
                                 st.applyInk(s.id, stroke, removed),
                             }
                       }
+                      onLink={
+                        liveMode && !tools && !blackout && !palette && !maxApp
+                          ? (id) => {
+                              const target = doc.slides.findIndex(
+                                (sl) => sl.id === id,
+                              );
+                              if (target >= 0) go(target);
+                            }
+                          : undefined
+                      }
                       tableControls={tableControls}
                       camera={
                         pilotMode()
@@ -1500,6 +1569,17 @@ export function App({ initial }: { initial: Workspace }) {
           </main>
           {showProps && (!liveMode || tools) && (
             <Inspector
+              design={doc.design}
+              slides={doc.slides}
+              setDesign={
+                !live
+                  ? (patch) =>
+                      st.change((d) => {
+                        d.design = { ...d.design, ...patch };
+                      })
+                  : undefined
+              }
+              transferDesign={() => st.change(applyDesign)}
               s={s}
               it={it}
               selectionBox={
@@ -1879,6 +1959,7 @@ export function App({ initial }: { initial: Workspace }) {
         />
         {library && !liveMode && (
           <Library
+            templates={() => setTemplates(true)}
             applications={() => setApplications("manage")}
             external={external}
             flush={st.flush}
@@ -1894,6 +1975,22 @@ export function App({ initial }: { initial: Workspace }) {
             ask={ask}
             pdf={exportPDF}
             error={report}
+          />
+        )}
+        {templates && !liveMode && (
+          <Templates
+            w={w}
+            source={doc}
+            slideId={s.id}
+            ask={ask}
+            update={st.update}
+            report={report}
+            close={() => setTemplates(false)}
+            insert={(snapshot) => {
+              pasteSlides(snapshot, index + 1);
+              setTemplates(false);
+              setLibrary(false);
+            }}
           />
         )}
         {applications && (

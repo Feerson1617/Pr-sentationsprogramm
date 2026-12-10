@@ -71,12 +71,23 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
   const x = (target.width - snapshot.width * scale) / 2,
     y = (target.height - snapshot.height * scale) / 2;
   const copies = clone(snapshot.slides);
+  const slideIds = new Map(copies.map((sl) => [sl.id, reserveId(used)]));
+  const existing = new Set(target.slides.map((sl) => sl.id));
   for (const sl of copies) {
-    sl.id = reserveId(used);
+    sl.id = slideIds.get(sl.id)!;
     if (sl.bgAsset) sl.bgAsset = media.get(sl.bgAsset);
     sl.order = sl.order?.flatMap((id) => items.get(id) ?? []);
     sl.items = sl.items.filter((it) => !reuse(it));
     for (const it of sl.items) {
+      if (it.link) {
+        const to =
+          slideIds.get(it.link) ??
+          (target.id === snapshot.id && existing.has(it.link)
+            ? it.link
+            : undefined);
+        if (to) it.link = to;
+        else delete it.link;
+      }
       it.id = items.get(it.id)!;
       if (
         target.width !== snapshot.width ||
@@ -111,6 +122,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
 export function selectionProject(snapshot: Doc): Doc {
   const result = {
     ...blank(snapshot.name),
+    ...(snapshot.design ? { design: clone(snapshot.design) } : {}),
     width: snapshot.width,
     height: snapshot.height,
     slides: [],
@@ -135,8 +147,27 @@ export function removeSlides(doc: Doc, ids: string[]) {
   keep[0].order = stackItems(doc, keep[0]).map((it) => it.id);
   keep[0].items.unshift(...inherited);
   doc.slides = keep;
+  cleanLinks(doc);
 }
 
+export function cleanLinks(doc: Doc) {
+  const valid = new Set(doc.slides.map((sl) => sl.id));
+  for (const sl of doc.slides)
+    for (const obj of sl.items)
+      if (obj.link !== undefined && !valid.has(obj.link)) delete obj.link;
+}
+export function makeTemplate(
+  doc: Doc,
+  slideId: string,
+  name: string,
+  category: string,
+): Doc {
+  const fresh = selectionProject(captureSlides(doc, [slideId]));
+  fresh.name = name.trim().slice(0, 200);
+  fresh.template = { category: category.trim().slice(0, 120) };
+  for (const it of fresh.slides[0].items) delete it.temporary;
+  return fresh;
+}
 const styleFields = {
   table: [
     "font",

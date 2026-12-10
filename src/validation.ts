@@ -1,3 +1,5 @@
+import { validDesign } from "./design";
+import { cleanLinks } from "./slide-transfer";
 import { validConnection, isLine, syncLines } from "./connectors";
 import { validTable } from "./table";
 import { validGeometry } from "./geometry";
@@ -331,6 +333,7 @@ export function readDoc(value: unknown): Doc {
           "fill",
           "group",
           "global",
+          "link",
           "temporary",
           "reveal",
         ];
@@ -380,11 +383,26 @@ export function readDoc(value: unknown): Doc {
         "Ungültiger Ebenenverweis.",
       );
     }
+  cleanLinks(d);
+  check(
+    d.design === undefined || validDesign(d.design),
+    "Ungültige Präsentationsvorgaben.",
+  );
+  check(
+    d.template === undefined ||
+      (d.slides.length === 1 &&
+        d.template &&
+        typeof d.template.category === "string" &&
+        d.template.category.length <= 120),
+    "Ungültige Folienvorlage.",
+  );
   syncLines(d);
   // Drop envelope fields supplied by an external library. A new publication
   // always gets its revision from the storage adapter.
   return {
     version: 2,
+    ...(d.design ? { design: structuredClone(d.design) } : {}),
+    ...(d.template ? { template: { category: d.template.category } } : {}),
     id: d.id,
     name: d.name,
     width: d.width,
@@ -520,6 +538,10 @@ export async function readWorkspace(
     try {
       const doc = await verifiedDoc(w.live.doc, verified);
       check(
+        !doc.template,
+        "Eine Folienvorlage kann keine laufende Sitzung sein.",
+      );
+      check(
         inRange(w.live.index, 0, doc.slides.length - 1) &&
           Number.isInteger(w.live.index) &&
           record(w.live.clocks),
@@ -570,7 +592,11 @@ export async function readWorkspace(
     entries,
     active:
       live?.doc.id ??
-      (docIds.has(w.active) ? w.active : (entries[0]?.doc.id ?? "")),
+      (
+        entries.find((e) => e.doc.id === w.active && !e.doc.template) ??
+        entries.find((e) => !e.doc.template)
+      )?.doc.id ??
+      "",
     live,
   };
 }

@@ -22,6 +22,7 @@ function summary(f, preview) {
         preview,
       },
       doc: {
+        ...(doc.template ? { template: doc.template } : {}),
         id: doc.id,
         version: 2,
         name: doc.name,

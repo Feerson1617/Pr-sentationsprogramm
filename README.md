@@ -7,6 +7,14 @@ In der Desktopfassung können Lehrkräfte lokale Webanwendungen aus HTML-Dateien
 
 Folio ist ein lokales Präsentationsstudio für den Unterricht. Beim ersten Start öffnet sich die fünfseitige Beispielpräsentation **Licht und Schatten**. Alle Bilder, Schriften für das Beispiel und PDF-Werkzeuge sind im App-Paket enthalten.
 
+## Unterrichtsmaterial wiederverwenden
+
+- **Vorlage speichern.** Im Kontextmenü einer Miniatur **Als Vorlage speichern** wählen. Name und Kategorie sind später änderbar.
+- **Vorlage einsetzen.** In der Zielpräsentation **Materialbibliothek → Eigene Vorlagen** öffnen oder das Folienkontextmenü nutzen. **Einfügen** setzt eine bearbeitbare Kopie hinter die aktuelle Folie. Unter **Verwalten** lässt sich die Vorlage mit dem aktuellen Folienstand aktualisieren.
+- **Gestaltung festlegen.** Auf freie Folienfläche klicken und rechts **Präsentationsvorgaben** öffnen. Schrift, Größe, Farben und Kontur gelten ab der nächsten Neuanlage. **Auf bestehende Folien übertragen** wirkt mit einem Klick auf den Bestand und lässt sich mit einem Undo zurücknehmen.
+- **Folien verlinken.** Ein einzelnes Element auswählen und rechts unter **Folienlink** das Ziel wählen. In Live ohne Werkzeuge springt die Schaltfläche mit dem Kettensymbol zur Zielfolie. Der Rest des Elements behält seine übliche Bedienung.
+- **Tabellenbereiche einfügen.** Eine Zelle auswählen und **⌘V** drücken. Folio verwendet die Zeilen und Zellen einer mitgelieferten HTML-Tabelle oder liest Text mit Tabulatoren und geschützten Zellinhalten. Einfügen verändert nur den Zelltext. Ein Doppelklick öffnet den Texteditor für die einzelne Zelle.
+
 ## Dateien, Gruppen und Tafel bedienen
 
 Bilder, PDFs und in der Desktopfassung auch lokale HTML-Dateien, Projektordner oder ZIPs direkt auf die gewünschte Stelle der Folie ziehen. Weitere gemeinsam abgelegte Elemente erscheinen leicht versetzt. Bei mehrseitigen PDFs lassen sich Seiten als Elemente oder neue Folien übernehmen. Eine Ablage lässt sich mit **⌘Z** gemeinsam zurücknehmen.
@@ -19,13 +27,15 @@ Von einer freien Stelle einen Auswahlrahmen aufziehen. **Umschalt-Klick** oder *
 
 **Medien** fügt eigene Audio- und Videodateien ein. Eine Datei lässt sich auch aus dem Finder auf ihre Folienposition ziehen. Die Mac-App prüft den Dateikopf und lässt den installierten Decoder die ersten Daten lesen. Für den geprüften Einstieg eignen sich MP4 mit H.264 oder WAV mit PCM. Die Wiedergabe beginnt mit einem Klick auf den Dateinamen. Die nativen Bedienelemente steuern Pause, Position und Lautstärke. Der kleine Rücksprung setzt die Position auf den Anfang. In den Eigenschaften stehen Wiederholung, globale Platzierung und bei Videos Maximieren zur Verfügung. Beim Verlassen einer Folie endet die lokale Wiedergabe. Globale Medien laufen beim Folienwechsel weiter. Ausblenden, Abdunkeln und Sitzungswechsel beenden die betreffende Wiedergabe. Erneutes Anzeigen startet sie erst auf Wunsch. Das PDF enthält den Dateinamen.
 
-**Tabelle** fragt nach Zeilen und Spalten. Ein Doppelklick oder Doppeltipp bearbeitet die Zelle, Eingabe übernimmt den Text und Umschalt-Eingabe fügt einen Zeilenumbruch ein. Einen Bereich aus einer Tabellenkalkulation mit Tabulatoren und Zeilenumbrüchen in eine ausgewählte Zelle einfügen. Die Tabelle wächst bis 64 × 64 Zellen. Die Seitenleiste regelt Breite, Höhe, Zellfarbe, Ausrichtung, Schrift und Rahmen. Über den kleinen Griff lässt sich die Tabelle bewegen. Zellen bleiben auch in der Live-Präsentation direkt bearbeitbar.
+**Tabelle** fügt mit einem Klick eine 3×3-Tabelle ein. Innere Trennlinien ziehen, am Plus eine Zeile oder Spalte einfügen und über die Randmarken auswählen, duplizieren, verteilen oder löschen. Ein Doppelklick oder Doppeltipp bearbeitet die Zelle, Eingabe übernimmt den Text und Umschalt-Eingabe fügt einen Zeilenumbruch ein. Einen Bereich aus einer Tabellenkalkulation mit Tabulatoren und Zeilenumbrüchen in eine ausgewählte Zelle einfügen. Die Tabelle wächst bis 64 × 64 Zellen. Die Seitenleiste regelt Breite, Höhe, Zellfarbe, Ausrichtung, Schrift und Rahmen. Über den kleinen Griff lässt sich die Tabelle bewegen. Zellen bleiben auch in der Live-Präsentation direkt bearbeitbar.
 
 Unter **Form** eine **Linie** oder einen **Pfeil** anlegen. Die runden Endpunktgriffe auf die gewünschte Stelle eines Zielobjekts ziehen. Ein Zug auf freien Folienraum löst die Bindung. Unter **Verlauf** und **Pfeilspitze** stehen gerade oder rechtwinklige Verbindungen und die Richtung zur Wahl. Beim Kopieren mehrerer verbundener Objekte bleiben die Bindungen innerhalb der Kopie erhalten.
 
 Bei der **Dokumentenkamera** zeigt das Einstellungsmenü auf Wunsch die verfügbaren Videoeingänge. Der Knopf **Bild einfrieren** beendet die Übertragung und hält das Bild flüchtig für die laufende Sitzung. Nur **Als Bild übernehmen** speichert es im Projekt.
 
 ## Start auf dem Mac
+
+Auf dem Entwicklungs-Mac öffnet der Finder-Alias **Folio – Entwicklung** auf dem Desktop die aktuelle native App. Am Ende jeder Runde baut und prüft `npm run mac:entwicklung` die App, tauscht sie am festen Speicherort aus und erneuert den Alias. Materialbibliothek und Benutzerprofil bleiben am bisherigen Ort.
 
 Das Entwicklungs-ZIP enthält unter `macOS/Folio.app` die für Apple Silicon gebaute App. ZIP entpacken und die App öffnen. Die Entwicklungsfassung ist ad hoc signiert. Für die Verteilung mit Apples Freigabe über Gatekeeper steht die Developer-ID-Signierung und Notarisierung noch aus.
 
@@ -58,6 +68,7 @@ Unter **PDF** einzelne Seiten oder ein ganzes Dokument als neue Folien oder frei
 
 ## Dokumentation und Prüfungen
 
+- [Direkte Tabellenbedienung, Tastaturwege und Klickmessung](docs/Bedienung.md)
 - [Soll-Ist-Matrix aller Entwicklungsaufträge](docs/Soll-Ist-Matrix.md)
 - [Start des eigenständigen Browserprüfpakets](docs/Browserstart.md)
 - [Funktionsumfang und nächste Entwicklungsschritte](docs/Entwicklungsstand.md)
@@ -81,6 +92,8 @@ npm run test:roundtrip
 npm run test:grundlagen
 npm run test:tafel
 npm run test:tafel-last
+npm run test:wiederverwendung
+npm run test:tabellenbedienung
 ```
 
 Die Browserprüfung verwendet Chromium und FFmpeg und schreibt PDFs, Laufzeitbilder und eine Bildschirmaufnahme nach `evidence/`. Unter Linux wird Chromium unter `/usr/bin/chromium` gesucht. Auf anderen Systemen `CHROMIUM_PATH` auf die lokale ausführbare Chrome- oder Chromium-Datei setzen. Für den Desktoptest muss eine Electron-Laufzeit installiert sein (`npx --no-install install-electron` oder `ELECTRON_PATH`). Der Desktoptest verwendet ein isoliertes Testprofil.

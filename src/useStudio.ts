@@ -1,3 +1,4 @@
+import { cleanLinks } from "./slide-transfer";
 import { syncLines } from "./connectors";
 import {
   stackItems,
@@ -195,6 +196,7 @@ export function useStudio(initial: Workspace) {
       slides: clone(current.slides),
     };
     fn(d);
+    cleanLinks(d);
     const original = new Map(
       current.slides.flatMap((sl) =>
         sl.items.map((it) => [it.id, it] as const),
@@ -279,7 +281,15 @@ export function useStudio(initial: Workspace) {
     if (d) {
       to.push(doc);
       replace(d);
-      clear();
+      const restored = d.slides.find((sl) => sl.id === s.id);
+      if (
+        selected.length === 1 &&
+        it?.kind === "table" &&
+        restored &&
+        stackItems(d, restored).some((obj) => obj.id === it.id)
+      )
+        setEditing(null);
+      else clear();
     }
   }
   function go(n: number, step = 0) {
@@ -297,7 +307,7 @@ export function useStudio(initial: Workspace) {
   async function open(id: string) {
     const ticket = ++opening.current;
     const target = latest.current.entries.find((e) => e.doc.id === id);
-    if (!target) return false;
+    if (!target || target.doc.template) return false;
     let full = target,
       previous: typeof target | undefined;
     try {
@@ -541,6 +551,9 @@ export function useStudio(initial: Workspace) {
           items: copyItems(s.items, 0, used),
         }
       : slide();
+    if (!duplicate && doc.design?.bg) v.bg = doc.design.bg;
+    if (duplicate)
+      for (const it of v.items) if (it.link === s.id) it.link = v.id;
     if (duplicate && s.order) {
       const ids = new Map(s.items.map((it, n) => [it.id, v.items[n].id]));
       v.order = s.order.map((id) => ids.get(id) ?? id);

@@ -34,10 +34,11 @@ try {
   );
   const [out] = await packager({
     dir: stage,
-    out: "release",
+    out: process.env.FOLIO_PACKAGE_OUT || "release",
     name: "Folio",
     platform: "darwin",
     arch: "arm64",
+    icon: "artwork/Folio.icns",
     electronVersion: electron.version,
     electronZipDir: process.env.FOLIO_ELECTRON_ZIPS,
     extendInfo: {

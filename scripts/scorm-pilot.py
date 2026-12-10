@@ -18,6 +18,7 @@ slide.update(id='scorm-kontrast',name='Kontrast untersuchen',bg='#f3f5f2',items=
 slide.pop('order',None)
 slide['items']=[dict(id='scorm-objekt',kind='app',x=180,y=50,w=920,h=620,rotation=0,locked=False,hidden=False,opacity=1,color='#26372b',fill='transparent',app=dict(id='scorm-kontrast-app',rev=rev,entry='index.html',name='Kontrast untersuchen'))]
 doc['slides'].insert(1,slide)
+doc['slides'][0]['items'][0]['link']=slide['id']
 launch=(dist/'index.html').read_text().replace('<head>','<head><meta name="folio-sco" content="1.2">').replace("script-src ", "script-src "+csp_hash+" ",1)
 payload={'index.html':launch.encode(),'pilot.json':json.dumps({'doc':doc,'applications':{rev:html}},ensure_ascii=False,separators=(',',':')).encode(),'COMMIT.txt':(sha+'\n').encode()}
 # Original, synthetic AV fixtures travel as binary files in the SCO.

@@ -29,6 +29,7 @@ import { type Ask, Modal, IconButton } from "./ui";
 import { verifiedDoc, readWorkspace } from "./validation";
 import { exportProject, libraryPath, fullEntry } from "./storage";
 interface Props {
+  templates: () => void;
   applications: () => void;
   external: boolean;
   flush: () => Promise<boolean>;
@@ -49,6 +50,7 @@ export function Library({
   pdf,
   error,
   external,
+  templates,
   applications,
   flush,
 }: Props) {
@@ -180,21 +182,25 @@ export function Library({
     ) {
       const other =
         w.active === d.id
-          ? w.entries.find((e) => e.doc.id !== d.id)
+          ? w.entries.find((e) => !e.doc.template && e.doc.id !== d.id)
           : undefined;
       const next = other?.deferred ? await fullEntry(other) : undefined;
       update((s) => {
         let entries = s.entries
           .map((e) => (e.doc.id === next?.doc.id ? next : e))
           .filter((e) => e.doc.id !== d.id);
-        if (!entries.length)
+        if (!entries.some((e) => !e.doc.template))
           entries = [
+            ...entries,
             { doc: blank(), folder: "", favorite: false, touched: Date.now() },
           ];
         return {
           ...s,
           entries,
-          active: s.active === d.id ? entries[0].doc.id : s.active,
+          active:
+            s.active === d.id
+              ? entries.find((e) => !e.doc.template)!.doc.id
+              : s.active,
         };
       });
     }
@@ -306,6 +312,7 @@ export function Library({
   const entries = w.entries
     .filter(
       (e) =>
+        !e.doc.template &&
         e.doc.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) &&
         (view === "star"
           ? e.favorite
@@ -319,6 +326,7 @@ export function Library({
   return (
     <Modal title="Materialbibliothek" close={close} wide>
       <div className="library-tools">
+        <button onClick={templates}>Eigene Vorlagen</button>
         {window.folioDesktop?.apps && (
           <button onClick={applications}>Anwendungen</button>
         )}

@@ -133,10 +133,20 @@ export async function loadWorkspace(): Promise<Workspace> {
   // A recovered live session remains local until the teacher explicitly applies
   // it or saves a lesson copy. Opening a library never republishes that session.
   previous = w;
-  if (!w.entries.length) {
+  if (!w.entries.some((e) => !e.doc.template)) {
     const first = withProject(blank());
-    w = { ...first, folders: w.folders };
+    w = {
+      ...first,
+      entries: [...w.entries, ...first.entries],
+      folders: w.folders,
+    };
     await saveWorkspace(w);
+  }
+  const active = w.entries.find((e) => e.doc.id === w.active);
+  if (active?.deferred) {
+    const full = await fullEntry(active);
+    w = { ...w, entries: w.entries.map((e) => (e === active ? full : e)) };
+    previous = w;
   }
   return w;
 }

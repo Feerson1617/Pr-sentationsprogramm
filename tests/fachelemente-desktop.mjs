@@ -86,21 +86,23 @@ try {
     await p.context().newCDPSession(p),
     "evidence/Fachelemente-Runde07.webm",
   );
-  await p.getByTitle("Tabelle hinzufügen").click();
+  await p.getByTitle("Tabelle hinzufügen").click({ button: "right" });
   await p.getByLabel("Zeilen", { exact: true }).fill("2");
   await p.getByLabel("Spalten", { exact: true }).fill("3");
   await button("Einfügen").click();
   const cells = paper.getByRole("cell");
   await cells.first().dblclick();
-  await p.getByLabel("Zelltext").fill("Probe");
-  await p.getByLabel("Zelltext").press("Enter");
+  await p.getByLabel("Zelltext", { exact: true }).fill("Probe");
+  await p.getByLabel("Zelltext", { exact: true }).press("Enter");
   await cells.nth(1).click();
   await app.evaluate(({ clipboard }) =>
     clipboard.writeText("Messwert\tEinheit\n12\t°C"),
   );
   await p.keyboard.press(cmd + "+v");
   await cells.filter({ hasText: "Messwert" }).waitFor();
-  await p.getByRole("button", { name: "Zeile +", exact: true }).click();
+  await p
+    .getByRole("button", { name: "Zeile an Position 2 einfügen", exact: true })
+    .click();
   await p.getByTitle("Form hinzufügen").click();
   await button("Pfeil").click();
   const line = paper.locator("[data-kind=shape]").last(),
@@ -177,8 +179,8 @@ try {
   await capture();
   await button("Live präsentieren").click();
   await cells.first().dblclick();
-  await p.getByLabel("Zelltext").fill("Ergebnis");
-  await p.getByLabel("Zelltext").press("Enter");
+  await p.getByLabel("Zelltext", { exact: true }).fill("Ergebnis");
+  await p.getByLabel("Zelltext", { exact: true }).press("Enter");
   await p.getByTitle("Werkzeuge einblenden").click();
   await p.getByTitle("Live-Präsentation beenden").click();
   await button("Als Unterrichtsfassung speichern").click();

@@ -1,5 +1,5 @@
 // LaunchServices smoke test with a disposable user profile and library.
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -52,6 +52,13 @@ try {
   const info = await cdp.send("SystemInfo.getProcessInfo");
   const pid = info.processInfo.find((p) => p.type === "browser")?.id;
   assert.ok(pid > 1);
+  if (process.env.FOLIO_ICON_PROOF) {
+    execFileSync(
+      "swift",
+      ["tests/mac-icon.swift", path, String(pid), process.env.FOLIO_ICON_PROOF],
+      { stdio: "inherit" },
+    );
+  }
   await page.close();
   process.kill(pid, "SIGTERM");
   await ended;

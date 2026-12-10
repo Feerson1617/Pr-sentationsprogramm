@@ -1,3 +1,5 @@
+import { formatCells } from "./table-edit";
+import { designDefaults, type Design } from "./design";
 import { connector, isLine, type Connector } from "./connectors";
 import { structure, tableLimit } from "./table";
 import type { CellSelection } from "./TableElement";
@@ -67,14 +69,22 @@ export const kindIcons = {
   video: Film,
   ink: Shapes,
 };
-function Swatches({ value, set }: { value: string; set: (v: string) => void }) {
+function Swatches({
+  value,
+  set,
+  palette = colors,
+}: {
+  palette?: string[];
+  value: string;
+  set: (v: string) => void;
+}) {
   return (
     <div className="swatches">
-      {colors.map((c) => (
+      {[...new Set(palette)].map((c) => (
         <button
           key={c}
-          title={colorNames[colors.indexOf(c)]}
-          aria-label={"Farbe " + colorNames[colors.indexOf(c)]}
+          title={colorNames[colors.indexOf(c)] ?? c}
+          aria-label={"Farbe " + (colorNames[colors.indexOf(c)] ?? c)}
           className={value === c ? "picked" : ""}
           style={{
             background: c,
@@ -89,6 +99,7 @@ function Swatches({ value, set }: { value: string; set: (v: string) => void }) {
         <Plus />
         <input
           type="color"
+          list="folio-palette"
           aria-label="Eigene Farbe"
           value={value.startsWith("#") ? value : "#ffffff"}
           onChange={(e) => set(e.target.value)}
@@ -138,6 +149,10 @@ export function Inspector({
   s,
   it,
   count,
+  design,
+  setDesign,
+  transferDesign,
+  slides,
   selectionBox,
   tools,
   backgroundImage,
@@ -155,6 +170,10 @@ export function Inspector({
   s: Slide;
   it?: Item;
   count: number;
+  design?: Design;
+  setDesign?: (patch: Design) => void;
+  transferDesign: () => void;
+  slides: Slide[];
   selectionBox?: import("./geometry").Box;
   hidden: Item[];
   reveal: (id: string) => void;
@@ -177,6 +196,7 @@ export function Inspector({
       t ? t.cols.length - 1 : 0,
       cell?.id === it?.id ? (cell?.c ?? 0) : 0,
     );
+  const chosen = it && cell?.id === it.id ? cell : { id: it?.id ?? "", r, c };
   return (
     <aside className="inspector">
       <div className="inspector-scroll">
@@ -187,10 +207,97 @@ export function Inspector({
           </IconButton>
         </div>
         {tools}
+        <datalist id="folio-palette">
+          {design?.palette?.map((v, n) => (
+            <option key={n} value={v} />
+          ))}
+        </datalist>
         {!it ? (
           <section className="background-panel">
+            {setDesign && (
+              <details className="options design-options">
+                <summary>Präsentationsvorgaben</summary>
+                <p>
+                  Geänderte Vorgaben gelten für neu angelegte Folien und
+                  Elemente.
+                </p>
+                <label className="field">
+                  Standardschrift
+                  <select
+                    aria-label="Standardschrift"
+                    value={design?.font ?? designDefaults.font}
+                    onChange={(e) => setDesign({ font: e.target.value })}
+                  >
+                    {fonts.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                <NumberField
+                  label="Standardschriftgröße"
+                  min={1}
+                  max={4096}
+                  value={design?.size ?? designDefaults.size}
+                  set={(size) => setDesign({ size })}
+                />
+                {(
+                  [
+                    ["color", "Standardtextfarbe"],
+                    ["bg", "Neuer Folienhintergrund"],
+                    ["fill", "Formfüllung"],
+                    ["stroke", "Formkontur"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <label key={k} className="field">
+                    {label}
+                    <input
+                      type="color"
+                      list="folio-palette"
+                      value={design?.[k] ?? designDefaults[k]}
+                      onChange={(e) => setDesign({ [k]: e.target.value })}
+                    />
+                  </label>
+                ))}
+                <NumberField
+                  label="Konturstärke"
+                  min={0}
+                  max={128}
+                  value={design?.strokeWidth ?? designDefaults.strokeWidth}
+                  set={(strokeWidth) => setDesign({ strokeWidth })}
+                />
+                <div className="field">
+                  Eigene Farbpalette
+                  <div className="design-palette">
+                    {(design?.palette ?? designDefaults.palette).map((v, n) => (
+                      <input
+                        key={n}
+                        aria-label={"Palettenfarbe " + (n + 1)}
+                        type="color"
+                        value={v}
+                        onChange={(e) =>
+                          setDesign({
+                            palette: (
+                              design?.palette ?? designDefaults.palette
+                            ).map((c, i) => (i === n ? e.target.value : c)),
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                </div>
+                <button
+                  disabled={
+                    !design || !Object.keys(design).some((k) => k !== "palette")
+                  }
+                  onClick={transferDesign}
+                >
+                  Auf bestehende Folien übertragen
+                </button>
+              </details>
+            )}
             <h3>Hintergrund</h3>
             <Swatches
+              palette={design?.palette}
               value={s.bgAsset ? "" : s.bg}
               set={(bg) => updateSlide({ bg, bgAsset: undefined })}
             />
@@ -242,59 +349,72 @@ export function Inspector({
                   {it.kind === "table" && t ? (
                     <>
                       <p>
-                        Zelle {r + 1} · {c + 1}
+                        {chosen.axis
+                          ? (chosen.indices?.length ?? 1) +
+                            (chosen.axis === "rows"
+                              ? " Zeile(n)"
+                              : " Spalte(n)")
+                          : chosen.anchor || chosen.cells
+                            ? "Zellbereich"
+                            : "Zelle " + (r + 1) + " · " + (c + 1)}
                       </p>
-                      {(["rows", "cols"] as const).map((axis) => {
-                        const i = axis === "rows" ? r : c,
-                          n = axis === "rows" ? "Zeile" : "Spalte";
-                        return (
-                          <div key={axis}>
-                            <div className="actions">
-                              <button
-                                disabled={t[axis].length >= tableLimit}
-                                onClick={() =>
-                                  patch({ table: structure(t, axis, i, 1) })
+                      <details className="options">
+                        <summary>Tabellenmaße</summary>
+                        {(["rows", "cols"] as const).map((axis) => {
+                          const i = axis === "rows" ? r : c,
+                            n = axis === "rows" ? "Zeile" : "Spalte";
+                          return (
+                            <div key={axis}>
+                              <div className="actions">
+                                <button
+                                  disabled={t[axis].length >= tableLimit}
+                                  onClick={() =>
+                                    patch({ table: structure(t, axis, i, 1) })
+                                  }
+                                >
+                                  {n} +
+                                </button>
+                                <button
+                                  disabled={t[axis].length <= 1}
+                                  onClick={() =>
+                                    patch({ table: structure(t, axis, i, -1) })
+                                  }
+                                >
+                                  {n} −
+                                </button>
+                              </div>
+                              <NumberField
+                                label={
+                                  axis === "rows"
+                                    ? "Relative Zeilenhöhe"
+                                    : "Relative Spaltenbreite"
                                 }
-                              >
-                                {n} +
-                              </button>
-                              <button
-                                disabled={t[axis].length <= 1}
-                                onClick={() =>
-                                  patch({ table: structure(t, axis, i, -1) })
-                                }
-                              >
-                                {n} −
-                              </button>
+                                value={t[axis][i]}
+                                min={0.1}
+                                max={100}
+                                step={0.1}
+                                set={(n) => {
+                                  const v = structuredClone(t);
+                                  v[axis][i] = n;
+                                  patch({ table: v });
+                                }}
+                              />
                             </div>
-                            <NumberField
-                              label={
-                                axis === "rows"
-                                  ? "Relative Zeilenhöhe"
-                                  : "Relative Spaltenbreite"
-                              }
-                              value={t[axis][i]}
-                              min={0.1}
-                              max={100}
-                              step={0.1}
-                              set={(n) => {
-                                const v = structuredClone(t);
-                                v[axis][i] = n;
-                                patch({ table: v });
-                              }}
-                            />
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </details>
                       <label className="field">
                         Zellhintergrund
                         <input
                           type="color"
+                          list="folio-palette"
                           value={t.cells[r][c].fill ?? it.fill}
                           onChange={(e) => {
-                            const v = structuredClone(t);
-                            v.cells[r][c].fill = e.target.value;
-                            patch({ table: v });
+                            patch({
+                              table: formatCells(t, chosen, {
+                                fill: e.target.value,
+                              }),
+                            });
                           }}
                         />
                       </label>
@@ -303,16 +423,48 @@ export function Inspector({
                         <select
                           value={t.cells[r][c].align ?? it.align}
                           onChange={(e) => {
-                            const v = structuredClone(t);
-                            v.cells[r][c].align = e.target
-                              .value as Item["align"];
-                            patch({ table: v });
+                            patch({
+                              table: formatCells(t, chosen, {
+                                align: e.target.value as Item["align"],
+                              }),
+                            });
                           }}
                         >
                           <option value="left">Links</option>
                           <option value="center">Zentriert</option>
                           <option value="right">Rechts</option>
                         </select>
+                      </label>
+                      <label className="field">
+                        Zelltextfarbe
+                        <input
+                          type="color"
+                          list="folio-palette"
+                          value={t.cells[r][c].color ?? it.color}
+                          onChange={(e) =>
+                            patch({
+                              table: formatCells(t, chosen, {
+                                color: e.target.value,
+                              }),
+                            })
+                          }
+                        />
+                      </label>
+                      <label className="toggle">
+                        Zelltext fett
+                        <input
+                          type="checkbox"
+                          checked={
+                            t.cells[r][c].bold ?? (it.weight ?? 400) >= 700
+                          }
+                          onChange={(e) =>
+                            patch({
+                              table: formatCells(t, chosen, {
+                                bold: e.target.checked,
+                              }),
+                            })
+                          }
+                        />
                       </label>
                       <label className="field">
                         Schrift
@@ -344,6 +496,7 @@ export function Inspector({
                         Textfarbe
                         <input
                           type="color"
+                          list="folio-palette"
                           value={it.color}
                           onChange={(e) => patch({ color: e.target.value })}
                         />
@@ -352,6 +505,7 @@ export function Inspector({
                         Rahmenfarbe
                         <input
                           type="color"
+                          list="folio-palette"
                           value={it.stroke}
                           onChange={(e) => patch({ stroke: e.target.value })}
                         />
@@ -455,6 +609,7 @@ export function Inspector({
                         Textfarbe
                         <input
                           type="color"
+                          list="folio-palette"
                           value={it.color}
                           onChange={(e) => patch({ color: e.target.value })}
                         />
@@ -463,6 +618,7 @@ export function Inspector({
                         Textfläche
                         <input
                           type="color"
+                          list="folio-palette"
                           value={
                             it.fill === "transparent" ? "#ffffff" : it.fill
                           }
@@ -478,6 +634,7 @@ export function Inspector({
                       Strichfarbe
                       <input
                         type="color"
+                        list="folio-palette"
                         value={it.color}
                         onChange={(e) => patch({ color: e.target.value })}
                       />
@@ -516,6 +673,7 @@ export function Inspector({
                         }
                       />
                       <Swatches
+                        palette={design?.palette}
                         value={it.color}
                         set={(color) => patch({ color })}
                       />
@@ -622,6 +780,7 @@ export function Inspector({
                         Füllfarbe
                         <input
                           type="color"
+                          list="folio-palette"
                           value={it.fill}
                           onChange={(e) => patch({ fill: e.target.value })}
                         />
@@ -630,6 +789,7 @@ export function Inspector({
                         Rahmenfarbe
                         <input
                           type="color"
+                          list="folio-palette"
                           value={it.stroke ?? "#000000"}
                           onChange={(e) => patch({ stroke: e.target.value })}
                         />
@@ -699,6 +859,31 @@ export function Inspector({
                 </div>
               </fieldset>
             </details>
+            {count === 1 && (
+              <details className="options">
+                <summary>Folienlink{it.link ? " · aktiv" : ""}</summary>
+                <label className="field">
+                  Zielfolie
+                  <select
+                    aria-label="Zielfolie"
+                    disabled={it.locked}
+                    value={it.link ?? ""}
+                    onChange={(e) =>
+                      patch({ link: e.target.value || undefined })
+                    }
+                  >
+                    <option value="">Kein Link</option>
+                    {slides.map((sl, i) =>
+                      sl.id !== s.id || sl.id === it.link ? (
+                        <option key={sl.id} value={sl.id}>
+                          {i + 1} · {sl.name}
+                        </option>
+                      ) : null,
+                    )}
+                  </select>
+                </label>
+              </details>
+            )}
             <details className="options">
               <summary>Anordnen</summary>
               <LayerButtons locked={it.locked} act={action} />

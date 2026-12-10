@@ -1,6 +1,6 @@
 # Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 und 07 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 bis 08 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 
@@ -9,7 +9,7 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Lokal nutzbares, fachneutrales Studio, freie Materialien, ohne Pflichtkonto, Abonnement oder eigene Cloud | A | Produktivbuild startet offline, Bibliothek und Gestaltungsfreiheit sind lokal verfügbar. |
 | Bewusste Reduktion, verständliche Erstnutzung für Lehrkräfte | B | Kontextwerkzeuge, kurze Wege und Unterrichtsabläufe praktisch geprüft. Beobachtung neuer Lehrkräfte steht aus. |
 | Electron, React, TypeScript, trennbare Modell-, Medien-, Import-, Widget- und Speicherkomponenten | A | Zwei Speicherdienste und gemeinsame Ansichten im produktiven Build. Architektur und Dateigrenzen dokumentiert. |
-| Eigenständige Apple-Silicon-App, spätere Weitergabe, Windows-Option | B | ARM64-Bundle gebaut, ad hoc signiert und statisch geprüft. Start und Weitergabe auf Macs offen. Windows bleibt eine spätere Option. |
+| Eigenständige Apple-Silicon-App, spätere Weitergabe, Windows-Option | B | ARM64-Bundle gebaut, ad hoc signiert und statisch geprüft. Start auf dem lokalen M1 bestätigt. Weitergabe auf anderen Macs offen. Windows bleibt eine spätere Option. |
 | Genau Editor und eine Live-Präsentation, störungsfreier Standard, Plus/T, sofortige spontane Änderungen | A | Modusübergänge, ein-/ausblendbare Werkzeuge, vorhandene Elemente, neue Folien und Timer im laufenden Vortrag bedient. |
 | Live-Übernehmen, Verwerfen, getrennte Unterrichtsfassung, lokale Sitzung | A | Neue ID bei Kopie, Original nach Verwerfen unverändert, Revisionserhalt bei konkurrierender Änderung. Reale Wiederaufnahme und Modelltests. |
 | Referentenansicht im zweiten Fenster mit Notizen, Folien und verbundener Navigation | B | Eigenes Electron-Fenster geprüft. Physischer Beamer und Zwei-Monitor-Verhalten offen. |
@@ -17,7 +17,7 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Kompakte Kopfzeile, umbenennbarer Präsentationsname, entfallener Titelbereich, große unverzerrte Folie | A | Vier Fenstergrößen vermessen. Weder Folienformat noch Foliennummer werden rechts redundant angezeigt. |
 | Miniaturstreifen unten, Auswahlrahmen und Nummern, ohne Folientitel, Drag-and-drop, automatisches Nachführen, Plus, Duplizieren, Löschen, einklappen | A | Filmstreifen 76 px, Alternativzugänge im Kontextmenü, nachgeführte Auswahl in Editor- und Layouttest. |
 | Schmale rechte Leiste, integriertes Einfügen, kontextabhängige Gestaltung, vertikal scrollbar und einklappbar | A | 218 px bei regulärem Fenster, stabile Fläche beim Auswählen und vollständiges Einklappen im Layouttest. |
-| Ohne Auswahl nur Hintergrund und Einfügen. Grafischer Farbwähler, Palette und Hintergrundbild, ohne Hex-Eingaben und technische Pflichteinstellungen | A | Farbpalette, Bild und Vorschau im Layouttest. 16:9 bei Neuanlage, importierte 4:3-Projekte proportional. |
+| Ohne Auswahl Hintergrund, Einfügen und einklappbare Präsentationsvorgaben. Grafischer Farbwähler, Palette und Hintergrundbild, ohne Hex-Eingaben und technische Pflichteinstellungen | A | Farbpalette, Bild und Vorschau im Layouttest. 16:9 bei Neuanlage, importierte 4:3-Projekte proportional. |
 | Ausrichtungshilfen als Voreinstellung, kompakte Bedienflächen, Maus, Tastatur, Smartboard | B | Einrasten, Positionseingabe, Tastatur, simulierte Touch-Gesten. Physische Treffgenauigkeit und Schreibkomfort offen. |
 | Individuelle vier Ebenenbefehle zentral für lokale/globale Elemente, Kontext und Eigenschaften, kein separater Ebenenbereich | A | Gruppenreihenfolge, Ebenenwechsel, Erhalt nach Öffnen, Live und gerasterte PDF-Pixel geprüft. Spätere Elementtypen übernehmen das Modell. |
 | Formen, Text, Bilder, PDF und Countdown frei verschieben und skalieren, drehen, Deckkraft, sperren, verstecken und zurückholen | B | Praktische Überlagerung, Zugriff auf verdeckte Objekte, Entsperren, sichtbar machen, Größe und Position geprüft. Vollständiges Gesten-/Rotationstableau am Smartboard offen. |
@@ -54,7 +54,7 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Digitale Tafel, Zeichnen auf Medien/PDF, Stift, Marker, Radierer, Laser, Abdeckungen, Aufdecklösungen und Einblendungen | B | Gemeinsames Ebenenmodell im Editor und in der Live-Präsentation umgesetzt. Belege und offene Geräteabnahme siehe Runde 05. |
 | Tabellen und verbundene Darstellungen | B | Bearbeitbare Tabelle, Linie und Pfeil mit stabilen Ankern. Native Unterrichtsfassung, Übertragung und PDF geprüft. |
 | Diagramme, Koordinaten, Zeitstrahlen und Formeln | E | Bedarf im Unterricht vor einer Spezialisierung prüfen. |
-| Karten, Zuordnung, Lückentext, Bildvergleich, variable Unterrichtsstrukturen und eigene Vorlagen | E | Didaktische Erweiterungen nach Stabilisierung des Fundaments. |
+| Karten, Zuordnung, Lückentext, Bildvergleich, weitere variable Unterrichtsstrukturen | E | Didaktische Erweiterungen nach Stabilisierung des Fundaments. |
 | Uhr/Stoppuhr, Arbeitsampel, Sozialform, Namensauswahl, Gruppen, QR, Lautstärke und Arbeitsphasen | E | Künftige Unterrichtswerkzeuge; diese Runde stabilisiert den Countdown. |
 | Lokale Audio- und Videodateien | B | Nativer gestreamter Import und Wiedergabe auf dem M1. Der praktische Geräte- und Codecvergleich auf iPad steht aus. |
 | GIF, zusätzliche Webinhalte, PowerPoint, Schüler-/Lösungsfassungen und Handouts | E | Weitere Importadapter und Ausgaben sind im Entwicklungsplan erfasst. |
@@ -64,7 +64,7 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Fehlende bekannte Projekte, beschädigter Nachfolger, kalter Start, ausdrückliche Löschung und vollständige Sicherung | A | Alle 17 bisherigen und neun zusätzlichen unabhängigen Dateisystemtests. Zusätzliche Tests für Wiederstart, Lieferreihenfolge und ausbleibende Wiederveröffentlichung. |
 | Kanonische Dokument-, Zweig- und Revisionsreferenzen | B | Repliken, Sitzung, letzter Zugriff, Favorit und Ordner wurden auf getrennten Dateibäumen geprüft. Erprobung auf zwei realen Macs mit Synchronisationsdienst steht aus. |
 | Zwischenablage, Projektkopien, Mehrfachauswahl, Gestaltungsvorgaben und Formatübertragung | C | Bildzwischenablage, Objekt- und Folienkopien sowie Formatübertragung sind nutzbar. Präsentationsweite Gestaltungsvorgaben stehen aus. |
-| Bildschirm ausblenden, Fernbedienung, interne Folienlinks, Ressourcenprüfung und Einblendreihenfolge | C | Verdunklung, Ressourcenprüfung, Einblendungen und kompatible Navigationstasten sind verfügbar. Physische Fernbedienung und interne Links stehen aus. |
+| Bildschirm ausblenden, Fernbedienung, interne Folienlinks, Ressourcenprüfung und Einblendreihenfolge | C | Verdunklung, Ressourcenprüfung, Einblendungen und kompatible Navigationstasten sind verfügbar. Interne Links im nativen Live-Modus und SCORM-Pilot geprüft. Physische Fernbedienung offen. |
 
 ## Runde 04 · Stabilisierung und Vorbereitung
 
@@ -122,3 +122,16 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Intelligente Linien und Pfeile | B | Freie und gebundene Enden, zwei Routen, wählbare Pfeilspitzen, gemeinsame Objektbearbeitung. Zielbewegung samt Vorschau, Löschen, interne Referenzen, Folientransfer und Undo/Redo geprüft. |
 | SCORM und iPad | B | Paket mit lokalen Medien, Tabelle und gebundenem Pfeil. Geräteabnahme auf verwaltetem Schul-iPad und im tatsächlichen itslearning offen. |
 | Verteilung und Geräte | B | arm64-Entwicklungsbuild auf dem M1, ad hoc signiert. Keine Notarisierung. Externer Beamer, USB-Geräte und physisches Trackpad im Unterricht offen. |
+
+## Runde 08
+
+| Anforderung | Status | Nachweis oder Grenze |
+| --- | --- | --- |
+| Direkte Tabellenbedienung | A | Ab ausgewählter Tabelle ein Zug für eine Trennlinie, ein Klick zum Einfügen und zwei zum Löschen. Bereichsformatierung, alle acht äußeren Griffe, Drehung, Direkttext, Tastaturnavigation, Undo und Live-Bearbeitung nativ geprüft. |
+| Stabile Aktualisierung | A | Signaturgeprüfte arm64-App am festen Pfad, Finder-Alias und getrennter Profilwechseltest. |
+| Mehrzeilige Tabellenübernahme | B | Reproduzierbare HTML- und TSV-Daten über die macOS-Zwischenablage. Zelltext, Sonderzeichen, Leerfelder, Zielstil und Undo/Redo geprüft. Kein installiertes Excel. |
+| Präsentationsvorgaben | A | Projektbezogene Schrift, Farben, Palette, Hintergrund und Formkontur. Neuanlage und ausdrückliche Übertragung samt Undo geprüft. |
+| Persönliche Folienvorlagen | A | Kontextmenü, Kategorien, Umbenennen, Aktualisieren und Löschen. Bearbeitbare Kopie mit unabhängigem Inhalt nach Neustart. HTML, 96-MiB-Audio und gebundene Formen gemeinsam in 4:3 übertragen. |
+| Interne Folienlinks | A | Objektbezogene stabile Ziele, sichere Behandlung gelöschter und nicht mitkopierter Ziele. Eigener Live-Auslöser im nativen Programm und im SCORM-Pilot. |
+| App-Icon | B | Gemeinsame Vektordatei, zehn native Iconvarianten, Bundle und Browser-Favicon. macOS liefert das Leinwandmotiv für Datei und laufendes Programm. Manuelle Sichtabnahme von Dock und Programmwechsler offen. |
+| Geräte- und Unterrichtsabnahme | B | Lokale automatisierte Bedienung auf dem M1. Physischer Finder-Drop, erneute reale Kameraabnahme und schulisches itslearning bleiben gesondert. |

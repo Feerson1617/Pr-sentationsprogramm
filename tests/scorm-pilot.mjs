@@ -70,7 +70,10 @@ try {
   await page.goto("http://127.0.0.1:" + server.address().port + "/lms");
   const sco = page.frameLocator("[title=SCORM]");
   await sco.locator(".studio.live").waitFor();
-  await sco.getByTitle("Nächste Folie").tap();
+  await sco.locator(".paper .slide-link").tap();
+  console.log(
+    "PASS Interner Folienlink über Touch im eingebetteten SCO ausgelöst.",
+  );
   const activity = sco.frameLocator('[title="Kontrast untersuchen"]');
   await framePress(page, activity.locator("#wechsel"), true);
   await activity.getByText("Dunkel", { exact: true }).waitFor();
@@ -107,8 +110,8 @@ try {
     () => document.querySelector(".paper audio")?.currentTime > 0,
   );
   await sco.locator(".paper [role=cell]").first().dblclick();
-  await sco.getByLabel("Zelltext").fill("Messung");
-  await sco.getByLabel("Zelltext").press("Enter");
+  await sco.getByLabel("Zelltext", { exact: true }).fill("Messung");
+  await sco.getByLabel("Zelltext", { exact: true }).press("Enter");
   await sco
     .locator(".paper [role=cell]")
     .filter({ hasText: "Messung" })

@@ -32,7 +32,7 @@ import { Application } from "./Application";
 import { useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LockKeyhole } from "lucide-react";
+import { Link2, LockKeyhole } from "lucide-react";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
 import { cleanHTML } from "./storage";
 
@@ -211,6 +211,7 @@ export function SlideSurface({
   operate,
   applications,
   boardInput,
+  onLink,
   tableControls,
   camera,
   step,
@@ -226,6 +227,7 @@ export function SlideSurface({
     blanked?: boolean;
     session?: number;
   };
+  onLink?: (id: string) => void;
   tableControls?: TableControls;
   camera?: { session: number; adopt: (it: Item, data: string) => void };
   step?: number;
@@ -583,6 +585,12 @@ export function SlideSurface({
                   />
                 ) : it.kind === "table" ? (
                   <TableElement
+                    palette={doc.design?.palette}
+                    selected={
+                      edit
+                        ? selected && edit.selected.length === 1
+                        : tableControls?.cell?.id === it.id
+                    }
                     it={it}
                     controls={boardInput ? undefined : tableControls}
                   />
@@ -652,11 +660,36 @@ export function SlideSurface({
                   />
                 )}
               </div>
+              {it.link && onLink && !edit && !boardInput && (
+                <button
+                  className="slide-link"
+                  title={
+                    "Springen zu Folie " +
+                    (doc.slides.findIndex((sl) => sl.id === it.link) + 1) +
+                    " · " +
+                    (doc.slides.find((sl) => sl.id === it.link)?.name ||
+                      "Ohne Titel")
+                  }
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLink(it.link!);
+                  }}
+                >
+                  <Link2 />
+                </button>
+              )}
               {(it.app || it.kind === "table") &&
                 edit &&
                 applications?.tools && (
                   <button
                     className="app-grip"
+                    style={
+                      it.kind === "table" && it.y < 55
+                        ? { bottom: "auto", top: 0, right: 0 }
+                        : undefined
+                    }
                     title={
                       "Auswählen oder verschieben · " +
                       (it.app?.name ?? "Tabelle")

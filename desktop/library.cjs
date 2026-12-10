@@ -525,9 +525,10 @@ class LibraryStore {
     if (this.lazy && result.entries.length) {
       const chosen =
         result.entries.find(
-          (e) => e.doc.id === (session.live?.doc?.id ?? active),
-        ) ?? result.entries[0];
-      if (chosen.deferred)
+          (e) =>
+            !e.doc.template && e.doc.id === (session.live?.doc?.id ?? active),
+        ) ?? result.entries.find((e) => !e.doc.template);
+      if (chosen?.deferred)
         result.entries[result.entries.indexOf(chosen)] = await this.project(
           chosen.doc.id,
           chosen.deferred.key,

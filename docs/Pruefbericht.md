@@ -1,4 +1,62 @@
-# Prüfbericht zu Folio 0.7.0
+# Prüfbericht zu Folio 0.8.0
+
+## Entwicklungsrunde 08 auf dem MacBook Air M1
+
+Ausgangspunkt war der unabhängig teilgeprüfte Commit `cf57b1a18cb83e986e78a2e4d4774ec32562f2a4`. Der vollständige Liefercommit steht in der `COMMIT.txt` jedes Archivs. Die folgenden Prüfungen wurden von der Entwicklung auf macOS 27.2.1 mit Node 24.21.0 und Electron 42.11.18 für arm64 ausgeführt. Die persönlichen Materialien und Einstellungen wurden für keinen Test verwendet.
+
+### Bedienungswege im laufenden Programm
+
+Ausgangspunkt war eine bereits ausgewählte Tabelle im nativen Editor. Gezählt wurden die im Electron-Fenster eingegangenen Pointer- und Klickereignisse. Beim Ziehen wurden Beginn, Zwischenstand und Ergebnis geprüft. Die Touch-Ereignisse kamen aus Chromiums Eingabeschnittstelle. Für den automatisierten Mauszug wurde das Testfenster kurz ausgeblendet, um eine Unterbrechung durch den physischen Mauszeiger zu vermeiden.
+
+| Vorgang | Gemessen |
+| --- | --- |
+| Innere Spaltengrenze mit der Maus verschieben | 1 Zug |
+| Innere Zeilengrenze mit Touch verschieben | 1 Zug |
+| Zeile oder Spalte zwischen zwei vorhandenen einfügen | je 1 Klick |
+| Zeile oder Spalte über Randmarke und Kontextmenü löschen | je 2 Klicks |
+| In eine ausgewählte Zelle tippen | 0 zusätzliche Klicks |
+| Bestehenden Zelltext mit der Maus bearbeiten | 1 Doppelklick |
+
+Die Trennlinien änderten nur benachbarte Größen. Außenmaße und Schrift blieben erhalten. Wiederholt wurden die Prüfung der acht äußeren Griffe und ein Zug in der gedrehten Tabelle. Weitere Prüfungen umfassten Bereichsauswahl, Formatieren, Duplizieren, Verteilen, Zellnavigation und Undo/Redo einschließlich Live-Bearbeitung. Die [Bedienungsübersicht](Bedienung.md) erfasst auch Foliennavigation, Gruppierung, Bibliothek, Gestaltung, Export und Live-Werkzeuge. Einfügen einer Standardtabelle und Übertragen der Präsentationsvorgaben benötigen jeweils einen Klick. Präzise Zahlenwerte und abweichende Tabellenanfangsmaße sind weiter erreichbar.
+
+### Zwischenablage, Vorlagen und Folienlinks
+
+Der Test verwendete die tatsächliche macOS-Zwischenablage mit reproduzierbaren HTML- und TSV-Daten. Er prüfte Zeilenumbrüche innerhalb einer Zelle, geschützte Tabs, Anführungszeichen, leere Zellen, Umlaute und Einfügen in eine bestehende Tabelle mit Erhalt der Zielformatierung. Ein Undo nahm die ganze Einfügung zurück. Ein Kopiervorgang aus einer laufenden Excel-Installation wurde nicht geprüft.
+
+Die native Prüfung speicherte eine Folie mit gebundenen Formen, Tabelle, interaktiver HTML-Anwendung und 96 MiB PCM-Audio über das Folienkontextmenü als Vorlage. In einer zweiten Präsentation mit anderem Seitenverhältnis ließen sich die Kopie ändern, die Anwendung bedienen und das Audio abspielen. Die gespeicherte Vorlage und das Quellprojekt blieben unabhängig. Umbenennen, Kategorien, Aktualisieren, Löschen, Neustart und die Aufnahme der Vorlagenressourcen in die Gesamtsicherung wurden geprüft. Präsentationsvorgaben für neue Objekte sowie die ausdrücklich ausgelöste Übertragung auf den Bestand ließen sich nachvollziehen und rückgängig machen.
+
+Die Prüfungen der Folienlinks umfassten Umordnen, Umbenennen, Entfernen der Zielfolie und das Übertragen zwischen Dokumenten. Native Live-Ansicht und SCORM-Pilot lösten den Sprung über das Linksymbol aus. Die Bedienung eingebetteter Inhalte blieb möglich.
+
+### Regressionen und Materialbibliothek
+
+210 lokale Modell- und Dateisystemtests bestanden. Aus dem älteren unabhängigen Archiv zu `f8e1fe0b` wurden 157 Testfälle und sechs Signalisierungstests erneut ausgeführt. Der PDF-Kompositor erhielt alle 868 geprüften dunklen Schriftpixel seiner Markerreferenz. Die Zahlen beziehen sich auf getrennte, teilweise überlappende Prüfsammlungen. Die im Auftrag genannten 25 bestandenen Fälle zu `cf57b1a1` sind ein früherer Fremdbefund. Das optionale zusätzliche Prüfarchiv lag für diese Runde nicht vor.
+
+Die Laufzeitprüfungen deckten unter anderem Gruppen und alle acht Griffe, magnetische Ausrichtung, Timer im laufenden Countdown, Medienwiedergabe, gebundene Verbindungen, Tafel, Referentenansicht, Projektwechsel, Dateiablage, Vektor-PDF, Versionswiederherstellung und Kamera mit synthetischem Eingang ab. Bei der Dateiablage wurden echte Dateien über native Chromium-Eingabeereignisse übergeben. Die Sicherung und Wiederherstellung der 96-MiB-Audiodatei wurde bytegenau verglichen. Zwei Einfügungen verwendeten denselben Blob, die Projektbeschreibung belegte 935 Byte.
+
+| Bibliotheksvergleich, je ein Lauf mit 248 Präsentationen und denselben 72.960.504 Byte Eingangsdaten | 0.7 | 0.8 |
+| --- | ---: | ---: |
+| Erster Start mit Katalogaufbau | 9.286 ms | 8.477 ms |
+| Start mit vorhandenem Katalog | 1.139 ms | 1.055 ms |
+| Bibliothek öffnen | 125 ms | 116 ms |
+| Suchen | 34 ms | 38 ms |
+| Großes Projekt öffnen | 1.007 ms | 949 ms |
+| Projekt wechseln | 242 ms | 237 ms |
+| Autosave abschließen | 383 ms | 364 ms |
+| Arbeitssatz nach Warmstart | 423 MiB | 423 MiB |
+| Arbeitssatz bei geöffnetem großen Projekt | 783 MiB | 828 MiB |
+
+Die gemessenen Bytezahlen für Bibliothek und Versionsbestand waren in beiden Läufen gleich. Die Suchzeit und der Arbeitssatz beim großen geöffneten Projekt lagen im 0.8-Lauf höher. Die Einzelmessungen erlauben keine Aussage über Langzeitverbrauch oder statistisch belastbare Geschwindigkeitsunterschiede. Die Vorlagenansicht lädt ihre Einträge erst beim Öffnen.
+
+### Native App, Aktualisierung und Prüfgrenzen
+
+Der Abschlussbefehl prüfte Architektur und Signatur und erneuerte die App an `release/Folio-darwin-arm64/Folio.app` sowie den Finder-Alias **Folio – Entwicklung** auf dem Desktop. Der Alias ließ sich über LaunchServices öffnen. Im isolierten Profil waren Editor, Live-Modus und Speichern funktionsfähig. Ein eigener Test führte eine 0.7- und anschließend eine 0.8-App auf derselben Testbibliothek aus. Aktive Präsentation, bearbeiteter Inhalt, Ordner, Favoriten, Materialpfad und lokaler Einstellungswert blieben erhalten. Die ursprüngliche Materialdatei war bytegleich.
+
+Das neue Leinwandsymbol liegt in zehn macOS-Iconvarianten von 16 bis 1024 Pixeln vor. Die von macOS gelieferten Bilder für Finder und laufendes Programm wurden mit dem Bundle verglichen und visuell geprüft. Dock und Programmwechsel wurden über das Symbol der laufenden regulären App technisch geprüft. Eine persönliche Sichtkontrolle direkt im Dock und beim Drücken von ⌘-Tab steht aus.
+
+Offen bleiben die unabhängige grafische Abnahme durch die Lehrkraft, der physische Finder-Drag, Bedienung am echten Touchgerät oder Smartboard, externe Kamera und Projektion sowie itslearning auf dem Schul-iPad. In Runde 08 wurden keine neuen Aufnahmen der eingebauten Kamera erstellt. Das frühere Hardwareergebnis ist unten dokumentiert. Die Entwicklungs-App ist ad hoc signiert und nicht notarisiert.
+
+## Historischer Prüfbericht zu Folio 0.7.0
+
 
 ## Messbedingungen für Runde 07
 

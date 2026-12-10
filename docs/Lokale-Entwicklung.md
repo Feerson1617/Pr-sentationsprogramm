@@ -37,3 +37,9 @@ npm run test:scorm -- "release/pakete/Folio_SCORM_Pilot_$(git rev-parse --short=
 Der direkte Node-Aufruf für den Mobilprototyp erhält den Suchpfad für das lokal installierte libqrencode. Nach Änderungen an Rendererdateien vor den Desktop- und SCORM-Tests den Produktionsbuild erneuern. Der echte Kameratest ist getrennt von den automatisierten Tests und aktiviert nach ausdrücklicher Freigabe ausschließlich den gewählten eingebauten Eingang. Für normale Regressionen `npm run test:dokumentenkamera` mit synthetischer Kamera verwenden.
 
 Die Geräteergebnisse und offenen physischen Prüfungen stehen im [Prüfbericht](Pruefbericht.md). Die vier Lieferarchive sind anhand ihrer vollständigen Commit-Kennung und der enthaltenen Laufzeitprotokolle zuzuordnen. Das Browserpaket besitzt zusätzlich ein SHA-256-Manifest für den gesamten Build.
+
+## Fester Startpunkt für Entwicklungsrunden
+
+Am Ende einer Entwicklungsrunde auf diesem Mac `npm run mac:entwicklung` ausführen. Das Skript baut die native arm64-App zunächst unter `release/.entwicklung-…`, prüft Signatur und Architektur und tauscht das Bundle am festen Pfad `release/Folio-darwin-arm64/Folio.app` aus. Eine noch laufende App an diesem Pfad muss vorher regulär geschlossen werden. Ein erfolgreicher Abschluss aktualisiert **Folio – Entwicklung** auf dem Desktop als echten Finder-Alias. Künftige Runden verwenden denselben Pfad und Aliasnamen. Eine dort bereits vorhandene fremde Datei wird nicht ersetzt.
+
+Der Bundle-Identifier bleibt `de.folio.unterricht`. Materialordner, seine Auswahl in `material.json` und das Electron-Benutzerprofil liegen außerhalb des Bundles und werden vom Aktualisierungsskript nicht geöffnet. Die native Prüfung verwendet getrennte Testprofile. Für einen isolierten Wechseltest `node tests/mac-update.mjs ALTE.app NEUE.app` ausführen.

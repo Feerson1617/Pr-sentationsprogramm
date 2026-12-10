@@ -1,131 +1,337 @@
-import { useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { Item } from "./model";
-import { cellTextLimit, pasteCells, type TableData } from "./table";
-export type CellSelection = { id: string; r: number; c: number };
+import {
+  cellTextLimit,
+  clipboardCells,
+  pasteCells,
+  type TableData,
+} from "./table";
+import { inRange, type Axis, type CellRange } from "./table-edit";
+import { TableEdges } from "./TableEdges";
+export type CellSelection = CellRange;
 export interface TableControls {
   cell: CellSelection | null;
-  select: (id: string, r: number, c: number) => void;
+  select: (
+    id: string,
+    r: number,
+    c: number,
+    range?: Partial<CellRange>,
+  ) => void;
   save: (id: string, table: TableData) => void;
   report: (message: unknown) => void;
 }
 export function TableElement({
   it,
   controls,
+  selected = false,
+  palette,
 }: {
   it: Item;
   controls?: TableControls;
+  selected?: boolean;
+  palette?: string[];
 }) {
-  const t = it.table!,
+  const original = it.table!,
+    grid = useRef<HTMLDivElement>(null),
     [editing, setEditing] = useState(""),
-    [draft, setDraft] = useState("");
-  const writable = controls && !it.locked;
+    [draft, setDraft] = useState(""),
+    editingKey = useRef(""),
+    selectText = useRef(true),
+    cellDrag = useRef<{ r: number; c: number; id: number } | null>(null);
+  const t = original;
+  const preview = useCallback(
+    (draft: { axis: Axis; weights: number[] } | null) => {
+      const el = grid.current;
+      if (!el) return;
+      for (const axis of ["rows", "cols"] as const) {
+        const weights = draft?.axis === axis ? draft.weights : original[axis];
+        el.style[axis === "rows" ? "gridTemplateRows" : "gridTemplateColumns"] =
+          weights.map((n) => "minmax(0," + n + "fr)").join(" ");
+      }
+    },
+    [original],
+  );
+  const writable = controls && !it.locked,
+    current = controls?.cell?.id === it.id ? controls.cell : null;
+  const sel = {
+    ...current,
+    id: it.id,
+    r: Math.min(current?.r ?? 0, t.rows.length - 1),
+    c: Math.min(current?.c ?? 0, t.cols.length - 1),
+  };
+  useEffect(() => {
+    if (!selected) preview(null);
+  }, [selected, preview]);
+  const keyFor = (r: number, c: number) => r + "-" + c;
+  function focus(r: number, c: number) {
+    grid.current
+      ?.querySelector<HTMLElement>('[data-cell="' + keyFor(r, c) + '"]')
+      ?.focus({ preventScroll: true });
+  }
+  function choose(r: number, c: number, extend = false) {
+    const anchor = extend
+      ? (sel.anchor ?? ([sel.r, sel.c] as [number, number]))
+      : undefined;
+    controls?.select(it.id, r, c, { anchor });
+  }
+  function start(r: number, c: number, value: string, replace = false) {
+    choose(r, c);
+    selectText.current = !replace;
+    editingKey.current = keyFor(r, c);
+    setDraft(value);
+    setEditing(editingKey.current);
+  }
+  function finish(r: number, c: number, value: string, commit = true) {
+    if (editingKey.current !== keyFor(r, c)) return;
+    editingKey.current = "";
+    setEditing("");
+    if (writable && commit && value !== original.cells[r][c].text) {
+      const next = structuredClone(original);
+      next.cells[r][c].text = value;
+      controls!.save(it.id, next);
+    }
+  }
+  function travel(e: KeyboardEvent, r: number, c: number, fromEditor = false) {
+    let y = r,
+      x = c;
+    if (e.key === "Tab") {
+      const n = r * t.cols.length + c + (e.shiftKey ? -1 : 1);
+      if (n < 0 || n >= t.rows.length * t.cols.length) return false;
+      y = Math.floor(n / t.cols.length);
+      x = n % t.cols.length;
+    } else if (!fromEditor && e.key.startsWith("Arrow")) {
+      if (e.key === "ArrowLeft") x--;
+      else if (e.key === "ArrowRight") x++;
+      else if (e.key === "ArrowUp") y--;
+      else if (e.key === "ArrowDown") y++;
+      x = Math.max(0, Math.min(x, t.cols.length - 1));
+      y = Math.max(0, Math.min(y, t.rows.length - 1));
+    } else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (fromEditor) finish(r, c, draft);
+    choose(y, x, e.shiftKey && e.key !== "Tab");
+    focus(y, x);
+    return true;
+  }
   return (
-    <div
-      className="folio-table"
-      role="table"
-      style={{
-        gridTemplateRows: t.rows.map((n) => "minmax(0," + n + "fr)").join(" "),
-        gridTemplateColumns: t.cols
-          .map((n) => "minmax(0," + n + "fr)")
-          .join(" "),
-        fontFamily: it.font,
-        fontWeight: it.weight,
-        fontSize: it.size,
-        color: it.color,
-        background: it.stroke,
-        gap: it.strokeWidth,
-        padding: it.strokeWidth,
-      }}
-    >
-      {t.cells.map((row, r) =>
-        row.map((cell, c) => {
-          const key = r + "-" + c,
-            selected =
-              writable &&
-              controls.cell?.id === it.id &&
-              controls.cell.r === r &&
-              controls.cell.c === c;
-          function finish(value: string) {
-            if (writable && value !== cell.text) {
-              const next = structuredClone(t);
-              next.cells[r][c].text = value;
-              controls.save(it.id, next);
-            }
-            setEditing("");
-          }
-          return (
-            <div
-              key={key}
-              role="cell"
-              aria-label={"Zeile " + (r + 1) + ", Spalte " + (c + 1)}
-              tabIndex={writable ? 0 : undefined}
-              className={selected ? "table-cell current" : "table-cell"}
-              style={{
-                background: cell.fill ?? it.fill,
-                textAlign: cell.align ?? it.align,
-              }}
-              onPointerDown={(e) => {
-                if (writable) {
-                  e.stopPropagation();
-                  controls.select(it.id, r, c);
+    <div className="table-object">
+      <div
+        className="folio-table"
+        role="table"
+        ref={grid}
+        style={{
+          gridTemplateRows: t.rows
+            .map((n) => "minmax(0," + n + "fr)")
+            .join(" "),
+          gridTemplateColumns: t.cols
+            .map((n) => "minmax(0," + n + "fr)")
+            .join(" "),
+          fontFamily: it.font,
+          fontWeight: it.weight,
+          fontSize: it.size,
+          color: it.color,
+          background: it.stroke,
+          gap: it.strokeWidth,
+          padding: it.strokeWidth,
+        }}
+      >
+        {t.cells.map((row, r) =>
+          row.map((cell, c) => {
+            const key = keyFor(r, c),
+              active = writable && current && inRange(current, r, c);
+            return (
+              <div
+                key={key}
+                role="cell"
+                aria-label={"Zeile " + (r + 1) + ", Spalte " + (c + 1)}
+                data-cell={key}
+                tabIndex={
+                  writable ? (r === sel.r && c === sel.c ? 0 : -1) : undefined
                 }
-              }}
-              onDoubleClick={(e) => {
-                if (writable) {
-                  e.stopPropagation();
-                  setDraft(cell.text);
-                  setEditing(key);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (!writable || editing === key) return;
-                if (e.key === "Enter" || e.key === "F2") {
+                className={active ? "table-cell current" : "table-cell"}
+                style={{
+                  background: cell.fill ?? it.fill,
+                  textAlign: cell.align ?? it.align,
+                  color: cell.color,
+                  fontWeight:
+                    cell.bold === undefined ? undefined : cell.bold ? 700 : 400,
+                }}
+                onPointerDown={(e) => {
+                  if (writable && e.button === 0) {
+                    e.stopPropagation();
+                    if (editing === key) return;
+                    if ((e.ctrlKey || e.metaKey) && current) {
+                      const keys = t.cells.flatMap((row, ri) =>
+                        row.flatMap((_, ci) =>
+                          inRange(current, ri, ci) ? [keyFor(ri, ci)] : [],
+                        ),
+                      );
+                      controls.select(it.id, r, c, {
+                        cells:
+                          keys.includes(key) && keys.length > 1
+                            ? keys.filter((k) => k !== key)
+                            : [...new Set([...keys, key])],
+                      });
+                    } else {
+                      choose(r, c, e.shiftKey);
+                      cellDrag.current = {
+                        r: e.shiftKey ? (sel.anchor?.[0] ?? sel.r) : r,
+                        c: e.shiftKey ? (sel.anchor?.[1] ?? sel.c) : c,
+                        id: e.pointerId,
+                      };
+                    }
+                  }
+                }}
+                onPointerMove={(e) => {
+                  const drag = cellDrag.current;
+                  if (
+                    !writable ||
+                    !drag ||
+                    drag.id !== e.pointerId ||
+                    e.buttons !== 1
+                  )
+                    return;
+                  const hit = document
+                    .elementFromPoint(e.clientX, e.clientY)
+                    ?.closest<HTMLElement>("[data-cell]");
+                  if (!hit || !grid.current?.contains(hit)) return;
+                  const [y, x] = hit.dataset.cell!.split("-").map(Number);
+                  if (y === sel.r && x === sel.c) return;
+                  controls.select(it.id, y, x, { anchor: [drag.r, drag.c] });
+                }}
+                onPointerUp={() => {
+                  cellDrag.current = null;
+                }}
+                onPointerCancel={() => {
+                  cellDrag.current = null;
+                }}
+                onDoubleClick={(e) => {
+                  if (writable && editing !== key) {
+                    e.stopPropagation();
+                    start(r, c, cell.text);
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    !writable ||
+                    editing === key ||
+                    e.metaKey ||
+                    e.ctrlKey ||
+                    e.altKey ||
+                    e.nativeEvent.isComposing
+                  )
+                    return;
+                  if (travel(e, r, c)) return;
+                  if (e.key === "Enter" || e.key === "F2") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    start(r, c, cell.text);
+                  } else if (e.key === "Delete" || e.key === "Backspace") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const next = structuredClone(original);
+                    next.cells.forEach((row, ri) =>
+                      row.forEach((v, ci) => {
+                        if (inRange(sel, ri, ci)) v.text = "";
+                      }),
+                    );
+                    controls.save(it.id, next);
+                  } else if ([...e.key].length === 1) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    start(r, c, e.key, true);
+                  }
+                }}
+                onPaste={(e) => {
+                  if (!writable) return;
+                  const value = e.clipboardData.getData("text/plain"),
+                    html = e.clipboardData.getData("text/html"),
+                    structured = /<table[\s>]/i.test(html);
+                  if (
+                    !structured &&
+                    !e.clipboardData.types.includes("text/plain")
+                  )
+                    return;
+                  if (
+                    editing === key &&
+                    !structured &&
+                    !value.includes("\t") &&
+                    !(/^".*"[\r\n]*$/s.test(value) && /[\r\n]/.test(value))
+                  )
+                    return;
                   e.preventDefault();
                   e.stopPropagation();
-                  setDraft(cell.text);
-                  setEditing(key);
-                }
-              }}
-              onPaste={(e) => {
-                if (!writable) return;
-                const value = e.clipboardData.getData("text/plain");
-                if (editing === key && !/[\t\n\r]/.test(value)) return;
-                e.preventDefault();
-                e.stopPropagation();
-                try {
-                  controls.save(it.id, pasteCells(t, r, c, value));
-                  setEditing("");
-                } catch (err) {
-                  controls.report(err);
-                }
-              }}
-            >
-              {editing === key && writable ? (
-                <textarea
-                  aria-label="Zelltext"
-                  autoFocus
-                  maxLength={cellTextLimit}
-                  value={draft}
-                  onFocus={(e) => e.target.select()}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onBlur={(e) => finish(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    e.stopPropagation();
-                    if (e.key === "Escape") {
-                      e.preventDefault();
-                      setEditing("");
-                    } else if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      finish(draft);
-                    }
-                  }}
-                />
-              ) : (
-                cell.text
-              )}
-            </div>
-          );
-        }),
+                  try {
+                    const next = pasteCells(
+                      original,
+                      r,
+                      c,
+                      clipboardCells(value, html),
+                    );
+                    editingKey.current = "";
+                    setEditing("");
+                    controls.save(it.id, next);
+                    focus(r, c);
+                  } catch (err) {
+                    controls.report(err);
+                  }
+                }}
+              >
+                {editing === key && writable ? (
+                  <textarea
+                    autoFocus
+                    aria-label="Zelltext"
+                    maxLength={cellTextLimit}
+                    value={draft}
+                    onFocus={(e) => {
+                      if (selectText.current) e.target.select();
+                      else
+                        e.target.setSelectionRange(
+                          e.target.value.length,
+                          e.target.value.length,
+                        );
+                    }}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onBlur={(e) => finish(r, c, e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      e.stopPropagation();
+                      if (e.nativeEvent.isComposing) return;
+                      if (travel(e, r, c, true)) return;
+                      if (
+                        e.key === "Escape" ||
+                        (e.key === "Enter" && !e.shiftKey)
+                      ) {
+                        e.preventDefault();
+                        finish(r, c, draft, e.key !== "Escape");
+                        focus(r, c);
+                      }
+                    }}
+                  />
+                ) : (
+                  cell.text
+                )}
+              </div>
+            );
+          }),
+        )}
+      </div>
+      {writable && selected && (
+        <TableEdges
+          palette={palette}
+          it={it}
+          t={t}
+          selection={sel}
+          select={(s) => controls.select(it.id, s.r, s.c, s)}
+          preview={preview}
+          save={(t) => controls.save(it.id, t)}
+        />
       )}
     </div>
   );

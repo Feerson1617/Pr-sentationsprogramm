@@ -120,8 +120,33 @@ export async function cover(doc: Doc) {
           c.beginPath();
           c.rect(x, y, w, h);
           c.clip();
-          c.fillStyle = it.color;
-          c.fillText(cell.text, x + 4, y + 2, Math.max(1, w - 8));
+          c.fillStyle = cell.color ?? it.color;
+          c.font =
+            (cell.bold === undefined
+              ? (it.weight ?? 400)
+              : cell.bold
+                ? 700
+                : 400) +
+            " " +
+            (it.size ?? 26) +
+            "px " +
+            JSON.stringify(it.font);
+          c.textAlign = cell.align ?? it.align ?? "left";
+          cell.text
+            .split("\n")
+            .forEach((line, n) =>
+              c.fillText(
+                line,
+                x +
+                  (c.textAlign === "center"
+                    ? w / 2
+                    : c.textAlign === "right"
+                      ? w - 4
+                      : 4),
+                y + 2 + n * (it.size ?? 26) * 1.15,
+                Math.max(1, w - 8),
+              ),
+            );
           c.restore();
           x += w;
         });

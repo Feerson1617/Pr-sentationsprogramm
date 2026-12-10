@@ -1,7 +1,7 @@
 {
   "name": "folio-unterricht",
   "productName": "Folio",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Lokales Präsentationsstudio für den Unterricht",
   "main": "desktop/main.cjs",
@@ -33,7 +33,10 @@
     "test:dokumentenkamera": "node tests/dokumentenkamera-desktop.mjs",
     "test:medien": "node tests/medien-desktop.mjs",
     "test:medien-last": "node tests/medien-last.mjs",
-    "test:fachelemente": "node tests/fachelemente-desktop.mjs"
+    "test:fachelemente": "node tests/fachelemente-desktop.mjs",
+    "test:wiederverwendung": "node --import tsx tests/runde08-desktop.mjs",
+    "mac:entwicklung": "npm run build && node scripts/update-mac.mjs",
+    "test:tabellenbedienung": "node tests/tabellenbedienung.mjs"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.1",

@@ -150,7 +150,7 @@ try {
         await p
           .getByRole("button", { name: "Änderungen verwerfen", exact: true })
           .click();
-        await p.locator(".paper").waitFor();
+        await p.locator(".studio:not(.live) .paper").waitFor();
         await p.evaluate(() => window.folioFlushForClose());
       }),
     );
@@ -160,6 +160,9 @@ try {
   result.versionBytes = await size(join(profile, "Sicherungen"));
   result.libraryBytes = await size(root);
   console.log(JSON.stringify(result, null, 2));
+} catch (error) {
+  console.error(JSON.stringify(result, null, 2));
+  throw error;
 } finally {
   await app?.close();
   await rm(tmp, { recursive: true, force: true });

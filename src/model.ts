@@ -28,6 +28,7 @@ export interface Item {
   locked: boolean;
   hidden: boolean;
   opacity: number;
+  link?: string;
   group?: string;
   ink?: Ink;
   cover?: boolean;
@@ -71,6 +72,8 @@ export interface Slide {
   items: Item[];
 }
 export interface Doc {
+  design?: import("./design").Design;
+  template?: { category: string };
   version: 1 | 2;
   id: string;
   name: string;
@@ -220,6 +223,7 @@ export function copyItems(
     if (it.group && !groups.has(it.group))
       groups.set(it.group, reserveId(used));
     const copy = clone(it);
+    if (!keepExternalTargets) delete copy.link;
     remapEnds(copy, ids, keepExternalTargets);
     if (copy.targetIds) {
       const [a, b] = copy.targetIds.map(
