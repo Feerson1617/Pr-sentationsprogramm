@@ -15,6 +15,16 @@ Von einer freien Stelle einen Auswahlrahmen aufziehen. **Umschalt-Klick** oder *
 
 **Zeichnen** im Editor oder das Stiftsymbol in der Live-Präsentation öffnet die Tafel. Stift und Textmarker erzeugen bearbeitbare Striche. Der Radiergummi entfernt getroffene, frei bearbeitbare Striche, der Laser zeigt vorübergehend auf eine Stelle. **Auswählen** gibt die Eingabe wieder an Folienelemente und Anwendungen. Unter **Gestalten → Einblenden** legt die Schrittnummer fest, wann ein Element erscheint. Die gleiche Zahl blendet mehrere Elemente gemeinsam ein. **Bild ab/auf** durchläuft Schritte und Folien, **B** oder **.** dunkelt die Präsentation ab. Ein Tipp auf die dunkle Fläche holt sie zurück.
 
+## Unterrichtsmedien, Tabellen und Verbindungen
+
+**Medien** fügt eigene Audio- und Videodateien ein. Eine Datei lässt sich auch aus dem Finder auf ihre Folienposition ziehen. Die Mac-App prüft den Dateikopf und lässt den installierten Decoder die ersten Daten lesen. Für den geprüften Einstieg eignen sich MP4 mit H.264 oder WAV mit PCM. Die Wiedergabe beginnt mit einem Klick auf den Dateinamen. Die nativen Bedienelemente steuern Pause, Position und Lautstärke. Der kleine Rücksprung setzt die Position auf den Anfang. In den Eigenschaften stehen Wiederholung, globale Platzierung und bei Videos Maximieren zur Verfügung. Beim Verlassen einer Folie endet die lokale Wiedergabe. Globale Medien laufen beim Folienwechsel weiter. Ausblenden, Abdunkeln und Sitzungswechsel beenden die betreffende Wiedergabe. Erneutes Anzeigen startet sie erst auf Wunsch. Das PDF enthält den Dateinamen.
+
+**Tabelle** fragt nach Zeilen und Spalten. Ein Doppelklick oder Doppeltipp bearbeitet die Zelle, Eingabe übernimmt den Text und Umschalt-Eingabe fügt einen Zeilenumbruch ein. Einen Bereich aus einer Tabellenkalkulation mit Tabulatoren und Zeilenumbrüchen in eine ausgewählte Zelle einfügen. Die Tabelle wächst bis 64 × 64 Zellen. Die Seitenleiste regelt Breite, Höhe, Zellfarbe, Ausrichtung, Schrift und Rahmen. Über den kleinen Griff lässt sich die Tabelle bewegen. Zellen bleiben auch in der Live-Präsentation direkt bearbeitbar.
+
+Unter **Form** eine **Linie** oder einen **Pfeil** anlegen. Die runden Endpunktgriffe auf die gewünschte Stelle eines Zielobjekts ziehen. Ein Zug auf freien Folienraum löst die Bindung. Unter **Verlauf** und **Pfeilspitze** stehen gerade oder rechtwinklige Verbindungen und die Richtung zur Wahl. Beim Kopieren mehrerer verbundener Objekte bleiben die Bindungen innerhalb der Kopie erhalten.
+
+Bei der **Dokumentenkamera** zeigt das Einstellungsmenü auf Wunsch die verfügbaren Videoeingänge. Der Knopf **Bild einfrieren** beendet die Übertragung und hält das Bild flüchtig für die laufende Sitzung. Nur **Als Bild übernehmen** speichert es im Projekt.
+
 ## Start auf dem Mac
 
 Das Entwicklungs-ZIP enthält unter `macOS/Folio.app` die für Apple Silicon gebaute App. ZIP entpacken und die App öffnen. Die Entwicklungsfassung ist ad hoc signiert. Für die Verteilung mit Apples Freigabe über Gatekeeper steht die Developer-ID-Signierung und Notarisierung noch aus.
@@ -27,6 +37,8 @@ npm start
 ```
 
 Der erste Aufruf lädt die Entwicklungsabhängigkeiten und die passende Electron-Laufzeit. Spätere Desktopstarts mit vorhandenem Build sind offline über `npx --no-install electron .` möglich. Für die Entwicklung im Browser startet `npm run dev` den lokalen Server. Browser und Desktop führen eigene lokale Bibliotheken. Eine neue Apple-Silicon-App entsteht mit `npm run mac` unter `release/Folio-darwin-arm64/`.
+
+Die [lokale Entwicklungsanleitung](docs/Lokale-Entwicklung.md) enthält die getesteten Befehle für den Mac, die zusätzlichen Testwerkzeuge und den SCORM-Piloten.
 
 ## Eine Unterrichtsstunde durchführen
 

@@ -1,3 +1,4 @@
+import { nativeScreenshot } from "./native-screenshot.mjs";
 import { _electron } from "playwright-core";
 import { PDFDocument } from "pdf-lib";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
@@ -163,6 +164,12 @@ const app = await _electron.launch({
 });
 try {
   const p = await app.firstWindow();
+  // The host Mac remains usable during this CDP test. Physical pointer motion must
+  // not release Chromium's pointer capture in the middle of an automated drag.
+  if (process.platform === "darwin")
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setIgnoreMouseEvents(true);
+    });
   p.setDefaultTimeout(6000);
   await p.setViewportSize({ width: 1420, height: 900 });
   const paper = p.locator(".paper"),
@@ -198,28 +205,66 @@ try {
         ]),
       );
   const grips = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+  // A separate touch pointer keeps the Mac user's physical mouse independent.
+  // Both sources exercise the production PointerEvent handlers; the mouse route is
+  // also used below to check capture cancellation and in the native media test.
+  const touch =
+    process.env.FOLIO_TEST_TOUCH === "1"
+      ? await p.context().newCDPSession(p)
+      : null;
   async function pull(grip, amount = 13, mid) {
     const handle = paper.locator('[data-grip="' + grip + '"]');
     await handle.hover();
-    const r = await handle.boundingBox(),
-      x = r.x + r.width / 2,
-      y = r.y + r.height / 2;
-    const frame = await surface.locator(".transform-frame").boundingBox(),
-      cx = frame.x + frame.width / 2,
-      cy = frame.y + frame.height / 2,
-      L = Math.hypot(x - cx, y - cy);
-    await p.keyboard.down("Alt");
-    await p.mouse.move(x, y);
-    await p.mouse.down();
-    await p.mouse.move(
-      x + ((x - cx) * amount) / L,
-      y + ((y - cy) * amount) / L,
-      { steps: 3 },
+    const geometry = await handle.evaluate(async (el) => {
+      await new Promise((ok) =>
+        requestAnimationFrame(() => requestAnimationFrame(ok)),
+      );
+      const r = el.getBoundingClientRect(),
+        f = el.parentElement.getBoundingClientRect(),
+        x = r.x + r.width / 2,
+        y = r.y + r.height / 2;
+      if (document.elementFromPoint(x, y) !== el)
+        throw Error("Transformationsgriff verdeckt.");
+      return { x, y, cx: f.x + f.width / 2, cy: f.y + f.height / 2 };
+    });
+    const { x, y, cx, cy } = geometry,
+      L = Math.hypot(x - cx, y - cy),
+      tx = x + ((x - cx) * amount) / L,
+      ty = y + ((y - cy) * amount) / L;
+    if (touch) {
+      const send = (type, x, y) =>
+        touch.send("Input.dispatchTouchEvent", {
+          type,
+          modifiers: 1,
+          touchPoints: [{ x, y, id: 7, radiusX: 1, radiusY: 1 }],
+        });
+      await send("touchStart", x, y);
+      for (let n = 1; n <= 3; n++)
+        await send("touchMove", x + ((tx - x) * n) / 3, y + ((ty - y) * n) / 3);
+    } else {
+      await p.keyboard.down("Alt");
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(tx, ty, { steps: 3 });
+    }
+    await p.evaluate(
+      () =>
+        new Promise((ok) =>
+          requestAnimationFrame(() => requestAnimationFrame(ok)),
+        ),
     );
     const preview = await snap();
     if (mid) await mid();
-    await p.mouse.up();
-    await p.keyboard.up("Alt");
+    if (touch)
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+        modifiers: 1,
+      });
+    else {
+      await p.mouse.up();
+      await p.keyboard.up("Alt");
+    }
     assert.deepEqual(await snap(), preview);
   }
   for (let i = 0; i < 10; i++) {
@@ -237,8 +282,8 @@ try {
       if (i === 3 && g.length === 2)
         assert.notEqual(initial[0][5], after[0][5]);
     }
-    if (i === 3) await p.screenshot({ path: "evidence/Gedrehte-Form.png" });
-    if (i === 9) await p.screenshot({ path: "evidence/Gemischte-Gruppe.png" });
+    if (i === 3) await nativeScreenshot(app, "evidence/Gedrehte-Form.png");
+    if (i === 9) await nativeScreenshot(app, "evidence/Gemischte-Gruppe.png");
     if (i === 8) {
       await pull("e", 245);
       assert.equal(
@@ -332,7 +377,7 @@ try {
   await pull("w", 240);
   assert.equal(await clock.getAttribute("data-layout"), "wide");
   await p.waitForTimeout(1400);
-  await p.screenshot({ path: "evidence/Timer-Seitengriff.png" });
+  await nativeScreenshot(app, "evidence/Timer-Seitengriff.png");
   await pull("w", -180);
   assert.equal(await clock.getAttribute("data-layout"), "round");
   await clock.getByTitle("Pausieren").waitFor();

@@ -27,3 +27,7 @@ Ein einmal beanspruchter Einladungslink ist verbraucht. Lehrkraft- und Einladung
 Der Cloud-Lauf prüfte Einladung, QR-Grafik und Freigaben in zwei getrennten Chromium-Kontexten. Die verwaltete Richtlinie für WebRTC verhinderte direkte UDP-Kandidaten. Folio gab den Videoeingang frei und zeigte die lokale Kamera als Alternative an. Bildtransport und Standbilderhalt über die mobile Peer-Verbindung sind damit noch offen. Der lokale Kameraweg mit simuliertem Gerät bestand den getrennten Standbildtest.
 
 Echte integrierte, USB- und Apple-Integrationskameras auf Apple Silicon prüfen. Für den Mobilweg Zertifikatsvertrauen, direkte Erreichbarkeit beider Geräte, Safari-Kamerafreigabe, Gerätesperre, Trennen und lokalen Standbilderhalt im Schul-WLAN protokollieren. WLAN-Client-Isolation, MDM, gesperrtes UDP oder fehlende DNS-Auflösung können den Direktbetrieb ausschließen. In diesem Fall bleibt die vom Mac bereitgestellte Kamera der verfügbare Unterrichtsweg. Eine Mobilgeräte-Fernbedienung bleibt eine spätere Erweiterung. [SCORM-Pilot für das Schul-iPad](SCORM.md)
+
+## Runde 07
+
+Auf dem MacBook Air M1 wurde die eingebaute FaceTime-HD-Kamera in der gebauten App ausdrücklich ausgewählt. Sie lieferte 640 × 480 Pixel ohne Audiotrack. Nach Beenden war der Track freigegeben. Es wurde kein Kamerabild gespeichert. Geräteauflistung und Aktivierung sind getrennt. Das Einfrieren beendet die Übertragung. Die echte USB-/Integrationskamera und die Übertragung zwischen zwei physischen Geräten bleiben offen.

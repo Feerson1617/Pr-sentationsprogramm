@@ -1,6 +1,6 @@
 # Folio · Soll-Ist-Matrix
 
-Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und den Nachtrag zu den grundlegenden Editorfunktionen zusammen. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
+Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, grüne Oberfläche, Editorlayout, HTML-Nachtrag, Veröffentlichung, Browserpaket und die 19 Abschnitte von Auftrag 02 sowie Runde 02b und die Abschnitte A bis D von Runde 03 sowie Runde 04, Runde 05 und die Entwicklungsrunden 06 und 07 zusammen. Historische Rundenabschnitte dokumentieren den damaligen Stand. Die jüngste Konzeptentscheidung gilt. Die Belege, Testbedingungen und Gerätegrenzen stehen im [Prüfbericht](Pruefbericht.md).
 
 **Statusschlüssel.** A = vollständig umgesetzt und geprüft. B = umgesetzt, aber noch nicht vollständig geprüft. C = teilweise umgesetzt. D = nicht umgesetzt. E = bewusst für eine spätere Phase vorgesehen. A bezieht sich jeweils auf den konkret beschriebenen Prüfgegenstand.
 
@@ -52,10 +52,12 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Dokumentenkamera über eigenes iPhone, weitere iPhones und Schul-iPads; Live, Standbild, Trennen, optional übernehmen | C | Integrierte lokale Dokumentenkamera mit simulierter Videoquelle geprüft. Separater lokaler Kopplungsprototyp. Integrationskamera und reale Schulgeräte stehen aus. |
 | Lokale sichere Kopplung ohne Pflicht-App, Wechsel, Zoom, Drehung, Ausschnitt, Markierungen, Fernbedienung | E | Lokaler Vertrauensaufbau, WebRTC und Empfängerzustand im Mobilgeräteplan. |
 | Digitale Tafel, Zeichnen auf Medien/PDF, Stift, Marker, Radierer, Laser, Abdeckungen, Aufdecklösungen und Einblendungen | B | Gemeinsames Ebenenmodell im Editor und in der Live-Präsentation umgesetzt. Belege und offene Geräteabnahme siehe Runde 05. |
-| Tabellen, Diagramme, Koordinaten, Zeitstrahlen, Mindmaps, Wirkungsgefüge, Flussdiagramme, Formeln und beschriftete Bilder | E | Fachliche Darstellungen und verankerte Verbindungen im Plan. |
+| Tabellen und verbundene Darstellungen | B | Bearbeitbare Tabelle, Linie und Pfeil mit stabilen Ankern. Native Unterrichtsfassung, Übertragung und PDF geprüft. |
+| Diagramme, Koordinaten, Zeitstrahlen und Formeln | E | Bedarf im Unterricht vor einer Spezialisierung prüfen. |
 | Karten, Zuordnung, Lückentext, Bildvergleich, variable Unterrichtsstrukturen und eigene Vorlagen | E | Didaktische Erweiterungen nach Stabilisierung des Fundaments. |
 | Uhr/Stoppuhr, Arbeitsampel, Sozialform, Namensauswahl, Gruppen, QR, Lautstärke und Arbeitsphasen | E | Künftige Unterrichtswerkzeuge; diese Runde stabilisiert den Countdown. |
-| Audio/Video/GIF, Webinhalte, PowerPoint originalgetreu und editierbar, Schüler-/Lösungsfassungen und Handouts | E | Eigene Medien- und Importadapter sowie spätere PDF-Ausgaben im Entwicklungsplan. |
+| Lokale Audio- und Videodateien | B | Nativer gestreamter Import und Wiedergabe auf dem M1. Der praktische Geräte- und Codecvergleich auf iPad steht aus. |
+| GIF, zusätzliche Webinhalte, PowerPoint, Schüler-/Lösungsfassungen und Handouts | E | Weitere Importadapter und Ausgaben sind im Entwicklungsplan erfasst. |
 | Echte praktische Bedienung, reproduzierbare Screenshots, kurze Aufzeichnungen, PDFs, Beispiele, automatisierte Tests, Quellcode, Dokumentation und Startanleitung | A | Sichtprüfungspaket, Prüfskripte, Beispielbibliothek, Unterrichtsaufzeichnungen und Entwicklungsarchiv. |
 | Commitbezogene Lieferpakete und Veröffentlichung | B | Entwicklung, Sichtprüfung, Offlinebrowser und SCORM-Pilot. Vollständige Kennungen, GitHub-Abgleich und Paketnachweise in der Übergabe. Geräteabnahmen sind offen. |
 | Ablage auf dem persönlichen Mac-Desktop | D | Die Cloud-Maschine hat keinen Zugriff auf den persönlichen Mac. Cloud-Desktop und herunterladbare Kopien dienen der Übergabe. |
@@ -107,3 +109,16 @@ Die Matrix führt Auftrag 01, die Korrektur der Betriebsmodi, Timer-Nachtrag, gr
 | Integrierte Dokumentenkamera | B | Start nach Zustimmung, Auswahl, Standbild, Zuschnitt und Übernahme als Bild. Electron-Lauf mit simuliertem Videoeingang einschließlich Trennung, Wiederanlauf, leerer Medientabelle, statischem PDF und Trackfreigabe. Physische Kameras und Apple-TCC offen. |
 | Mobile QR-Kopplung | C | Getrennter HTTPS-Prototyp für einmalige Einladung, gemeinsame Bestätigung und direkten WebRTC-Transport. Abnahme mit Safari, Schul-WLAN und MDM offen. |
 | Hauptprodukt, SCORM und Lieferung | B | Apple-Silicon-Paket, Offline-Browser, SCORM-1.2-Pilot und Sichtprüfung. Reale Apple-Silicon- und itslearning-Abnahmen ausstehend. |
+
+## Runde 07
+
+| Anforderung | Status | Nachweis oder Grenze |
+| --- | --- | --- |
+| F8-02 und F8-03 | A | Originaltests aus dem Prüfarchiv, stabile Gruppenskalierung beidseits von 45°, gemeinsame Geometriegrenzen und PDF-Regression. |
+| Lokaler Kamerabetrieb | B | Echte eingebaute FaceTime-HD-Kamera mit Gerätauswahl, Bildfluss und Trackende. Einfrieren, Trennung, Kopie und flüchtige Daten zusätzlich mit synthetischem Eingang geprüft. Physischer Wechsel zu USB oder Integrationskamera offen. |
+| Eigene Unterrichtsmedien | B | Dateidialog und nativer Dateidrop, Containerprüfung, Decoderprobe, Wiedergabesteuerung, unverzerrtes Video, Ebenen, gemeinsame Griffe und Beenden beim Ausblenden. Chromium-Eingabe automatisiert. |
+| Große Ressourcen | B | 96 MiB PCM zweimal eingefügt, nur ein Blob. Start, Speicher, Autosave, Projekttransfer, Sicherung, Wiederherstellung und schadhafte Ressource geprüft. Reale iCloud-Platzhalter und mehrstündige Videos offen. |
+| Tabellen | B | Zellbearbeitung in beiden Modi, Gewichte, Ausrichtung, Zellfarbe, Font, Rahmen, TSV, gemeinsame Transformation, Kopie, Unterrichtsfassung, Neustart und durchsuchbarer PDF-Text. |
+| Intelligente Linien und Pfeile | B | Freie und gebundene Enden, zwei Routen, wählbare Pfeilspitzen, gemeinsame Objektbearbeitung. Zielbewegung samt Vorschau, Löschen, interne Referenzen, Folientransfer und Undo/Redo geprüft. |
+| SCORM und iPad | B | Paket mit lokalen Medien, Tabelle und gebundenem Pfeil. Geräteabnahme auf verwaltetem Schul-iPad und im tatsächlichen itslearning offen. |
+| Verteilung und Geräte | B | arm64-Entwicklungsbuild auf dem M1, ad hoc signiert. Keine Notarisierung. Externer Beamer, USB-Geräte und physisches Trackpad im Unterricht offen. |

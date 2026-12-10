@@ -45,7 +45,7 @@ const fingerprint = createHash("sha256")
     }),
   )
   .digest("base64");
-const server = spawn("python3", [
+const server = spawn(process.env.FOLIO_PYTHON || "python3", [
   "prototypes/mobilkamera/server.py",
   "--origin",
   origin,
@@ -54,6 +54,7 @@ const server = spawn("python3", [
   "--key",
   key,
 ]);
+server.stderr.pipe(process.stderr);
 let browser;
 try {
   const started = await Promise.race([

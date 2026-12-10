@@ -1,0 +1,39 @@
+# Lokal auf dem Mac weiterentwickeln
+
+Der Entwicklungsbranch heißt `entwicklung/live-praesentation`. Auf dem geprüften M1 laufen Node, Electron und das erzeugte Folio-Bundle als arm64. Die Produktions-App benötigt zur Laufzeit keine separat installierten Testwerkzeuge. Die vollständige Desktop-Abnahme nutzt zusätzlich Chromium, FFmpeg, Poppler, Python mit Pillow und PyMuPDF sowie libqrencode für den getrennten Mobilprototyp.
+
+## Bauen und starten
+
+```sh
+git status --short --branch
+npm run build
+npm test
+npm start
+npm run mac
+open release/Folio-darwin-arm64/Folio.app
+```
+
+Der lokale Checkout hat die gesperrten npm-Abhängigkeiten bereits in `node_modules`. Ein neuer Checkout benötigt zunächst `npm ci`. Beim Aktualisieren von Electron oder Playwright auch deren Laufzeitversionen überprüfen.
+
+## Erweiterte Tests mit den bereits vorhandenen Werkzeugen
+
+Die folgenden Einstellungen gelten für diesen eingerichteten Checkout. Die Testwerkzeuge liegen außerhalb des Quellstands. Auf anderen Macs können gleichwertige lokal installierte Programme über PATH und CHROMIUM_PATH verwendet werden.
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/evidence/.playwright"
+export CHROMIUM_PATH="$(node -p 'require("playwright-core").chromium.executablePath()')"
+export PATH="$PWD/evidence/.mac-test-tools/bin:$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/poppler/poppler/bin:$PATH"
+export DYLD_FALLBACK_LIBRARY_PATH="$PWD/evidence/.mac-test-tools/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+npm run test:desktop
+npm run test:medien
+npm run test:medien-last
+npm run test:fachelemente
+FOLIO_TEST_TOUCH=1 npm run test:transformation
+node tests/mobilkamera.mjs
+python3 scripts/scorm-pilot.py release/pakete
+npm run test:scorm -- "release/pakete/Folio_SCORM_Pilot_$(git rev-parse --short=8 HEAD).zip"
+```
+
+Der direkte Node-Aufruf für den Mobilprototyp erhält den Suchpfad für das lokal installierte libqrencode. Nach Änderungen an Rendererdateien vor den Desktop- und SCORM-Tests den Produktionsbuild erneuern. Der echte Kameratest ist getrennt von den automatisierten Tests und aktiviert nach ausdrücklicher Freigabe ausschließlich den gewählten eingebauten Eingang. Für normale Regressionen `npm run test:dokumentenkamera` mit synthetischer Kamera verwenden.
+
+Die Geräteergebnisse und offenen physischen Prüfungen stehen im [Prüfbericht](Pruefbericht.md). Die vier Lieferarchive sind anhand ihrer vollständigen Commit-Kennung und der enthaltenen Laufzeitprotokolle zuzuordnen. Das Browserpaket besitzt zusätzlich ein SHA-256-Manifest für den gesamten Build.

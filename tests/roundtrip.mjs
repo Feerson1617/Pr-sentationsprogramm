@@ -14,6 +14,7 @@ import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { record } from "./record.mjs";
+const cmd = process.platform === "darwin" ? "Meta" : "Control";
 const dir = await mkdtemp(join(tmpdir(), "folio-unterricht-")),
   evidence = resolve("evidence");
 await mkdir(evidence, { recursive: true });
@@ -214,13 +215,13 @@ try {
   await p.getByText("Ausgeblendete Elemente", { exact: true }).click();
   await p.getByRole("button", { name: /Einblenden · Text/ }).click();
   const amount = await p.locator(".paper .element").count();
-  await p.keyboard.press("Control+c");
-  await p.keyboard.press("Control+v");
+  await p.keyboard.press(cmd + "+c");
+  await p.keyboard.press(cmd + "+v");
   await p.waitForFunction(
     (n) => document.querySelectorAll(".paper .element").length === n + 1,
     amount,
   );
-  await p.keyboard.press("Control+z");
+  await p.keyboard.press(cmd + "+z");
   await p.waitForFunction(
     (n) => document.querySelectorAll(".paper .element").length === n,
     amount,

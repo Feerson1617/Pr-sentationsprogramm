@@ -1,9 +1,20 @@
+import { remapEnds, syncLines, type Connector } from "./connectors";
+import { makeTable, type TableData } from "./table";
 import { limitTranslation } from "./geometry";
 import type { AppRef } from "./app-types";
 import type { Ink } from "./board";
 export type Mode = "editor" | "live";
 export type Kind =
-  "text" | "shape" | "image" | "timer" | "app" | "ink" | "camera";
+  | "text"
+  | "shape"
+  | "image"
+  | "timer"
+  | "app"
+  | "ink"
+  | "camera"
+  | "audio"
+  | "video"
+  | "table";
 export type Shape =
   "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
 export interface Item {
@@ -22,6 +33,8 @@ export interface Item {
   cover?: boolean;
   reveal?: number;
   app?: AppRef;
+  loop?: boolean;
+  table?: TableData;
   temporary?: boolean;
   proportional?: boolean;
   appViewport?: { w: number; h: number };
@@ -45,6 +58,7 @@ export interface Item {
   seconds?: number;
   global?: boolean;
   sound?: boolean;
+  connection?: Connector;
   targetIds?: [string, string];
 }
 export interface Slide {
@@ -124,29 +138,42 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
     fill: "transparent",
   };
   const spec: Partial<Item> =
-    kind === "text"
+    kind === "table"
       ? {
-          html: "Neuer Text",
-          h: 150,
-          size: 48,
+          w: 570,
+          h: 240,
+          size: 26,
           font: fonts[0],
-          leading: 1.15,
           weight: 400,
+          align: "left",
+          stroke: "#68816e",
+          strokeWidth: 2,
+          fill: "#ffffff",
+          table: makeTable(3, 3),
         }
-      : kind === "camera"
-        ? { w: 480, h: 320 }
-        : kind === "timer"
-          ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
-          : kind === "shape"
-            ? {
-                w: 260,
-                h: 160,
-                shape: "rect",
-                fill: "#cf7955",
-                stroke: "#93462c",
-                strokeWidth: 0,
-              }
-            : { w: 420, h: 320, fit: "contain" };
+      : kind === "text"
+        ? {
+            html: "Neuer Text",
+            h: 150,
+            size: 48,
+            font: fonts[0],
+            leading: 1.15,
+            weight: 400,
+          }
+        : kind === "camera"
+          ? { w: 480, h: 320 }
+          : kind === "timer"
+            ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
+            : kind === "shape"
+              ? {
+                  w: 260,
+                  h: 160,
+                  shape: "rect",
+                  fill: "#cf7955",
+                  stroke: "#93462c",
+                  strokeWidth: 0,
+                }
+              : { w: 420, h: 320, fit: "contain" };
   return { ...base, ...spec, ...props };
 }
 export function slide(name = "Neue Folie"): Slide {
@@ -193,6 +220,7 @@ export function copyItems(
     if (it.group && !groups.has(it.group))
       groups.set(it.group, reserveId(used));
     const copy = clone(it);
+    remapEnds(copy, ids, keepExternalTargets);
     if (copy.targetIds) {
       const [a, b] = copy.targetIds.map(
         (k) => ids.get(k) ?? (keepExternalTargets ? k : undefined),
@@ -244,6 +272,7 @@ export function endLive(
         }
       : w.live.doc,
     original = w.entries.find((e) => e.doc.id === doc.id)!;
+  if (temporary.size) syncLines(doc);
   if (decision === "discard") return { ...w, live: null };
   if (decision === "apply")
     return {

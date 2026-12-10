@@ -1,3 +1,13 @@
+import {
+  connector,
+  isLine,
+  dragEnd,
+  resolveLine,
+  vertices,
+  arrowTip,
+} from "./connectors";
+import { TableElement, type TableControls } from "./TableElement";
+import { LocalPlayback } from "./LocalPlayback";
 import { DocumentCamera } from "./camera/DocumentCamera";
 import {
   grips,
@@ -87,13 +97,33 @@ function ShapeArt({ it }: { it: Item }) {
           stroke={it.stroke || it.fill}
           strokeWidth={it.strokeWidth || 4}
           fill="none"
+          strokeLinejoin="round"
+          strokeLinecap="round"
         >
-          <path d={`M 1 ${h / 2} H ${w - 4}`} />
-          {it.shape === "arrow" && (
-            <path
-              d={`M ${w - 4 - 3.5 * (it.strokeWidth || 4)} ${h / 2 - 2.25 * (it.strokeWidth || 4)} l ${3.5 * (it.strokeWidth || 4)} ${2.25 * (it.strokeWidth || 4)} ${-3.5 * (it.strokeWidth || 4)} ${2.25 * (it.strokeWidth || 4)}`}
-            />
-          )}
+          {(() => {
+            const pts = vertices(it),
+              head = connector(it).head;
+            const path = (p: typeof pts) =>
+              p.map((v) => v.x + "," + v.y).join(" ");
+            const tip = (p: typeof pts) =>
+              arrowTip(
+                p[0],
+                p.find((v) => Math.hypot(v.x - p[0].x, v.y - p[0].y) > 0.001) ??
+                  p[0],
+                it.strokeWidth || 4,
+              );
+            return (
+              <>
+                <polyline points={path(pts)} />
+                {["start", "both"].includes(head) && (
+                  <polyline points={path(tip(pts))} />
+                )}
+                {["end", "both"].includes(head) && (
+                  <polyline points={path(tip([...pts].reverse()))} />
+                )}
+              </>
+            );
+          })()}
         </g>
       ) : (
         <rect
@@ -181,6 +211,7 @@ export function SlideSurface({
   operate,
   applications,
   boardInput,
+  tableControls,
   camera,
   step,
 }: {
@@ -192,7 +223,10 @@ export function SlideSurface({
     generation: Record<string, number>;
     max: string;
     tools: boolean;
+    blanked?: boolean;
+    session?: number;
   };
+  tableControls?: TableControls;
   camera?: { session: number; adopt: (it: Item, data: string) => void };
   step?: number;
   boardInput?: Omit<BoardInputProps, "items">;
@@ -207,12 +241,21 @@ export function SlideSurface({
   } | null>(null);
   const [preview, setPreview] = useState<Changes>(new Map());
   const [guides, setGuides] = useState<Guides>({});
+  const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number } | null>(
+    null,
+  );
   const items = stackItems(doc, slide);
+  const draftItems = items.map((it) =>
+    preview.has(it.id) ? { ...it, ...preview.get(it.id) } : it,
+  );
+  const byId = new Map(draftItems.map((it) => [it.id, it]));
+  const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
+
   const visible = (it: Item) =>
     !it.hidden && (step === undefined || (it.reveal ?? 0) <= step);
   const picked = items.filter((it) => edit?.selected.includes(it.id));
   const frame = picked.some(visible)
-    ? selectionFrame(picked.map((it) => ({ ...it, ...preview.get(it.id) })))
+    ? selectionFrame(picked.map((it) => drawn.get(it.id)!))
     : null;
   const [marquee, setMarquee] = useState<{
     x: number;
@@ -240,7 +283,7 @@ export function SlideSurface({
   }
 
   const z = new Map(items.map((it, index) => [it.id, index + 1]));
-  const containsApp = items.some((it) => it.kind === "app");
+  const containsApp = items.some((it) => !!it.app);
   const paint = containsApp
     ? [...items].sort((a, b) => a.id.localeCompare(b.id))
     : items;
@@ -252,6 +295,7 @@ export function SlideSurface({
     }
   });
   function cancel() {
+    endpoint.current = null;
     drag.current = null;
     setPreview(new Map());
     setGuides({});
@@ -348,6 +392,13 @@ export function SlideSurface({
     return { changes, guides };
   }
   function motion(e: React.PointerEvent) {
+    if (endpoint.current?.pointer === e.pointerId) {
+      const { item, n } = endpoint.current;
+      setPreview(
+        new Map([[item.id, dragEnd(item, n, point(e), items.filter(visible))]]),
+      );
+      return;
+    }
     if (marquee) {
       const p = point(e);
       setMarquee({ ...marquee, endX: p.x, endY: p.y });
@@ -360,6 +411,14 @@ export function SlideSurface({
     }
   }
   function finish(e: React.PointerEvent) {
+    if (endpoint.current?.pointer === e.pointerId) {
+      const { item, n } = endpoint.current;
+      edit?.transform(
+        new Map([[item.id, dragEnd(item, n, point(e), items.filter(visible))]]),
+      );
+      cancel();
+      return;
+    }
     if (rect && marquee && edit) {
       if (rect.w + rect.h > 2)
         edit.selectMany(
@@ -429,7 +488,11 @@ export function SlideSurface({
       onPointerUp={finish}
       onPointerCancel={cancel}
       onLostPointerCapture={(e) => {
-        if (drag.current?.pointer === e.pointerId) cancel();
+        if (
+          drag.current?.pointer === e.pointerId ||
+          endpoint.current?.pointer === e.pointerId
+        )
+          cancel();
       }}
     >
       {slide.bgAsset && (
@@ -448,9 +511,7 @@ export function SlideSurface({
             (it.kind === "camera" && camera),
         )
         .map((original) => {
-          const it = preview.has(original.id)
-            ? { ...original, ...preview.get(original.id) }
-            : original;
+          const it = drawn.get(original.id)!;
           const selected = !!edit?.selected.includes(it.id);
           return (
             <div
@@ -520,6 +581,11 @@ export function SlideSurface({
                       if (edit?.editing === it.id) edit.setEditing(null);
                     }}
                   />
+                ) : it.kind === "table" ? (
+                  <TableElement
+                    it={it}
+                    controls={boardInput ? undefined : tableControls}
+                  />
                 ) : it.kind === "image" ? (
                   <img
                     src={doc.media[it.asset!]}
@@ -530,8 +596,17 @@ export function SlideSurface({
                       objectPosition: `${it.cropX ?? 50}% ${it.cropY ?? 50}%`,
                     }}
                   />
+                ) : (it.kind === "audio" || it.kind === "video") && it.app ? (
+                  <LocalPlayback
+                    key={applications?.session}
+                    it={it}
+                    active={
+                      !!applications && visible(it) && !applications.blanked
+                    }
+                  />
                 ) : it.kind === "camera" ? (
                   <DocumentCamera
+                    visible={visible(it)}
                     key={camera?.session}
                     adopt={
                       camera ? (data) => camera.adopt(it, data) : undefined
@@ -577,15 +652,20 @@ export function SlideSurface({
                   />
                 )}
               </div>
-              {it.kind === "app" && edit && applications?.tools && (
-                <button
-                  className="app-grip"
-                  title={"Auswählen oder verschieben · " + it.app?.name}
-                  onPointerDown={(e) => down(e, it)}
-                >
-                  ⠿
-                </button>
-              )}
+              {(it.app || it.kind === "table") &&
+                edit &&
+                applications?.tools && (
+                  <button
+                    className="app-grip"
+                    title={
+                      "Auswählen oder verschieben · " +
+                      (it.app?.name ?? "Tabelle")
+                    }
+                    onPointerDown={(e) => down(e, it)}
+                  >
+                    ⠿
+                  </button>
+                )}
               {selected && it.locked && <LockKeyhole className="lock-mark" />}
             </div>
           );
@@ -609,6 +689,38 @@ export function SlideSurface({
               transform: "rotate(" + frame.rotation + "deg)",
             }}
           >
+            {picked.length === 1 &&
+              isLine(picked[0]) &&
+              connector(drawn.get(picked[0].id)!).ends.map((end, n) => (
+                <button
+                  key={n}
+                  className="line-endpoint"
+                  data-endpoint={n}
+                  title={
+                    n === 0
+                      ? "Linienanfang verschieben"
+                      : "Linienende verschieben"
+                  }
+                  style={{
+                    left: end.x * 100 + "%",
+                    top:
+                      "calc(" +
+                      end.y * 100 +
+                      "% - 10 * var(--screen-pixel,1px))",
+                  }}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    endpoint.current = {
+                      item: picked[0],
+                      n: n as 0 | 1,
+                      pointer: e.pointerId,
+                    };
+                  }}
+                />
+              ))}
             {(Object.keys(grips) as Grip[]).map((grip) => {
               const [hx, hy] = grips[grip];
               const label =

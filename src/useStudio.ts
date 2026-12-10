@@ -1,3 +1,4 @@
+import { syncLines } from "./connectors";
 import {
   stackItems,
   setLayer,
@@ -201,6 +202,7 @@ export function useStudio(initial: Workspace) {
     );
     for (const sl of d.slides)
       for (const obj of sl.items) constrainGeometry(obj, original.get(obj.id));
+    syncLines(d);
     const globalIds = new Set(
       d.slides.flatMap((sl) =>
         sl.items.filter((it) => it.global).map((it) => it.id),
@@ -254,7 +256,12 @@ export function useStudio(initial: Workspace) {
     });
     history.current.past = [...history.current.past.slice(-59), current];
     history.current.future = [];
-    replace({ ...current, slides }, true);
+    const next = { ...current, slides };
+    if (erased.size && slides.some((s) => s.items.some((i) => i.connection))) {
+      next.slides = clone(slides);
+      syncLines(next);
+    }
+    replace(next, true);
   }
   function editSlide(fn: (slide: Slide) => void) {
     change((d) => {

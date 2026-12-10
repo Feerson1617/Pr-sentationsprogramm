@@ -1,3 +1,4 @@
+import { framePress } from "./frame-input.mjs";
 import { chromium } from "playwright-core";
 import { createServer } from "node:http";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
@@ -71,7 +72,7 @@ try {
   await sco.locator(".studio.live").waitFor();
   await sco.getByTitle("Nächste Folie").tap();
   const activity = sco.frameLocator('[title="Kontrast untersuchen"]');
-  await activity.locator("#wechsel").tap();
+  await framePress(page, activity.locator("#wechsel"), true);
   await activity.getByText("Dunkel", { exact: true }).waitFor();
   await page.screenshot({ path: "evidence/SCORM-Touch.png" });
   await sco.getByTitle("Tafel", { exact: true }).tap();
@@ -89,6 +90,36 @@ try {
   await page.keyboard.press("Escape");
   await activity.getByText("Dunkel", { exact: true }).waitFor();
   const frame = page.frames().find((f) => f.url().endsWith("/index.html"));
+  // Last slide contains the same local resource references as a native document.
+  const next = sco.getByTitle("Nächste Folie");
+  for (
+    let i = 0;
+    i < 30 && !(await sco.locator(".paper .media-start").count());
+    i++
+  )
+    await next.tap();
+  await sco.getByRole("button", { name: /▶ Bewegung.mp4/ }).tap();
+  await frame.waitForFunction(
+    () => document.querySelector(".paper video")?.currentTime > 0.05,
+  );
+  await sco.getByRole("button", { name: /▶ Ton.wav/ }).tap();
+  await frame.waitForFunction(
+    () => document.querySelector(".paper audio")?.currentTime > 0,
+  );
+  await sco.locator(".paper [role=cell]").first().dblclick();
+  await sco.getByLabel("Zelltext").fill("Messung");
+  await sco.getByLabel("Zelltext").press("Enter");
+  await sco
+    .locator(".paper [role=cell]")
+    .filter({ hasText: "Messung" })
+    .waitFor();
+  assert.ok(
+    (await sco.locator(".paper [data-item=pilot-pfeil] polyline").count()) >= 2,
+  );
+  await page.screenshot({ path: "evidence/SCORM-Medien-Runde07.png" });
+  console.log(
+    "PASS SCO enthält und dekodiert lokales H.264-Video und PCM-Audio nach Touchaktivierung. Tabelle in Live bearbeitet, gebundener Pfeil dargestellt.",
+  );
   assert.deepEqual(
     await frame.evaluate(async () => await indexedDB.databases()),
     [],

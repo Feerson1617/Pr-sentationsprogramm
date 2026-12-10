@@ -1,3 +1,4 @@
+import { remapEnds, syncLines } from "./connectors";
 import { constrainGeometry } from "./geometry";
 import {
   blank,
@@ -33,6 +34,7 @@ export function captureSlides(doc: Doc, ids: string[]): Doc {
         result.media[key] = doc.media[key];
     }
   }
+  syncLines(result);
   return result;
 }
 
@@ -93,6 +95,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
       if (it.group) it.group = groups.get(it.group);
       if (it.asset) it.asset = media.get(it.asset);
       if (it.pdfAsset) it.pdfAsset = media.get(it.pdfAsset);
+      remapEnds(it, items);
       if (it.targetIds) {
         const [a, b] = it.targetIds.map((id) => items.get(id));
         if (a && b) it.targetIds = [a, b];
@@ -101,6 +104,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
     }
   }
   target.slides.splice(at, 0, ...copies);
+  syncLines(target);
   return copies.map((sl) => sl.id);
 }
 
@@ -134,7 +138,20 @@ export function removeSlides(doc: Doc, ids: string[]) {
 }
 
 const styleFields = {
+  table: [
+    "font",
+    "size",
+    "weight",
+    "color",
+    "fill",
+    "align",
+    "stroke",
+    "strokeWidth",
+    "opacity",
+  ],
   camera: ["opacity"],
+  audio: ["opacity"],
+  video: ["opacity"],
   ink: ["color", "opacity"],
   text: [
     "font",

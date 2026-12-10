@@ -14,8 +14,9 @@ contextBridge.exposeInMainWorld("folioDesktop", {
     catalog: () => ipcRenderer.invoke("apps-list", true),
     cancel: (token) => ipcRenderer.invoke("apps-cancel", token),
     check: (refs) => ipcRenderer.invoke("apps-availability", refs),
-    fromFile: (file) =>
-      ipcRenderer.invoke("apps-drop", webUtils.getPathForFile(file)),
+    startMedia: (ref) => ipcRenderer.invoke("media-start", ref),
+    fromFile: (file, media = false) =>
+      ipcRenderer.invoke("apps-drop", webUtils.getPathForFile(file), media),
     embed: (selections) => ipcRenderer.invoke("apps-embed", selections),
     choose: (kind) => ipcRenderer.invoke("apps-choose", kind),
     card: (data, token) => ipcRenderer.invoke("apps-card", data, token),

@@ -15,3 +15,7 @@ In einem aktuellen Chromium **http://127.0.0.1:8765/dist/** öffnen. Python 3 un
 Unter `tests/` liegen auch die automatisierten Entwicklertests. Sie verwenden unter anderem Node, Electron, Playwright, Poppler und FFmpeg. Der oben beschriebene Start und die Paketprüfung funktionieren ohne diese Entwicklungswerkzeuge.
 
 Der allgemeine Browser-Build zeigt Anwendungen aus einer Desktopbibliothek über ihre statische Ersatzdarstellung. Der getrennte SCORM-Pilot bringt seine eigene interaktive Kontrastaufgabe und die Live-Oberfläche mit. Import, Aktualisierung und Isolation beliebiger lokaler Web-Builds gehören zum Electron-Adapter.
+
+## Runde 07
+
+Der Desktopimport großer Audio- und Videodateien benötigt die native Ressourcenverwaltung. Der SCORM-Pilot liefert seine eigenen Audio- und Videodateien mit. Tabellen und Verbindungen verwenden im Browser dieselbe Darstellung und Objektbearbeitung wie auf dem Mac.

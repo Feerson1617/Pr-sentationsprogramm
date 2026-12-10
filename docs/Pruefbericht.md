@@ -1,4 +1,32 @@
-# Prüfbericht zu Folio 0.6.0
+# Prüfbericht zu Folio 0.7.0
+
+## Messbedingungen für Runde 07
+
+Die frühere unabhängige Abnahme bezog sich auf `f8e1fe0b`. Die Wiederholung durch die Entwicklung verwendet die Testdefinitionen aus diesem Archiv über Adapter gegen den aktuellen Quellcode, die nativen CommonJS-Module und den aktuellen PDF-Kompositor. Sie ist keine neue unabhängige Freigabe. Unter den 163 Fällen sind 157 Node-Tests und sechs Signalisierungstests. Hinzu kommen 204 lokale Modell- und Speichertests. PDF-Referenz und Markerkomposition erhalten alle 868 geprüften dunklen Schriftpixel. Die Prüfungen der Anwendung laufen mit isolierten Projektordnern.
+
+Prüfgerät ist ein MacBook Air mit Apple M1, macOS 27.2.1, Node 24.21.0 arm64, npm 11.19.0 und Electron 42.11.18. Die ad hoc signierte Folio.app startete auf diesem Mac und bestand die native PDF- und Referentenfensterprüfung. Die eingebaute FaceTime-HD-Kamera lieferte 640 × 480 Pixel ohne Audiotrack. Der Track endete auf Anforderung. Der Versuch speicherte keine Bilder. Fehler-, Trennungs- und Einfrierversuche verwendeten synthetische Eingänge. Zwei lokale Chromium-Kontexte konnten im getrennten Mobilprototyp über HTTPS und WebRTC ein synthetisches Bild übertragen.
+
+Der Lastversuch importiert zweimal eine generierte PCM-Datei mit 96 MiB Nutzdaten. Jede Einfügung hat eine eigene Objekt-ID und verweist auf denselben Blob. Die Projekt-JSON belegte in zwei Läufen 935 bis 936 Byte. Die gut komprimierbare Testdatei belegt im portablen ZIP rund 1,1 MiB. Bei bereits komprimiertem Video ist eine solche Reduktion nicht zu erwarten. Das Original, der transferierte Blob, die Sicherung und die Wiederherstellung wurden per SHA-256 verglichen. Eine fehlende oder absichtlich beschädigte Kopie löste vor dem Unterricht eine Warnung aus.
+
+| Einmalmessungen auf demselben M1 | Erster Lauf | Zweiter Lauf |
+| --- | ---: | ---: |
+| Start bis zur sichtbaren Folie, leeres Projekt | 718 ms | 1.408 ms |
+| Start mit zwei Verweisen auf die WAV-Datei | 824 ms | 1.811 ms |
+| Nativer Dateiimport bis zur sichtbaren Audiosteuerung | 811 ms | 1.305 ms |
+| Bibliothek öffnen | 44 ms | 73 ms |
+| Ausstehendes Autosave bis zum Abschluss | 73 ms | 70 ms |
+| Summierter Electron-Arbeitssatz vor / maximal während Import | 423 / 540 MiB | 351 / 498 MiB |
+| Arbeitssatz nach Neustart, kurzer Wiedergabe und Freigabe | 453 MiB | 406 MiB |
+
+Der Arbeitssatz enthält auch GPU-, Renderer- und Hilfsprozesse. Prozessmessungen nach einem Neustart erlauben keine Aussage über einen möglichen Langzeit-Speicherverlust. Die Videowiedergabe lief beim Bearbeiten der Geometrie weiter. Die Audiokonfiguration überdauerte den Folienwechsel nur bei globaler Platzierung. Im PDF bleiben die Medien stumm. Tabelleninhalte ließen sich nach dem Neustart einer Unterrichtsfassung aus dem PDF extrahieren.
+
+Die native Dateiablage wurde über Chromiums Drag-and-drop-Ereignisse mit echten lokalen Dateien ausgeführt. Eine Person hat die Eingabe mit physischem Trackpad, Maus oder Smartboard nicht abgenommen. Weder USB-/Integrationskamera noch externe Projektion oder itslearning auf dem Schul-iPad sind durch die genannten Tests freigegeben.
+
+Die praktische Griffprüfung verwendet in Runde 07 zusätzlich einen eigenen automatisierten Touch-Zeiger in Electron. Bei gleichzeitigen Bewegungen der macOS-Systemmaus kann Chromium einen automatisierten Mauszug vorzeitig abbrechen. Die Prüfungen vergleichen weiterhin den sichtbaren Zwischenstand mit dem übernommenen Ergebnis. Die Medienprüfung zieht mit der Maus. Die frühere Mausprüfung der Transformationskorrekturen liegt separat bei.
+
+Der Start über macOS-LaunchServices öffnete die regulär gebaute Folio.app mit eigener Testbibliothek und konnte eine Live-Sitzung speichern. Das native PDF für Audio und Video enthielt beide Dateinamen. Maximieren, Wiederherstellen und Ebenenwechsel behielten die laufende Videoinstanz.
+
+Die aktuellen Belege stehen im Sichtprüfungspaket unter `Nachweise`. Die dortige Datei `LIESMICH.md` ordnet Fotos, Aufzeichnungen und Protokolle den Prüfungen zu. Die folgenden Abschnitte beschreiben frühere Fassungen und deren damalige Belegdateien.
 
 ## Entwicklungsrunde 06
 
@@ -163,3 +191,5 @@ Nach `npm ci` und `npm run build` die Tests aus der README ausführen. Für Elec
 Der Start und die Installation des Mac-Bundles, Gatekeeper, Ruhezustand und tatsächliche Konfliktlieferung von iCloud Drive benötigen Apple-Hardware. Der Linux-Cross-Build unterstützt den zusätzlichen macOS-ASAR-Integritätsdigest im Electron Framework nicht. Das Bundle hat eine Ad-hoc-Signatur. Eine kostenpflichtige Developer-ID oder Apple-Notarisierung war nicht Bestandteil des Builds. Die Laufzeitwarnung von Poppler über einen nicht beschreibbaren Fontconfig-Cache steht im vollständigen Testprotokoll. Seitenvergleich und Textextraktion liefen durch.
 
 Ein physisches Smartboard, Beamer, Zwei-Monitor-Vollbild, Unterrichtslautstärke, echter Stromausfall und die Bedienung durch eine bisher unbeteiligte Lehrkraft stehen aus. Die Tests simulierten Dateilieferung, Platzhalter und Schreibfehler kontrolliert. Sie belegen keine erfolgreiche iCloud-Synchronisierung zwischen echten Macs. Das reale Canva-Muster deckt einen Exporttyp ab. PDF-Annotationen, Sonderfarbräume, Transparenz, riesige Medienbestände und entfernte Provider-Volumes benötigen ein umfangreicheres Prüfkorpus. Die schulische itslearning-Erprobung auf realen iPads steht ebenfalls aus. [SCORM-Testplan](SCORM.md)
+
+Die physische Ablage aus einem Finder-Fenster bleibt auf Wunsch des Nutzers offen. Die macOS-Bedienungshilfen wurden dafür weder aktiviert noch geändert.

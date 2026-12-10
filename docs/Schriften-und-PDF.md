@@ -26,3 +26,7 @@ Der PDF-Export zeigt den letzten Einblendzustand jeder gewählten Folie. Dauerha
 Stiftstriche werden als SVG-Pfade gedruckt. Für Textmarker über eingebetteten Original-PDFs zeichnet Folio den Vektorpfad direkt auf die PDF-Seite und verwendet die PDF-Mischmethode Darken. Anwendungen erhalten ihre statische Darstellung. Laserpunkt, Verdunklung, Auswahlrahmen und Ausrichtungshilfen werden ausschließlich in der interaktiven Ansicht gezeichnet. Der Druckplan kann später eine gezielte Auswahl von Einblendschritten für Schüler- und Lösungsfassungen aufnehmen.
 
 Bei einer nativen Ausgabe mit Tafelmarkierungen verwendet Folio den Vektorkompositor auch für Projekte, die ausschließlich Folio-Text und -Formen enthalten. Der Test `tests/marker-ohne-pdf.py` vergleicht die gerasterten Schriftpixel von Referenzseite und markierter Seite desselben nativen Exports. Eine Dokumentenkamera erscheint als Platzhalter. Übernommene Standbilder werden als reguläre Bildobjekte ausgegeben.
+
+## Runde 07
+
+Der PDF-Druck verwendet für lokale Audio- und Videoelemente eine beschriftete statische Fläche. Tabellenzellen erscheinen mit ihren Texten, Flächen und Rahmen. Gerade und rechtwinklige Pfeile verwenden dieselben aufgelösten Endpunkte wie die Folienansicht. Die native Prüfung hat die Tabelleninhalte nach einem Projektneustart aus dem exportierten PDF extrahiert.

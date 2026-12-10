@@ -1,6 +1,12 @@
+import { connector, isLine, type Connector } from "./connectors";
+import { structure, tableLimit } from "./table";
+import type { CellSelection } from "./TableElement";
 import type { ReactNode } from "react";
 import { LayerButtons } from "./LayerButtons";
 import {
+  Table2,
+  Music,
+  Film,
   AlignLeft,
   AlignCenter,
   AlignRight,
@@ -44,6 +50,9 @@ export const kindNames = {
   timer: "Countdown",
   app: "Anwendung",
   camera: "Dokumentenkamera",
+  table: "Tabelle",
+  audio: "Audio",
+  video: "Video",
   ink: "Zeichnung",
 };
 export const kindIcons = {
@@ -53,6 +62,9 @@ export const kindIcons = {
   timer: Timer,
   app: Shapes,
   camera: ImageIcon,
+  table: Table2,
+  audio: Music,
+  video: Film,
   ink: Shapes,
 };
 function Swatches({ value, set }: { value: string; set: (v: string) => void }) {
@@ -136,6 +148,7 @@ export function Inspector({
   close,
   action,
 
+  cell,
   appControls,
   format,
 }: {
@@ -151,9 +164,19 @@ export function Inspector({
   patch: (p: Partial<Item>) => void;
   close: () => void;
   action: (a: string) => void;
+  cell?: CellSelection | null;
   appControls?: ReactNode;
   format: (cmd: string) => void;
 }) {
+  const t = it?.table,
+    r = Math.min(
+      t ? t.rows.length - 1 : 0,
+      cell?.id === it?.id ? (cell?.r ?? 0) : 0,
+    ),
+    c = Math.min(
+      t ? t.cols.length - 1 : 0,
+      cell?.id === it?.id ? (cell?.c ?? 0) : 0,
+    );
   return (
     <aside className="inspector">
       <div className="inspector-scroll">
@@ -216,7 +239,133 @@ export function Inspector({
             {count === 1 && (
               <section className="kind-properties">
                 <fieldset disabled={it.locked}>
-                  {it.kind === "text" ? (
+                  {it.kind === "table" && t ? (
+                    <>
+                      <p>
+                        Zelle {r + 1} · {c + 1}
+                      </p>
+                      {(["rows", "cols"] as const).map((axis) => {
+                        const i = axis === "rows" ? r : c,
+                          n = axis === "rows" ? "Zeile" : "Spalte";
+                        return (
+                          <div key={axis}>
+                            <div className="actions">
+                              <button
+                                disabled={t[axis].length >= tableLimit}
+                                onClick={() =>
+                                  patch({ table: structure(t, axis, i, 1) })
+                                }
+                              >
+                                {n} +
+                              </button>
+                              <button
+                                disabled={t[axis].length <= 1}
+                                onClick={() =>
+                                  patch({ table: structure(t, axis, i, -1) })
+                                }
+                              >
+                                {n} −
+                              </button>
+                            </div>
+                            <NumberField
+                              label={
+                                axis === "rows"
+                                  ? "Relative Zeilenhöhe"
+                                  : "Relative Spaltenbreite"
+                              }
+                              value={t[axis][i]}
+                              min={0.1}
+                              max={100}
+                              step={0.1}
+                              set={(n) => {
+                                const v = structuredClone(t);
+                                v[axis][i] = n;
+                                patch({ table: v });
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                      <label className="field">
+                        Zellhintergrund
+                        <input
+                          type="color"
+                          value={t.cells[r][c].fill ?? it.fill}
+                          onChange={(e) => {
+                            const v = structuredClone(t);
+                            v.cells[r][c].fill = e.target.value;
+                            patch({ table: v });
+                          }}
+                        />
+                      </label>
+                      <label className="field">
+                        Zellausrichtung
+                        <select
+                          value={t.cells[r][c].align ?? it.align}
+                          onChange={(e) => {
+                            const v = structuredClone(t);
+                            v.cells[r][c].align = e.target
+                              .value as Item["align"];
+                            patch({ table: v });
+                          }}
+                        >
+                          <option value="left">Links</option>
+                          <option value="center">Zentriert</option>
+                          <option value="right">Rechts</option>
+                        </select>
+                      </label>
+                      <label className="field">
+                        Schrift
+                        <select
+                          value={it.font}
+                          onChange={(e) => patch({ font: e.target.value })}
+                        >
+                          {fonts.map((f) => (
+                            <option key={f}>{f}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <NumberField
+                        label="Schriftgröße"
+                        value={it.size!}
+                        min={1}
+                        max={450}
+                        set={(size) => patch({ size })}
+                      />
+                      <NumberField
+                        label="Schriftstärke"
+                        value={it.weight!}
+                        min={100}
+                        max={900}
+                        step={100}
+                        set={(weight) => patch({ weight })}
+                      />
+                      <label className="field">
+                        Textfarbe
+                        <input
+                          type="color"
+                          value={it.color}
+                          onChange={(e) => patch({ color: e.target.value })}
+                        />
+                      </label>
+                      <label className="field">
+                        Rahmenfarbe
+                        <input
+                          type="color"
+                          value={it.stroke}
+                          onChange={(e) => patch({ stroke: e.target.value })}
+                        />
+                      </label>
+                      <NumberField
+                        label="Rahmenstärke"
+                        value={it.strokeWidth ?? 1}
+                        min={0}
+                        max={50}
+                        step={0.5}
+                        set={(strokeWidth) => patch({ strokeWidth })}
+                      />
+                    </>
+                  ) : it.kind === "text" ? (
                     <>
                       <label className="field">
                         Schrift
@@ -333,6 +482,26 @@ export function Inspector({
                         onChange={(e) => patch({ color: e.target.value })}
                       />
                     </label>
+                  ) : it.kind === "video" || it.kind === "audio" ? (
+                    <>
+                      <label className="toggle">
+                        Wiederholen
+                        <input
+                          type="checkbox"
+                          checked={!!it.loop}
+                          onChange={(e) => patch({ loop: e.target.checked })}
+                        />
+                      </label>
+                      <label className="toggle">
+                        Auf allen Folien
+                        <input
+                          type="checkbox"
+                          checked={!!it.global}
+                          onChange={(e) => patch({ global: e.target.checked })}
+                        />
+                      </label>
+                      {appControls}
+                    </>
                   ) : it.kind === "app" ? (
                     appControls
                   ) : it.kind === "timer" ? (
@@ -396,6 +565,46 @@ export function Inspector({
                     </>
                   ) : (
                     <>
+                      {isLine(it) && (
+                        <>
+                          <label className="field">
+                            Verlauf
+                            <select
+                              value={connector(it).route}
+                              onChange={(e) =>
+                                patch({
+                                  connection: {
+                                    ...connector(it),
+                                    route: e.target.value as Connector["route"],
+                                  },
+                                })
+                              }
+                            >
+                              <option value="straight">Gerade</option>
+                              <option value="elbow">Rechtwinklig</option>
+                            </select>
+                          </label>
+                          <label className="field">
+                            Pfeilspitze
+                            <select
+                              value={connector(it).head}
+                              onChange={(e) =>
+                                patch({
+                                  connection: {
+                                    ...connector(it),
+                                    head: e.target.value as Connector["head"],
+                                  },
+                                })
+                              }
+                            >
+                              <option value="none">Ohne</option>
+                              <option value="end">Am Ende</option>
+                              <option value="start">Am Anfang</option>
+                              <option value="both">Beidseitig</option>
+                            </select>
+                          </label>
+                        </>
+                      )}
                       <select
                         aria-label="Form"
                         value={it.shape}

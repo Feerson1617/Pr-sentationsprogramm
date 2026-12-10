@@ -38,3 +38,7 @@ Die schulische Erprobung muss WebKit, Audioaktivierung durch Berührung, Vollbil
 Tafel, Abdeckungen, Einblendreihenfolge und Verdunklung verwenden dieselben Browserkomponenten wie der Desktop. Der Pilottest bedient per Touch eine Zeichenfläche und die Kontrastaufgabe und prüft den Erhalt der Aufgabeninstanz beim Abdunkeln. Änderungen in der Pilotsitzung sind flüchtig. Native Datei- und Geräteadapter bleiben vom SCO getrennt. Der allgemeine Export aus der Materialbibliothek und die reale Prüfung in itslearning auf dem Schul-iPad stehen aus.
 
 Der Pilot der Runde 06 verwendet den gemeinsamen Transformationsrahmen. In der SCO-Ansicht erhält ein Kameraobjekt einen statischen Platzhalter. Bereits übernommene Bilder verwenden den normalen Bildrenderer. Die Kamera- und Mikrofonfreigaben im itslearning-Frame gehören zur ausstehenden Geräteprüfung.
+
+## Runde 07
+
+Auf der letzten Pilotfolie liegen ein kurzes synthetisches H.264-Video, ein WAV-Ton, eine beschreibbare Tabelle und ein gebundener Pfeil. Die Dateien stehen im ZIP unter lokalen relativen Pfaden und im Manifest. Die Lehrkraft aktiviert den Player durch Antippen. Auf dem Schul-iPad insbesondere Dekodierung, Lautstärkeregelung durch WebKit, Berührungsziele und Ladezeit im echten itslearning-Player prüfen. Der Pilot belegt keinen allgemeinen SCORM-Export beliebiger Präsentationen.

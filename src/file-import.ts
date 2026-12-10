@@ -91,6 +91,63 @@ function imageType(file: File) {
   if (file.type && file.type !== "application/octet-stream") return undefined;
   return imageFormats[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
 }
+const mediaExtensions = /\.(mp3|m4a|aac|wav|ogg|mp4|m4v|webm|mov)$/i;
+export const mediaAccept = ".mp3,.m4a,.aac,.wav,.ogg,.mp4,.m4v,.webm,.mov";
+async function probeMedia(file: File) {
+  const ext = file.name.split(".").at(-1)!.toLowerCase();
+  const head = new Uint8Array(await file.slice(0, 64).arrayBuffer()),
+    magic = String.fromCharCode(...head);
+  const known = ["mp4", "m4a", "m4v", "mov"].includes(ext)
+    ? ["ftyp", "moov", "mdat", "wide", "free"].includes(magic.slice(4, 8))
+    : ext === "wav"
+      ? ["RIFF", "RF64"].includes(magic.slice(0, 4)) &&
+        magic.slice(8, 12) === "WAVE"
+      : ext === "ogg"
+        ? magic.startsWith("OggS")
+        : ext === "webm"
+          ? magic.startsWith("\x1a\x45\xdf\xa3")
+          : magic.startsWith("ID3") ||
+            (head[0] === 255 && (head[1] & 224) === 224);
+  if (!known)
+    throw Error(
+      file.name + " hat keinen zur Endung passenden Mediencontainer.",
+    );
+  const video = document.createElement("video"),
+    url = URL.createObjectURL(file);
+  video.preload = "auto";
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const fail = () => {
+        clearTimeout(timeout);
+        reject(
+          Error(
+            file.name +
+              " lässt sich nicht dekodieren. Bitte Container und Codec prüfen oder als MP4 (H.264/AAC) bzw. WAV exportieren.",
+          ),
+        );
+      };
+      const timeout = setTimeout(fail, 20000);
+      video.onerror = fail;
+      video.onloadeddata = () => {
+        if (!Number.isFinite(video.duration) || video.duration <= 0)
+          return fail();
+        clearTimeout(timeout);
+        resolve();
+      };
+      video.src = url;
+    });
+    return {
+      video: !!video.videoWidth,
+      aspect: video.videoWidth / video.videoHeight,
+    };
+  } finally {
+    video.onerror = null;
+    video.onloadeddata = null;
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+  }
+}
 function needsFolder(html: string) {
   const template = document.createElement("template");
   template.innerHTML = html;
@@ -119,6 +176,7 @@ export async function readDrop(
     ({ file, directory }) =>
       !directory &&
       !imageType(file) &&
+      !mediaExtensions.test(file.name) &&
       !(
         /\.(pdf|html?|zip)$/i.test(file.name) || file.type === "application/pdf"
       ),
@@ -134,6 +192,29 @@ export async function readDrop(
         const { src, element } = await imageResource(file, doc);
         result.media[element.asset!] = src;
         result.items.push(element);
+      } else if (!directory && mediaExtensions.test(file.name)) {
+        if (!api)
+          throw Error(
+            "Für den Import eigener Medien bitte die Desktopfassung verwenden.",
+          );
+        const info = await probeMedia(file);
+        check();
+        const build = await api.fromFile(file, true);
+        if (!build) return null;
+        staged.push(build.token);
+        const entry = build.pages[0];
+        selections.push({ token: build.token, entry });
+        const w = info.video
+          ? Math.min(doc.width * 0.58, doc.height * 0.64 * info.aspect)
+          : Math.min(doc.width, 420);
+        result.items.push(
+          item(info.video ? "video" : "audio", {
+            w,
+            h: info.video ? w / info.aspect : 70,
+            loop: false,
+            app: { id: uid(), rev: build.rev, entry, name: file.name },
+          }),
+        );
       } else if (
         !directory &&
         (file.type === "application/pdf" || /\.pdf$/i.test(file.name))

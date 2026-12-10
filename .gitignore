@@ -6,3 +6,5 @@ evidence/
 
 public/pdfjs/
 public/legal/
+
+.DS_Store

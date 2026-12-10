@@ -93,7 +93,7 @@ export function scaled(it: Item, box: Box, ratio: number) {
     w: it.w * ratio,
     h: it.h * ratio,
     ...(it.size ? { size: Math.min(4096, Math.max(1, it.size * ratio)) } : {}),
-    ...(it.kind === "shape" && it.strokeWidth
+    ...((it.kind === "shape" || it.kind === "table") && it.strokeWidth
       ? { strokeWidth: Math.min(4096, it.strokeWidth * ratio) }
       : {}),
   };

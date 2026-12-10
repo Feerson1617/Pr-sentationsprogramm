@@ -85,9 +85,6 @@ try {
   await go("Livebild starten");
   await cam.getByTitle("Bild einfrieren").waitFor();
   await p.waitForTimeout(1100);
-  await go("Bild einfrieren");
-  const initial = await frame();
-  assert.ok(initial.length > 1000);
   assert.equal(
     await video.evaluate((v) => v.srcObject.getAudioTracks().length),
     0,
@@ -95,7 +92,9 @@ try {
   await video.evaluate(
     (v) => (window.cameraTestTrack = v.srcObject.getVideoTracks()[0]),
   );
-  await go("Livebild beenden");
+  await go("Bild einfrieren");
+  const initial = await frame();
+  assert.ok(initial.length > 1000);
   assert.equal(
     await p.evaluate(() => window.cameraTestTrack.readyState),
     "ended",
@@ -120,14 +119,15 @@ try {
   assert.ok(!JSON.stringify(w.live).includes("base64"));
   await go("Livebild starten");
   await cam.getByTitle("Bild einfrieren").waitFor();
-  await go("Bild einfrieren");
   await video.evaluate((v) => {
     const t = v.srcObject.getVideoTracks()[0];
     t.stop();
     t.dispatchEvent(new Event("ended"));
   });
-  const detached = await frame();
   await cam.getByRole("status").filter({ hasText: "getrennt" }).waitFor();
+  await go("Livebild starten");
+  await go("Bild einfrieren");
+  const detached = await frame();
   assert.equal(await frame(), detached);
   await p.waitForTimeout(750);
   await go("Als Bild übernehmen");
@@ -141,7 +141,6 @@ try {
   await button("Änderungen übernehmen").click();
   await p.getByTitle("Livebild starten").click();
   await go("Bild einfrieren");
-  await go("Livebild beenden");
   await p.getByRole("button", { name: "Materialbibliothek" }).click();
   const dest = join(dir, "Kamera-Export.pdf");
   await app.evaluate(({ dialog }, f) => {

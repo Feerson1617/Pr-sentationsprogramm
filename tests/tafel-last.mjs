@@ -103,7 +103,8 @@ try {
   await page.locator(".board-input").tap({ position: { x: 120, y: 100 } });
   assert.equal(await page.locator(".paper [data-kind=ink]").count(), 320);
   const result = {
-    platform: "Chromium auf Linux, CDP-Stifteingabe, Touch emuliert",
+    platform:
+      "Chromium auf " + process.platform + ", CDP-Stifteingabe, Touch emuliert",
     strokes: 320,
     points: totalPoints,
     elapsedMs: Math.round(elapsed),

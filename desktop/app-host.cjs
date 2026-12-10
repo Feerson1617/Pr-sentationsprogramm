@@ -39,7 +39,9 @@ function appHost(window, camera = () => false) {
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cache-Control": "no-store",
-        "Cross-Origin-Resource-Policy": "same-origin",
+        "Cross-Origin-Resource-Policy": app.media
+          ? "cross-origin"
+          : "same-origin",
         "Accept-Ranges": "bytes",
       });
       // Bind the stream to the inode verified when the instance started.
@@ -103,6 +105,7 @@ function appHost(window, camera = () => false) {
       cancel =
         u.protocol !== "folio-app:" ||
         new URL(initiator).hostname !== u.hostname;
+    if (guest(d.url)?.media && d.resourceType !== "media") cancel = true;
     cb({ cancel });
   });
   const granted = (url, types) => {
@@ -180,18 +183,25 @@ function appHost(window, camera = () => false) {
     await ses.clearStorageData({ origin: "folio-app://" + key });
   };
   return {
-    async start(root, ref) {
+    async start(root, ref, media = false) {
       const m = await revision(root, ref.rev),
         files = new Map(),
         paths = new Map();
+      if (
+        media &&
+        (m.files.length !== 1 ||
+          !/^clip\.(mp3|m4a|aac|wav|ogg|mp4|m4v|webm|mov)$/.test(ref.entry))
+      )
+        throw Error("Ungültige Medienreferenz.");
       for (const [name, d] of m.files) {
         if (!paths.has(d)) paths.set(d, await verifiedFile(root, d));
         files.set(name, paths.get(d));
       }
-      if (!files.has(ref.entry) || !/\.html?$/i.test(ref.entry))
+      if (!files.has(ref.entry) || (!media && !/\.html?$/i.test(ref.entry)))
         throw Error("HTML-Einstiegspunkt fehlt.");
       const token = randomUUID();
       sessions.set(token, {
+        media,
         files,
         base: ref.entry.slice(0, ref.entry.lastIndexOf("/") + 1),
         name: String(ref.name),

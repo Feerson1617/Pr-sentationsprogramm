@@ -19,7 +19,11 @@ export interface ApplicationLibrary {
   cancel(token: string): Promise<void>;
   catalog(): Promise<{ items: AppCard[]; issues: string[] }>;
   list(): Promise<AppCard[]>;
-  fromFile(file: File): ReturnType<ApplicationLibrary["choose"]>;
+  startMedia(ref: AppRef): Promise<{ token: string; url: string }>;
+  fromFile(
+    file: File,
+    media?: boolean,
+  ): ReturnType<ApplicationLibrary["choose"]>;
   embed(selections: { token: string; entry: string }[]): Promise<void>;
   choose(kind: "file" | "folder" | "zip"): Promise<{
     token: string;

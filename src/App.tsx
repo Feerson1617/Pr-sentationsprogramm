@@ -1,3 +1,5 @@
+import { makeTable } from "./table";
+import type { CellSelection, TableControls } from "./TableElement";
 import { Camera } from "lucide-react";
 import { Applications } from "./Applications";
 import { pilotMode } from "./scorm";
@@ -33,6 +35,7 @@ import {
   Redo2,
   MoreHorizontal,
   Type,
+  Table2,
   Shapes,
   Image as ImageIcon,
   Timer,
@@ -81,6 +84,7 @@ import {
 } from "./ui";
 import { Presenter } from "./Presenter";
 import {
+  mediaAccept,
   imageResource,
   pdfResources,
   readDrop,
@@ -708,6 +712,11 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       const target = e.target as HTMLElement;
       if (context || target.closest(".context-menu")) return;
+      if (
+        target.closest("audio,video") &&
+        [" ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+      )
+        return;
       if (target.closest("button") && (e.key === " " || e.key === "Enter"))
         return;
       if (
@@ -1018,6 +1027,38 @@ export function App({ initial }: { initial: Workspace }) {
       </button>
     </div>
   );
+  const [cell, setCell] = useState<CellSelection | null>(null);
+  const tableControls: TableControls = {
+    cell: cell && selected.includes(cell.id) ? cell : null,
+    select: (id, r, c) => {
+      if (!selected.includes(id)) st.select(id);
+      setCell({ id, r, c });
+    },
+    save: (id, table) =>
+      st.editElements((items) => {
+        const target = items.find((i) => i.id === id);
+        if (target && !target.locked) target.table = table;
+      }),
+    report,
+  };
+  async function addTable() {
+    const a = await ask("Tabelle einfügen", "Einfügen", [
+      { name: "rows", label: "Zeilen", initial: "3" },
+      { name: "cols", label: "Spalten", initial: "3" },
+    ]);
+    if (!a) return;
+    try {
+      const t = item("table", {
+        table: makeTable(Number(a.rows), Number(a.cols)),
+      });
+      st.editSlide((sl) => sl.items.push(placeItem(t, sl, doc)));
+      st.selectIds([t.id]);
+      setCell({ id: t.id, r: 0, c: 0 });
+    } catch (e) {
+      report(e);
+    }
+  }
+  const mediaInput = useRef<HTMLInputElement>(null);
   const toolBar = (
     <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
       <button
@@ -1083,6 +1124,45 @@ export function App({ initial }: { initial: Workspace }) {
         <Pencil />
         <span>Zeichnen</span>
       </button>
+      <button
+        className="tool"
+        title="Tabelle hinzufügen"
+        onClick={() => void addTable()}
+      >
+        <Table2 />
+        <span>Tabelle</span>
+      </button>
+      {window.folioDesktop?.apps && (
+        <>
+          <button
+            className="tool"
+            title="Audio oder Video importieren"
+            onClick={() => mediaInput.current?.click()}
+          >
+            <Monitor />
+            <span>Medien</span>
+          </button>
+          <input
+            hidden
+            ref={mediaInput}
+            type="file"
+            aria-label="Mediendateien"
+            multiple
+            accept={mediaAccept}
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? [], (file) => ({
+                file,
+              }));
+              e.target.value = "";
+              if (files.length)
+                void dropFiles(files, {
+                  x: doc.width * 0.16,
+                  y: doc.height * 0.2,
+                });
+            }}
+          />
+        </>
+      )}
       {!pilotMode() && (
         <button
           className="tool"
@@ -1359,6 +1439,7 @@ export function App({ initial }: { initial: Workspace }) {
                                 st.applyInk(s.id, stroke, removed),
                             }
                       }
+                      tableControls={tableControls}
                       camera={
                         pilotMode()
                           ? undefined
@@ -1390,6 +1471,8 @@ export function App({ initial }: { initial: Workspace }) {
                       }
                       clocks={clocks}
                       applications={{
+                        session: st.session.current,
+                        blanked: liveMode && blackout,
                         generation,
                         max: maxApp,
                         tools: !liveMode || tools,
@@ -1441,53 +1524,64 @@ export function App({ initial }: { initial: Workspace }) {
                 else setProps(false);
               }}
               action={action}
+              cell={cell}
               appControls={
-                it?.kind === "app" && (
-                  <div className="app-actions">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!!it.proportional}
-                        onChange={(e) =>
-                          st.patch({
-                            proportional: e.target.checked,
-                            appViewport: e.target.checked
-                              ? { w: it.w, h: it.h }
-                              : undefined,
-                          })
+                it?.kind === "video" ? (
+                  <button
+                    onClick={() => setMaxApp(maxApp === it.id ? "" : it.id)}
+                  >
+                    {maxApp === it.id ? "Größe wiederherstellen" : "Maximieren"}
+                  </button>
+                ) : (
+                  it?.kind === "app" && (
+                    <div className="app-actions">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!it.proportional}
+                          onChange={(e) =>
+                            st.patch({
+                              proportional: e.target.checked,
+                              appViewport: e.target.checked
+                                ? { w: it.w, h: it.h }
+                                : undefined,
+                            })
+                          }
+                        />
+                        Seitenverhältnis beibehalten
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!it.global}
+                          onChange={(e) =>
+                            st.patch({ global: e.target.checked })
+                          }
+                        />
+                        Auf allen Folien
+                      </label>
+                      <button
+                        onClick={() => setMaxApp(maxApp === it.id ? "" : it.id)}
+                      >
+                        {maxApp === it.id
+                          ? "Größe wiederherstellen"
+                          : "Maximieren"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          setGeneration((g) => ({
+                            ...g,
+                            [it.id]: (g[it.id] ?? 0) + 1,
+                          }))
                         }
-                      />
-                      Seitenverhältnis beibehalten
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={!!it.global}
-                        onChange={(e) => st.patch({ global: e.target.checked })}
-                      />
-                      Auf allen Folien
-                    </label>
-                    <button
-                      onClick={() => setMaxApp(maxApp === it.id ? "" : it.id)}
-                    >
-                      {maxApp === it.id
-                        ? "Größe wiederherstellen"
-                        : "Maximieren"}
-                    </button>
-                    <button
-                      onClick={() =>
-                        setGeneration((g) => ({
-                          ...g,
-                          [it.id]: (g[it.id] ?? 0) + 1,
-                        }))
-                      }
-                    >
-                      Neu starten · Freigaben widerrufen
-                    </button>
-                    <button onClick={() => action("delete")}>
-                      Anwendung schließen
-                    </button>
-                  </div>
+                      >
+                        Neu starten · Freigaben widerrufen
+                      </button>
+                      <button onClick={() => action("delete")}>
+                        Anwendung schließen
+                      </button>
+                    </div>
+                  )
                 )
               }
               format={format}
@@ -1574,6 +1668,9 @@ export function App({ initial }: { initial: Workspace }) {
                               : {
                                   shape: obj.cover ? "Abdeckung" : "Form",
                                   ink: "Zeichnung",
+                                  table: "Tabelle",
+                                  audio: "Audio",
+                                  video: "Video",
                                   camera: "Dokumentenkamera",
                                   app: "Anwendung",
                                   timer: "Countdown",

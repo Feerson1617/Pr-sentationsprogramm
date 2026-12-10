@@ -1,4 +1,4 @@
-import { pilotMode, pilotApplications } from "./scorm";
+import { pilotMode, pilotApplications, pilotMedia } from "./scorm";
 import { createStore, get, set } from "idb-keyval";
 import { type Doc, type Workspace, type Entry, blank } from "./model";
 import type { Delta } from "./desktop";
@@ -23,12 +23,16 @@ window.folioDesktop?.onVerify?.(async (kind, value) => {
 const loadedDocuments = new WeakSet<Doc>();
 export async function appAvailability(doc: Doc) {
   const refs = doc.slides.flatMap((sl) =>
-    sl.items.flatMap((it) => (it.kind === "app" && it.app ? [it.app] : [])),
+    sl.items.flatMap((it) =>
+      ["app", "audio", "video"].includes(it.kind) && it.app ? [it.app] : [],
+    ),
   );
   if (!refs.length) return [];
   if (window.folioDesktop?.apps) return window.folioDesktop.apps.check(refs);
   return refs
-    .filter((ref) => !pilotApplications.has(ref.rev))
+    .filter(
+      (ref) => !pilotApplications.has(ref.rev) && !pilotMedia.has(ref.rev),
+    )
     .map((ref) => ref.name + " · Nur als Vorschau verfügbar.");
 }
 export async function checkLesson(doc: Doc) {
@@ -203,7 +207,9 @@ export function download(data: Blob, name: string) {
 export async function exportProject(d: Doc) {
   if (
     !window.folioDesktop &&
-    d.slides.some((s) => s.items.some((i) => i.kind === "app"))
+    d.slides.some((s) =>
+      s.items.some((i) => ["app", "audio", "video"].includes(i.kind)),
+    )
   )
     throw Error(
       "Zum Export mit lokalen Anwendungsressourcen bitte die Desktopfassung verwenden.",

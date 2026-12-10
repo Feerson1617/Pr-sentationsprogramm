@@ -1,3 +1,4 @@
+import { framePress } from "./frame-input.mjs";
 import { createHash } from "node:crypto";
 import { _electron } from "playwright-core";
 import { mkdtemp, mkdir, rm, writeFile, readFile } from "node:fs/promises";
@@ -44,6 +45,12 @@ const app = await _electron.launch({
 });
 try {
   const p = await app.firstWindow();
+  // The host Mac remains usable during this CDP test. Physical pointer motion must
+  // not release Chromium's pointer capture in the middle of an automated drag.
+  if (process.platform === "darwin")
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].setIgnoreMouseEvents(true);
+    });
   p.setDefaultTimeout(10000);
   p.on("console", (m) => {
     if (m.type() === "error") console.error(m.text());
@@ -515,9 +522,19 @@ try {
       return { response: globalThis.folioMediaChoices.length === 1 ? 0 : 1 };
     };
   });
-  await mic.getByRole("button").click();
-  await mic.getByText("NotAllowedError").waitFor();
-  await mic.getByRole("button").click();
+  await framePress(p, mic.getByRole("button"));
+  await mic
+    .getByText("NotAllowedError")
+    .waitFor()
+    .catch(async (e) => {
+      console.error(
+        "Mikrofon-Teststatus",
+        await mic.locator("output").innerText(),
+        await app.evaluate(() => globalThis.folioMediaChoices),
+      );
+      throw e;
+    });
+  await framePress(p, mic.getByRole("button"));
   await mic.getByText("Signal", { exact: true }).waitFor();
   await p.getByTitle("Nächste Folie").click();
   await mic.getByText("Signal", { exact: true }).waitFor();
@@ -536,7 +553,7 @@ try {
     await p.getByText("Mikrofon freigegeben", { exact: true }).count(),
     0,
   );
-  await mic.getByRole("button").click();
+  await framePress(p, mic.getByRole("button"));
   await mic.getByText("Signal", { exact: true }).waitFor();
   assert.equal(
     (await app.evaluate(() => globalThis.folioMediaChoices)).length,
@@ -546,10 +563,10 @@ try {
     .getByRole("button", { name: "Anwendung schließen", exact: true })
     .click();
   console.log(
-    "PASS Technischer Mikrofonersatz auf Linux: Verweigern, getrennte ausdrückliche Freigabe, Signal des synthetischen Geräts und Folienwechsel. Frame geschlossen.",
+    "PASS Synthetischer Mikrofoneingang in Electron: Verweigern, getrennte ausdrückliche Freigabe, Signal des synthetischen Geräts und Folienwechsel. Frame geschlossen.",
   );
   const camera = await insert("Kamerabild", "slide");
-  await camera.getByRole("button").click();
+  await framePress(p, camera.getByRole("button"));
   await camera.getByText("Bild aktiv", { exact: true }).waitFor();
   await p.getByText("Kamera freigegeben", { exact: true }).waitFor();
   const oldCamera = await p
@@ -567,7 +584,7 @@ try {
     await p.getByText("Kamera freigegeben", { exact: true }).count(),
     0,
   );
-  await camera.getByRole("button").click();
+  await framePress(p, camera.getByRole("button"));
   await camera.getByText("Bild aktiv", { exact: true }).waitFor();
   assert.equal(
     (await app.evaluate(() => globalThis.folioMediaChoices)).length,

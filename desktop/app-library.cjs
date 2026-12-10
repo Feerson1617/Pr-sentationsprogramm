@@ -240,10 +240,10 @@ function attachApps({
     if (choice.canceled) return null;
     return prepareSource(choice.filePaths[0]);
   });
-  async function prepareSource(source) {
+  async function prepareSource(source, media = false) {
     const target = root(),
       token = randomUUID();
-    const prepared = await prepareBuild(await localStage(), source);
+    const prepared = await prepareBuild(await localStage(), source, media);
     pending.set(token, { ...prepared, target });
     return {
       token,
@@ -252,7 +252,8 @@ function attachApps({
       name: basename(source).replace(/\.(zip|html?)$/i, ""),
     };
   }
-  handle("apps-drop", (source) => prepareSource(source));
+  handle("apps-drop", (source, media) => prepareSource(source, media === true));
+  handle("media-start", (ref) => instances.start(root(), ref, true));
   serial("apps-embed", async (selections) => {
     const sources = new Map(),
       target = root();

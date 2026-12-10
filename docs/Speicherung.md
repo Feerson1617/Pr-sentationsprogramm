@@ -57,3 +57,7 @@ Folio kann ein beschädigtes Anwendungsmanifest aus einem erneut importierten Or
 Bei beschädigten Karten kann die ausdrückliche Bergung intakte Präsentationen und lesbare Anwendungsressourcen in `Material/` übernehmen. `Bergungsbericht.json` nennt die betroffenen Pfade und Fehler. Vorhandene beschädigte Originalbytes liegen unter ihrer SHA-256-Kennung in `Originale/`. Bei fehlenden Dateien enthält der Bericht den Pfad. Ein teilweise geborgener Anwendungsbestand lässt sich als Materialordner öffnen. Die Wiederherstellung als vollständige Sicherung weist ihn zurück.
 
 Der gespeicherte Objekttyp `camera` enthält Position und Gestaltungseigenschaften. Videoverbindung, Gerätekennung, Berechtigung und eingefrorene Pixel bleiben in der laufenden Ansicht. Erst der Befehl **Als Bild übernehmen** schreibt ein Bildobjekt mit eingebettetem PNG. Autosave, Unterrichtssicherung, Projektkopien und der PDF-Druck lesen das Dokumentmodell.
+
+## Runde 07
+
+Audio und Video verwenden die vorhandenen Verzeichnisse für Blobs und Revisionen unter `.folio-apps`. Identische Bytes werden einmal gespeichert. Kursdateien und Autosave enthalten Referenzen. Über die Materialbibliothek exportierte Projekte bündeln alle referenzierten Binärdateien. Ein Kopieren nur der Projekt-JSON reicht für den Gerätewechsel mit Medien nicht aus. Vor der Stunde die Ressourcenprüfung nutzen. Eine außerhalb von Folio verschobene, veränderte oder noch nicht synchronisierte Datei wird gemeldet. Die Originaldatei des Imports bleibt unverändert.

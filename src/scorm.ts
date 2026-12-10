@@ -4,6 +4,7 @@ import { verifiedDoc } from "./validation";
 export const pilotMode = () =>
   !!document.querySelector('meta[name="folio-sco"]');
 export const pilotApplications = new Map<string, string>();
+export const pilotMedia = new Map<string, string>();
 type API = {
   LMSInitialize: (v: string) => string;
   LMSFinish: (v: string) => string;
@@ -42,6 +43,13 @@ export async function pilotWorkspace(): Promise<Workspace> {
     doc = await verifiedDoc(data.doc);
   for (const [rev, html] of Object.entries(data.applications ?? {}))
     if (typeof html === "string") pilotApplications.set(rev, html);
+  for (const [rev, entry] of Object.entries(data.media ?? {}))
+    if (
+      /^[a-f0-9]{64}$/.test(rev) &&
+      typeof entry === "string" &&
+      /^clip\.(wav|mp4|m4a|mp3|webm|mov|ogg|aac|m4v)$/.test(entry)
+    )
+      pilotMedia.set(rev, "./media/" + rev + "/" + entry);
   lifecycle();
   return startLive(
     {

@@ -56,6 +56,8 @@ try {
           osxSign: {
             identity: "-",
             identityValidation: false,
+            // Ad-hoc development builds have no Team ID for library validation.
+            optionsForFile: () => ({ hardenedRuntime: false }),
             continueOnError: false,
           },
         }

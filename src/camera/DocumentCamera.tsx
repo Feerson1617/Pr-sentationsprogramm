@@ -9,7 +9,13 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { acquireVideo, renderCrop, stopVideo } from "./capture";
-export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
+export function DocumentCamera({
+  adopt,
+  visible = true,
+}: {
+  adopt?: (data: string) => void;
+  visible?: boolean;
+}) {
   const video = useRef<HTMLVideoElement>(null),
     output = useRef<HTMLCanvasElement>(null),
     stream = useRef<MediaStream | null>(null),
@@ -39,7 +45,7 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
     };
   }, []);
   useEffect(() => {
-    if (!active) return;
+    if (!adopt || !navigator.mediaDevices) return;
     let mounted = true;
     const update = () =>
       void navigator.mediaDevices
@@ -48,16 +54,44 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
           if (mounted) setDevices(list.filter((d) => d.kind === "videoinput"));
         })
         .catch(() => {});
+    update();
     navigator.mediaDevices.addEventListener("devicechange", update);
     return () => {
       mounted = false;
       navigator.mediaDevices.removeEventListener("devicechange", update);
     };
-  }, [active]);
+  }, [!!adopt, active]);
+  useEffect(() => {
+    if (!visible) stop();
+  }, [visible]);
   function stop() {
     release();
     setActive(false);
     setBusy(false);
+  }
+  async function listInputs() {
+    const current = epoch.current,
+      api = window.folioDesktop?.camera;
+    setError("");
+    let grant: string | undefined;
+    try {
+      grant = await api?.acquire();
+      const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
+        (d) => d.kind === "videoinput",
+      );
+      if (current !== epoch.current) return;
+      setDevices(inputs);
+      if (!inputs.some((d) => d.deviceId === device)) setDevice("");
+      if (!inputs.some((d) => d.deviceId && d.label))
+        setError(
+          "Keine benannte Kamera verfügbar. Bitte Anschluss und macOS-Freigabe prüfen.",
+        );
+    } catch (e) {
+      if (current === epoch.current)
+        setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (grant) await api?.release(grant);
+    }
   }
   async function start(id: string) {
     stop();
@@ -97,7 +131,20 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
     } catch (e) {
       if (epoch.current === current) {
         stop();
-        setError(e instanceof Error ? e.message : String(e));
+        if (
+          e instanceof DOMException &&
+          [
+            "NotFoundError",
+            "OverconstrainedError",
+            "NotReadableError",
+          ].includes(e.name)
+        ) {
+          setDevice("");
+          setSettings(true);
+          setError(
+            "Kamera nicht verfügbar. Anschluss prüfen oder einen anderen Videoeingang wählen.",
+          );
+        } else setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
       if (epoch.current === current) setBusy(false);
@@ -112,6 +159,7 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
     const ctx = c.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(v, 0, 0);
+    stop();
     setFrame(c);
     setZoom(1);
     setAngle(0);
@@ -134,6 +182,7 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
   return (
     <div className="document-camera">
       <video ref={video} hidden={!active || !!frame} muted playsInline />
+      {active && <small className="camera-on">Kamera aktiv</small>}
       {frame && <canvas ref={output} aria-label="Flüchtiges Standbild" />}
       {!active && !frame && (
         <div className="camera-poster">
@@ -186,7 +235,7 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
             </button>
           </>
         )}
-        {(frame || devices.length > 0) && (
+        {(frame || devices.length > 0 || window.folioDesktop?.camera) && (
           <button
             title="Kamera und Bildausschnitt"
             aria-expanded={settings}
@@ -197,6 +246,11 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
         )}
         {settings && (
           <div className="camera-options">
+            {!active && window.folioDesktop?.camera && (
+              <button onClick={() => void listInputs()}>
+                Videoeingänge anzeigen
+              </button>
+            )}
             {devices.length > 0 && (
               <label>
                 Kamera
@@ -207,11 +261,14 @@ export function DocumentCamera({ adopt }: { adopt?: (data: string) => void }) {
                     if (active) void start(e.target.value);
                   }}
                 >
-                  {devices.map((d, i) => (
-                    <option key={d.deviceId} value={d.deviceId}>
-                      {d.label || "Kamera " + (i + 1)}
-                    </option>
-                  ))}
+                  <option value="">Standardkamera</option>
+                  {devices
+                    .filter((d) => d.deviceId)
+                    .map((d, i) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label || "Kamera " + (i + 1)}
+                      </option>
+                    ))}
                 </select>
               </label>
             )}

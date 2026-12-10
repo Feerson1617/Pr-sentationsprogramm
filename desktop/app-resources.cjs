@@ -194,7 +194,8 @@ async function revision(root, rev) {
     });
   return manifest(raw);
 }
-async function prepareBuild(scratch, source) {
+const mediaExtension = /\.(mp3|m4a|aac|wav|ogg|mp4|m4v|webm|mov)$/i;
+async function prepareBuild(scratch, source, media = false) {
   await directory(scratch);
   const stage = await fs.mkdtemp(join(scratch, ".import-")),
     files = new Map(),
@@ -219,14 +220,18 @@ async function prepareBuild(scratch, source) {
     };
     const stat = await fs.lstat(source),
       sourceDir = stat.isDirectory() ? source : dirname(source);
-    if (stat.isDirectory()) await walk(source, fromFile);
+    if (media) {
+      const ext = mediaExtension.exec(basename(source))?.[1].toLowerCase();
+      if (!ext || !stat.isFile()) throw Error("Unbekannte Mediendatei.");
+      await fromFile("clip." + ext, source);
+    } else if (stat.isDirectory()) await walk(source, fromFile);
     else if (stat.isFile() && /\.zip$/i.test(source))
       await entries(source, add);
     else if (stat.isFile() && /\.html?$/i.test(source))
       await fromFile(basename(source), source);
     else throw Error("Bitte HTML-Datei, Webordner oder ZIP wählen.");
     const pages = [...files.keys()]
-      .filter((n) => /\.html?$/i.test(n))
+      .filter((n) => media || /\.html?$/i.test(n))
       .sort(
         (a, b) =>
           Number(!/(^|\/)index\.html?$/i.test(a)) -
@@ -402,14 +407,18 @@ async function availability(root, refs, cache = new Map()) {
 }
 function documentApps(doc) {
   return doc.slides.flatMap((sl) =>
-    sl.items.filter((it) => it.kind === "app").map((it) => it.app),
+    sl.items
+      .filter((it) => ["app", "audio", "video"].includes(it.kind))
+      .map((it) => it.app),
   );
 }
 function appRefs(doc) {
   return [
     ...new Set(
       doc.slides.flatMap((s) =>
-        s.items.filter((it) => it.kind === "app").map((it) => it.app.rev),
+        s.items
+          .filter((it) => ["app", "audio", "video"].includes(it.kind))
+          .map((it) => it.app.rev),
       ),
     ),
   ];
@@ -419,7 +428,7 @@ async function projectManifests(root, doc) {
     entries = new Map();
   for (const sl of doc.slides)
     for (const it of sl.items) {
-      if (it.kind !== "app") continue;
+      if (!["app", "audio", "video"].includes(it.kind)) continue;
       const { rev, entry } = it.app;
       if (!found.has(rev)) {
         const m = await revision(root, rev);

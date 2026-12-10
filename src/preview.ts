@@ -1,3 +1,4 @@
+import { vertices, arrowTip, connector, isLine } from "./connectors";
 import { inkColor, linePath } from "./board";
 import { stackItems } from "./layers";
 import type { Doc } from "./model";
@@ -78,7 +79,7 @@ export async function cover(doc: Doc) {
         c.globalAlpha *= 0.7;
       }
       c.stroke(new Path2D(linePath(it.ink.points)));
-    } else if (it.kind === "app" || it.kind === "camera") {
+    } else if (["app", "audio", "video", "camera"].includes(it.kind)) {
       c.fillStyle = "#e5ede6";
       c.fillRect(0, 0, it.w, it.h);
       c.fillStyle = "#25382b";
@@ -91,6 +92,65 @@ export async function cover(doc: Doc) {
         36,
         it.w - 16,
       );
+    } else if (it.kind === "table" && it.table) {
+      const t = it.table,
+        total = (a: number[]) => a.reduce((x, y) => x + y, 0);
+      let y = 0;
+      c.font =
+        (it.weight ?? 400) +
+        " " +
+        (it.size ?? 26) +
+        "px " +
+        JSON.stringify(it.font);
+      c.textBaseline = "top";
+      t.rows.forEach((v, r) => {
+        const h = (it.h * v) / total(t.rows);
+        let x = 0;
+        t.cols.forEach((w0, k) => {
+          const w = (it.w * w0) / total(t.cols),
+            cell = t.cells[r][k];
+          c.fillStyle = cell.fill ?? it.fill;
+          c.fillRect(x, y, w, h);
+          if (it.strokeWidth) {
+            c.lineWidth = it.strokeWidth;
+            c.strokeStyle = it.stroke!;
+            c.strokeRect(x, y, w, h);
+          }
+          c.save();
+          c.beginPath();
+          c.rect(x, y, w, h);
+          c.clip();
+          c.fillStyle = it.color;
+          c.fillText(cell.text, x + 4, y + 2, Math.max(1, w - 8));
+          c.restore();
+          x += w;
+        });
+        y += h;
+      });
+    } else if (isLine(it)) {
+      const pts = vertices(it);
+      c.lineWidth = it.strokeWidth || 4;
+      c.strokeStyle = it.stroke || it.color;
+      const draw = (p: typeof pts) => {
+        c.beginPath();
+        c.moveTo(p[0].x, p[0].y);
+        p.slice(1).forEach((q) => c.lineTo(q.x, q.y));
+        c.stroke();
+      };
+      draw(pts);
+      const head = connector(it).head;
+      for (const [side, p] of [
+        ["start", pts],
+        ["end", [...pts].reverse()],
+      ] as const)
+        if (head === side || head === "both")
+          draw(
+            arrowTip(
+              p[0],
+              p.find((q) => q.x !== p[0].x || q.y !== p[0].y) ?? p[0],
+              c.lineWidth,
+            ),
+          );
     } else if (it.kind === "shape") {
       c.fillStyle = it.fill;
       c.fillRect(0, 0, it.w, it.h);

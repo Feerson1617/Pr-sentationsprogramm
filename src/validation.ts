@@ -1,3 +1,5 @@
+import { validConnection, isLine, syncLines } from "./connectors";
+import { validTable } from "./table";
 import { validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
@@ -169,9 +171,18 @@ export function readDoc(value: unknown): Doc {
     for (const it of s.items) {
       unique(it.id);
       check(
-        ["text", "image", "shape", "timer", "app", "ink", "camera"].includes(
-          it.kind,
-        ),
+        [
+          "text",
+          "image",
+          "shape",
+          "timer",
+          "app",
+          "ink",
+          "camera",
+          "audio",
+          "video",
+          "table",
+        ].includes(it.kind),
         "Unbekannter Elementtyp.",
       );
       check(
@@ -197,6 +208,11 @@ export function readDoc(value: unknown): Doc {
           (it.kind === "shape" && typeof it.cover === "boolean"),
         "Ungültige Abdeckung.",
       );
+      if (it.connection !== undefined)
+        check(
+          isLine(it) && validConnection(it.connection),
+          "Ungültige Verbindung.",
+        );
       if (it.group !== undefined) {
         check(id(it.group), "Ungültige Gruppe.");
         const owners = groups.get(it.group) ?? new Set<string>();
@@ -225,6 +241,17 @@ export function readDoc(value: unknown): Doc {
               it.pdfPage! >= 1,
             "Fehlende PDF-Seite.",
           );
+      } else if (it.kind === "table") {
+        check(
+          validTable(it.table) &&
+            text(it.font) &&
+            inRange(it.size, 1, 4096) &&
+            inRange(it.weight, 1, 1000) &&
+            color(it.stroke) &&
+            inRange(it.strokeWidth, 0, 4096) &&
+            allowed(it.align, ["left", "center", "right"]),
+          "Ungültige Tabelle.",
+        );
       } else if (it.kind === "text") {
         check(
           text(it.html) &&
@@ -236,7 +263,11 @@ export function readDoc(value: unknown): Doc {
           "Ungültige Texteigenschaften.",
         );
         it.html = cleanHTML(it.html!);
-      } else if (it.kind === "app") {
+      } else if (
+        it.kind === "app" ||
+        it.kind === "audio" ||
+        it.kind === "video"
+      ) {
         const a = it.app;
         check(
           a &&
@@ -244,7 +275,12 @@ export function readDoc(value: unknown): Doc {
             /^[a-f0-9]{64}$/.test(a.rev) &&
             text(a.name) &&
             text(a.entry) &&
-            /\.html?$/i.test(a.entry) &&
+            (it.kind === "app"
+              ? /\.html?$/i.test(a.entry)
+              : /^clip\.(mp3|m4a|aac|wav|ogg|mp4|m4v|webm|mov)$/.test(
+                  a.entry,
+                )) &&
+            (it.loop === undefined || typeof it.loop === "boolean") &&
             !/[\\:?#]/.test(a.entry) &&
             a.entry.split("/").every((p) => p && p !== "." && p !== "..") &&
             (!a.preview ||
@@ -344,6 +380,7 @@ export function readDoc(value: unknown): Doc {
         "Ungültiger Ebenenverweis.",
       );
     }
+  syncLines(d);
   // Drop envelope fields supplied by an external library. A new publication
   // always gets its revision from the storage adapter.
   return {

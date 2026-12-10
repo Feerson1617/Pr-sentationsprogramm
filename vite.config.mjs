@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 const policy =
-  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob:; frame-src 'self' folio-app:; object-src 'none'; form-action 'none'";
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' blob:; media-src 'self' blob: folio-app:; frame-src 'self' folio-app:; object-src 'none'; form-action 'none'";
 export default defineConfig({
   base: "./",
   server: { port: 3000 },

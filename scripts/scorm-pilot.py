@@ -20,6 +20,20 @@ slide['items']=[dict(id='scorm-objekt',kind='app',x=180,y=50,w=920,h=620,rotatio
 doc['slides'].insert(1,slide)
 launch=(dist/'index.html').read_text().replace('<head>','<head><meta name="folio-sco" content="1.2">').replace("script-src ", "script-src "+csp_hash+" ",1)
 payload={'index.html':launch.encode(),'pilot.json':json.dumps({'doc':doc,'applications':{rev:html}},ensure_ascii=False,separators=(',',':')).encode(),'COMMIT.txt':(sha+'\n').encode()}
+# Original, synthetic AV fixtures travel as binary files in the SCO.
+media={}
+lesson=doc['slides'][-1]
+base=dict(rotation=0,locked=False,hidden=False,opacity=1,color='#26372b',fill='#ffffff')
+for i,(kind,filename,entry) in enumerate([('video','Bewegung.mp4','clip.mp4'),('audio','Ton.wav','clip.wav')]):
+    data=(root/'tests/medien'/filename).read_bytes()
+    digest=hashlib.sha256(data).hexdigest()
+    revision=hashlib.sha256(json.dumps({'version':1,'files':[[entry,digest]]},separators=(',',':')).encode()).hexdigest()
+    media[revision]=entry
+    payload['media/'+revision+'/'+entry]=data
+    lesson['items'].append(dict(base,id='pilot-'+kind,kind=kind,x=32+i*350,y=500,w=320,h=180 if i==0 else 68,app=dict(id='quelle-'+kind,rev=revision,entry=entry,name=filename)))
+lesson['items'].append(dict(base,id='pilot-tabelle',kind='table',x=760,y=500,w=450,h=160,size=23,weight=400,font='DM Sans',align='left',stroke='#68816e',strokeWidth=2,table=dict(rows=[1,1],cols=[1,1],cells=[[{'text':'Beobachtung'},{'text':'Erklärung'}],[{'text':''},{'text':''}]])))
+lesson['items'].append(dict(base,id='pilot-pfeil',kind='shape',shape='arrow',x=700,y=480,w=60,h=45,stroke='#426a50',strokeWidth=3,connection=dict(route='elbow',head='end',ends=[dict(x=0.1,y=0.2),dict(x=1,y=1,target='pilot-tabelle',anchor=dict(x=0,y=0.15625))])))
+payload['pilot.json']=json.dumps({'doc':doc,'applications':{rev:html},'media':media},ensure_ascii=False,separators=(',',':')).encode()
 paths=[p for p in sorted(dist.rglob('*')) if p.is_file() and p.relative_to(dist).as_posix() not in payload and not p.is_relative_to(dist/'examples')]
 ns='http://www.imsproject.org/xsd/imscp_rootv1p1p2'
 adl='http://www.adlnet.org/xsd/adlcp_rootv1p2'
@@ -33,7 +47,11 @@ res=child(child(man,'resources'),'resource',identifier='folio-sco',type='webcont
 for n in list(payload)+[p.relative_to(dist).as_posix() for p in paths]:child(res,'file',href=n)
 payload['imsmanifest.xml']=ET.tostring(man,encoding='utf-8',xml_declaration=True)
 out.parent.mkdir(parents=True,exist_ok=True)
-with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+temporary=out.with_suffix('.partial')
+with zipfile.ZipFile(temporary,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
     for k,v in payload.items():z.writestr(k,v)
     for p in paths:z.write(p,p.relative_to(dist).as_posix())
+with zipfile.ZipFile(temporary) as z:
+    assert z.testzip() is None and z.read('COMMIT.txt').decode().strip()==sha
+temporary.replace(out)
 print(out)

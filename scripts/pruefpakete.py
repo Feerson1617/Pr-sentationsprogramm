@@ -11,6 +11,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("ziel", type=Path)
+parser.add_argument("--nachweise", type=Path, default=root/"evidence/runde07/lieferung", help="Ordner mit den aktuellen kompakten Laufzeitnachweisen")
 parser.add_argument("pakete", nargs="*", default=["entwicklung", "browser", "sicht"])
 args = parser.parse_args()
 target = args.ziel.resolve()
@@ -34,14 +35,16 @@ for kind in args.pakete:
             (stage/"START.md").write_text("Auf einem Apple-Silicon-Mac das ZIP vollständig entpacken und macOS/Folio.app öffnen. Ad-hoc-signierte Entwicklungsfassung. Anleitung und Grenzen der Geräteprüfung stehen in Quellcode/README.md und Quellcode/docs/Pruefbericht.md.\n",encoding="utf-8")
         elif kind == "browser":
             shutil.copytree(root/"dist",stage/"dist")
-            shutil.copytree(root/"tests",stage/"tests")
+            shutil.copytree(root/"tests",stage/"tests",ignore=shutil.ignore_patterns(".DS_Store","__pycache__"))
             files=sorted(f for f in (stage/"dist").rglob("*") if f.is_file())
             manifest={f.relative_to(stage/"dist").as_posix():hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
             (stage/"tests/offline/dist-sha256.json").write_text(json.dumps(manifest,indent=2)+"\n")
             shutil.copyfile(root/"docs/Browserstart.md",stage/"START.md")
         else:
-            shutil.copytree(root/"evidence",stage/"Nachweise")
-            for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung","SCORM","Architektur","HTML-Anwendungen","Entwicklungsstand","Mobilgeraete"]:
+            if not args.nachweise.is_dir() or not all(any(args.nachweise.rglob(pattern)) for pattern in ["*.png","*.webm","*.txt"]):
+                raise ValueError("Aktuelle Screenshots, Aufzeichnungen und Protokolle fehlen.")
+            shutil.copytree(args.nachweise,stage/"Nachweise")
+            for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung","SCORM","Architektur","HTML-Anwendungen","Entwicklungsstand","Mobilgeraete","Lokale-Entwicklung"]:
                 shutil.copyfile(root/"docs"/(doc+".md"),stage/(doc+".md"))
         archive=Path(work)/(name+".zip")
         subprocess.run(["zip","-q","-r","-y","-9",str(archive),name],cwd=work,check=True)
