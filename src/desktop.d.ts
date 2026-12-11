@@ -39,7 +39,6 @@ declare global {
         ) => Promise<void | { preview: string }>,
       ): void;
       saveProject(name: string, data: string): Promise<void>;
-      saveSCORM?(name: string, data: string): Promise<void>;
       savePDF(name: string, bytes?: Uint8Array): Promise<boolean>;
       printLayers(): Promise<Uint8Array>;
       renderPDF(): Promise<Uint8Array>;

@@ -28,7 +28,7 @@ import {
 import { FittedSlide } from "./SlideView";
 import { type Ask, Modal, IconButton } from "./ui";
 import { verifiedDoc, readWorkspace } from "./validation";
-import { exportProject, exportSCORM, libraryPath, fullEntry } from "./storage";
+import { exportProject, libraryPath, fullEntry } from "./storage";
 interface Props {
   templates: () => void;
   applications: () => void;
@@ -611,18 +611,6 @@ export function Library({
                 >
                   Projekt exportieren
                 </button>
-                {window.folioDesktop?.saveSCORM && (
-                  <button onClick={()=>{setMenu("");void (async()=>{
-                    const answer=await ask("Interaktive Präsentation exportieren","SCORM-ZIP erstellen",[
-                      {name:"contents",label:"Inhalte",initial:"student",options:[
-                        {value:"student",label:"Schülerfassung ohne abgedeckte Lösungen"},
-                        {value:"reveal",label:"Mit abgedeckten Lösungen zum Aufdecken"},
-                      ]},
-                    ],"Lokales SCORM-1.2-Paket ohne Fortschrittsspeicherung oder Bewertung. Unterstützt native Folio-Elemente, mitgelieferte Unterrichtswerkzeuge und geeignete lokale Medien. Kameras und beliebige HTML-Anwendungen werden nicht exportiert. Bei inkompatiblen Inhalten wird abgebrochen. Inhalte im ZIP (auch bewusst aufdeckbare Lösungen und sichtbare Namen oder Texte) sind für Empfänger zugänglich. Zugeschnittene Bilder werden als sichtbare Rasterausschnitte exportiert. Dies ersetzt keine Anonymisierung. Vor Weitergabe kontrollieren. itslearning und reale iPads separat erproben.");
-                    if(!answer)return;
-                    const entry=await fullEntry(e);await exportSCORM(entry.doc,answer.contents==="reveal");
-                  })().catch(error);}}>SCORM 1.2 exportieren</button>
-                )}
                 {window.folioDesktop?.versions && (
                   <button
                     onClick={async () => {
