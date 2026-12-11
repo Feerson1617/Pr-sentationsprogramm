@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+export async function materialToolsChecks(page){
+  const paper=page.locator(".paper"),nav=page.locator(".live-navigation");
+  const count=await paper.locator("[data-item]").count();
+  const snapshots=await page.evaluate(()=>{
+    const c=document.createElement("canvas");c.width=1200;c.height=640;
+    const ctx=c.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,1200,640);
+    ctx.fillStyle="#000";ctx.font="bold 80px Arial";ctx.fillText("FOLIO UNTERRICHT",80,280);
+    const a=c.toDataURL("image/png").split(",")[1];ctx.fillStyle="#fff";ctx.fillRect(0,0,1200,640);
+    ctx.fillStyle="#000";ctx.font="bold 80px Arial";ctx.fillText("ZWEITES ERGEBNIS",80,280);
+    return [a,c.toDataURL("image/png").split(",")[1]];
+  });
+  const fixtures=snapshots.map((s,i)=>({name:"privat-"+i+".png",mimeType:"image/png",buffer:Buffer.from(s,"base64")}));
+  await nav.getByTitle("Schülerergebnisse zeigen",{exact:true}).click();
+  const board=page.getByRole("dialog",{name:"Schülerergebnisse",exact:true});
+  await board.getByLabel("Schülerdateien",{exact:true}).setInputFiles(fixtures);
+  await board.locator("[data-material-result]").nth(1).waitFor();
+  assert.equal(await paper.locator("[data-item]").count(),count);
+  assert.equal(await board.getByText("privat-0.png",{exact:false}).count(),0);
+  await board.getByRole("button",{name:"Bildvergleich",exact:true}).click();
+  const compare=page.getByRole("dialog",{name:"Bildvergleich",exact:true});
+  await compare.waitFor();
+  await compare.getByRole("slider").fill("75");
+  assert.match(await compare.locator(".image-compare img").nth(1).getAttribute("style"),/25%/);
+  await compare.getByRole("button",{name:"Schließen",exact:true}).click();
+  await board.locator("[data-material-result]").first().getByRole("button",{name:"Ausschnitt",exact:true}).click();
+  const clip=page.getByRole("dialog",{name:"Ausschnitt und Texterkennung",exact:true});
+  await clip.locator(".clip-selection").waitFor();
+  await clip.getByRole("button",{name:"Text lokal erkennen",exact:true}).click();
+  await clip.getByRole("textbox").waitFor({timeout:60000});
+  assert.match(await clip.getByRole("textbox").inputValue(),/FOLIO\s+UNTERRICHT/i);
+  await clip.getByRole("button",{name:"Schließen",exact:true}).click();
+  await board.getByRole("button",{name:"Schließen",exact:true}).click();
+  assert.equal(await paper.locator("[data-item]").count(),count);
+  await nav.getByTitle("Schülerergebnisse zeigen",{exact:true}).click();
+  await board.getByLabel("Schülerdateien",{exact:true}).setInputFiles(fixtures);
+  await board.locator("[data-material-result]").nth(1).waitFor();
+  await board.getByRole("button",{name:"Auf aktuelle Folie übernehmen",exact:true}).click();
+  await board.waitFor({state:"detached"});
+  assert.equal(await paper.locator("[data-item]").count(),count+2);
+  await nav.getByTitle("Rückgängig",{exact:true}).click();
+  assert.equal(await paper.locator("[data-item]").count(),count);
+  console.log("PASS: flüchtige Schülerergebnisse, Vergleich, lokale Vision-Texterkennung, bewusste Übernahme und Undo");
+}

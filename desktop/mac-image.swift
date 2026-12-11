@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
+import Vision
 
 enum ImportError: Error { case unreadable, incomplete }
 
@@ -110,12 +111,42 @@ func pasteImages() throws -> [PastedImage] {
     }
 }
 
+func recognizeText(_ data: Data) throws -> [String] {
+    guard !data.isEmpty, data.count <= 30_000_000,
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let identifier = CGImageSourceGetType(source),
+          identifier as String == UTType.png.identifier,
+          let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let w = props[kCGImagePropertyPixelWidth] as? Int,
+          let h = props[kCGImagePropertyPixelHeight] as? Int,
+          w > 0, h > 0, w <= 4096, h <= 4096, w * h <= 16_000_000,
+          let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+    else { throw ImportError.unreadable }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    let supported = (try? request.supportedRecognitionLanguages()) ?? []
+    let preferred = ["de-DE", "en-US"].filter { supported.contains($0) }
+    if !preferred.isEmpty { request.recognitionLanguages = preferred }
+    request.usesLanguageCorrection = true
+    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    let rows = (request.results ?? []).sorted {
+        let a = $0.boundingBox, b = $1.boundingBox
+        if a.midY != b.midY { return a.midY > b.midY }
+        return a.minX < b.minX
+    }
+    return rows.prefix(1000).compactMap { observation in
+        observation.topCandidates(1).first.map { String($0.string.prefix(4000)) }
+    }
+}
+
 do {
     switch CommandLine.arguments.dropFirst().first {
     case "convert":
         try FileHandle.standardOutput.write(contentsOf: png(from: FileHandle.standardInput.readDataToEndOfFile()))
     case "paste":
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(pasteImages()))
+    case "ocr":
+        try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(recognizeText(FileHandle.standardInput.readDataToEndOfFile())))
     default:
         exit(2)
     }

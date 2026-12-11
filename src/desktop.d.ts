@@ -18,6 +18,7 @@ declare global {
         mode: "enter" | "leave" | "toggle",
       ) => Promise<boolean>;
       decodeHEIF?(data: ArrayBuffer): Promise<Uint8Array<ArrayBuffer>>;
+      recognizeText?(data: ArrayBuffer): Promise<string[]>;
       pasteImages?(): Promise<
         { name: string; mime: string; data: Uint8Array<ArrayBuffer> }[]
       >;

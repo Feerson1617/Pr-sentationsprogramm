@@ -1,0 +1,31 @@
+name: Folio Unterricht Plus – interne Vorprüfung
+on:
+  push:
+    branches: [vorbereitung/folio-unterricht-plus]
+permissions:
+  contents: read
+concurrency:
+  group: folio-unterricht-plus-preflight
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Exakter Quellstand, Build und Regressionstests (keine Veröffentlichung)
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci --no-audit --no-fund
+          npm run build
+          npm test
+          node --test tests/updater-safety.test.mjs

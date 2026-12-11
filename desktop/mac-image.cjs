@@ -44,4 +44,17 @@ async function pasteImages(packaged) {
   }));
 }
 
-module.exports = { decodeHEIF, pasteImages };
+let recognizing=false;
+async function recognizeText(packaged, bytes) {
+  if (!(bytes instanceof ArrayBuffer) || !bytes.byteLength || bytes.byteLength>30_000_000)
+    throw Error("Texterkennung benötigt ein PNG-Bild unter 30 MB.");
+  if(recognizing)throw Error("Eine Texterkennung läuft bereits.");
+  recognizing=true;
+  try {
+    const lines=JSON.parse(await runHelper(packaged,"ocr",Buffer.from(bytes)));
+    if(!Array.isArray(lines)||lines.length>1000||lines.some(v=>typeof v!=="string"||v.length>4000))
+      throw Error("Ungültiges Texterkennungsergebnis.");
+    return lines;
+  } finally { recognizing=false; }
+}
+module.exports = { decodeHEIF, pasteImages, recognizeText };

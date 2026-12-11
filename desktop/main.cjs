@@ -207,9 +207,10 @@ if (!app.requestSingleInstanceLock()) {
       handle("presentation-screen", (mode) =>
         require("./presentation-screen.cjs").change(main, mode),
       );
-      const { decodeHEIF, pasteImages } = require("./mac-image.cjs");
+      const { decodeHEIF, pasteImages, recognizeText } = require("./mac-image.cjs");
       handle("decode-heif", (bytes) => decodeHEIF(app.isPackaged, bytes));
       handle("paste-images", () => pasteImages(app.isPackaged));
+      handle("recognize-text", (bytes) => recognizeText(app.isPackaged, bytes));
     }
     const camera = require("./document-camera.cjs").documentCamera(
       () => main,

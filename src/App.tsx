@@ -126,6 +126,11 @@ import { printReady, openPDF } from "./pdf";
 import { readPDFBundle } from "./pdf-bundle";
 import { worksheetImageResources, worksheetPDFResources } from "./worksheet-import";
 import { wordResources } from "./word-import";
+import { MaterialWorkbench, ImageCompare } from "./MaterialWorkbench";
+import { ClipMaterial } from "./ClipMaterial";
+import { adoptMaterial, type MaterialPage } from "./material-layout";
+import { escapeMaterialText } from "./mystery-import";
+import { growText } from "./text-layout";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -256,6 +261,52 @@ export function App({ initial }: { initial: Workspace }) {
     [presenter, setPresenter] = useState<Window | null>(null),
     [busy, setBusy] = useState(""),
     [print, setPrint] = useState<{ doc: Doc; pages: number[] } | null>(null);
+  const [resultFiles,setResultFiles]=useState<File[]|null>(null);
+  const [clipSource,setClipSource]=useState<string|null>(null);
+  const [compareSources,setCompareSources]=useState<[string,string]|null>(null);
+  useEffect(()=>{setResultFiles(null);setClipSource(null);setCompareSources(null);},[doc.id,s.id,!!live,st.session.current]);
+  function openResults(files:File[]=[]){
+    setContext(null);setMenu("");st.clear();setResultFiles(files);
+  }
+  function applyMaterial(pages:MaterialPage[]){
+    try{
+      let ids:string[]=[];
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        const output=adoptMaterial(pages,d);
+        Object.assign(d.media,output.media);target.items.push(...output.items);ids=output.items.map(obj=>obj.id);
+      });
+      setResultFiles(null);st.selectIds(ids);
+    }catch(e){report(e);}
+  }
+  function applyClip(data:string,width:number,height:number){
+    const asset=uid(),k=Math.min(doc.width*.8/width,doc.height*.8/height,1);
+    const obj=item("image",{asset,w:width*k,h:height*k,x:(doc.width-width*k)/2,y:(doc.height-height*k)/2});
+    try{
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        d.media[asset]=data;target.items.push(obj);
+      });
+      setClipSource(null);setResultFiles(null);st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
+  function applyOCR(text:string){
+    try{
+      if(!text.trim()||text.length>12000)throw Error("Text ist leer oder zu lang.");
+      const obj=item("text",{html:escapeMaterialText(text),x:doc.width*.1,y:doc.height*.08,w:doc.width*.8,h:doc.height*.25,size:28,align:"left"});
+      growText(obj);
+      const k=Math.min(1,doc.height*.84/obj.h,doc.width*.8/obj.w);
+      if(k<1){obj.w*=k;obj.h*=k;obj.size=Math.max(1,obj.size!*k);}
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(obj);
+      });
+      setClipSource(null);setResultFiles(null);st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
   const [request, setRequest] = useState<{
     title: string;
     action: string;
@@ -1624,11 +1675,24 @@ export function App({ initial }: { initial: Workspace }) {
       report(e);
     }
   }
+  function clipSelected(){
+    if(!it)return;
+    try{
+      const src=it.kind==="image"&&it.asset?doc.media[it.asset]:
+        it.kind==="camera"?stills.get(it.id)?.frame.toDataURL("image/png"):undefined;
+      if(!src)throw Error("Bitte zuerst ein Bild wählen oder die Dokumentenkamera einfrieren.");
+      setContext(null);setClipSource(src);
+    }catch(e){report(e);}
+  }
+  const compareImages=st.stack.filter(obj=>selected.includes(obj.id)&&obj.kind==="image"&&obj.asset&&!obj.hidden&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step))));
   const mediaInput = useRef<HTMLInputElement>(null);
   const mysteryInput = useRef<HTMLInputElement>(null);
   const worksheetInput = useRef<HTMLInputElement>(null);
   const toolBar = (
     <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
+      <button className="tool" title="Schülerergebnisse zeigen" onClick={()=>openResults()}>
+        <FileText/><span>Ergebnisse</span>
+      </button>
       <button
         className="tool"
         title="Text hinzufügen"
@@ -2467,6 +2531,10 @@ export function App({ initial }: { initial: Workspace }) {
                 )}
                 {it && (
                   <>
+                    {selected.length===1&&(it.kind==="image"||it.kind==="camera")&&
+                      <button onClick={clipSelected}>Ausschnitt / Text erkennen</button>}
+                    {selected.length===2&&compareImages.length===2&&
+                      <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
                     {it.chart && !it.locked && (
                       <>
                         <button
@@ -2713,6 +2781,11 @@ export function App({ initial }: { initial: Workspace }) {
                 <ChevronRight />
               </IconButton>
               <i />
+              <IconButton title="Schülerergebnisse zeigen" onClick={()=>openResults()}
+                onDragOver={e=>{if(e.dataTransfer.types.includes("Files")){e.preventDefault();e.dataTransfer.dropEffect="copy";}}}
+                onDrop={e=>{e.preventDefault();e.stopPropagation();const files=Array.from(e.dataTransfer.files);if(files.length)openResults(files);}}>
+                <FileText/>
+              </IconButton>
               <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
                 <Pencil />
               </IconButton>
@@ -2871,6 +2944,9 @@ export function App({ initial }: { initial: Workspace }) {
             }
           />
         )}
+        {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}
+        {compareSources&&<ImageCompare sources={compareSources} close={()=>setCompareSources(null)}/>}
+        {clipSource&&<ClipMaterial src={clipSource} close={()=>setClipSource(null)} adopt={applyClip} adoptText={applyOCR}/>}
         {exit && (
           <Modal title="Live-Präsentation beenden" close={() => setExit(false)}>
             {pilotMode() ? (
