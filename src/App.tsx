@@ -122,7 +122,8 @@ import {
   readDrop,
   type DropFile,
 } from "./file-import";
-import { printReady } from "./pdf";
+import { printReady, openPDF } from "./pdf";
+import { worksheetImageResources, worksheetPDFResources } from "./worksheet-import";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -670,6 +671,43 @@ export function App({ initial }: { initial: Workspace }) {
     } catch (error) {
       report(error);
     }
+  }
+  async function importWorksheet(file: File) {
+    try {
+      const session=st.session.current;
+      const check=()=>{
+        if(session!==st.session.current)throw Error("Arbeitsblattimport abgebrochen: Sitzung gewechselt.");
+      };
+      let result: Awaited<ReturnType<typeof worksheetImageResources>> | null=null;
+      if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
+        const pdf=await openPDF(file);
+        try{
+          const answer=await ask("Arbeitsblatt zerlegen","Importieren",[
+            {name:"pages",label:"Seiten (leer für alle)",optional:true,initial:""},
+            {name:"as",label:"Bausteine",initial:"tiles",options:[
+              {value:"tiles",label:"Visuelle Ausschnitte (Original erhalten)"},
+              {value:"text",label:"Editierbare PDF-Textbausteine (Original erhalten)"},
+            ]},
+          ],file.name+" · "+pdf.numPages+" Seiten");
+          if(!answer)return;
+          check();
+          result=await worksheetPDFResources(pdf,file.name,answer.pages,doc,answer.as==="text"?"text":"tiles",check);
+        }finally{await pdf.destroy()}
+      }else{
+        const {src}=await imageResource(file,doc);
+        check();result=await worksheetImageResources(src,file.name,doc);
+      }
+      check();
+      if(!result)return;
+      const output=result;
+      st.change(d=>{
+        const target=d.slides.findIndex(sl=>sl.id===s.id);
+        if(d.id!==doc.id||target<0)throw Error("Zielfolie nicht mehr verfügbar.");
+        Object.assign(d.media,output.media);
+        d.slides.splice(target+1,0,...output.slides);
+      });
+      if(output.slides.length)go(index+1);
+    }catch(error){report(error)}
   }
   async function dropFiles(
     files: DropFile[],
@@ -1580,6 +1618,7 @@ export function App({ initial }: { initial: Workspace }) {
   }
   const mediaInput = useRef<HTMLInputElement>(null);
   const mysteryInput = useRef<HTMLInputElement>(null);
+  const worksheetInput = useRef<HTMLInputElement>(null);
   const toolBar = (
     <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
       <button
@@ -1747,6 +1786,15 @@ export function App({ initial }: { initial: Workspace }) {
         onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";
           if(file)void dropFiles([{file}],{x:doc.width*.16,y:doc.height*.2});
+        }}/>
+      <button className="tool" title="Arbeitsblatt zerlegen" onClick={()=>worksheetInput.current?.click()}>
+        <FileText />
+        <span>Bausteine</span>
+      </button>
+      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf"}
+        onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";
+          if(file)void importWorksheet(file);
         }}/>
       <button
         className="tool"

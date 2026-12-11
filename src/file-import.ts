@@ -1,6 +1,7 @@
 import { item, uid, type Doc, type Item, type Slide } from "./model";
 import { mysteryPngPayload, readMystery, legacyMysteryPayload } from "./mystery-format";
 import { mysteryResources } from "./mystery-import";
+import { worksheetPDFResources } from "./worksheet-import";
 import { cleanMedia, dataUrl } from "./storage";
 import { openPDF, importPages } from "./pdf";
 import type { Ask } from "./ui";
@@ -83,11 +84,15 @@ export async function pdfResources(
                 options: [
                   { value: "slides", label: "Neue Folien" },
                   { value: "items", label: "Elemente auf dieser Folie" },
+                  { value: "tiles", label: "Visuelle Arbeitsblattbausteine" },
+                  { value: "text", label: "PDF-Textbausteine mit Original" },
                 ],
               },
             ],
             file.name + " · " + pdf.numPages + " Seiten",
           );
+    if(answer?.as==="tiles"||answer?.as==="text")
+      return await worksheetPDFResources(pdf,file.name,answer.pages,doc,answer.as);
     return answer
       ? await importPages(
           pdf,
