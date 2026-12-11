@@ -618,7 +618,7 @@ export function Library({
                         {value:"student",label:"Schülerfassung ohne abgedeckte Lösungen"},
                         {value:"reveal",label:"Mit abgedeckten Lösungen zum Aufdecken"},
                       ]},
-                    ],"Lokales SCORM-1.2-Paket ohne Fortschrittsspeicherung oder Bewertung. Unterstützt native Folio-Elemente, mitgelieferte Unterrichtswerkzeuge und geeignete lokale Medien. Kameras und beliebige HTML-Anwendungen werden nicht exportiert. Bei inkompatiblen Inhalten wird abgebrochen. Inhalte im ZIP (auch aufdeckbare Lösungen oder Bildbereiche außerhalb eines Ausschnitts) sind für Empfänger zugänglich. Vor Weitergabe kontrollieren. itslearning und reale iPads separat erproben.");
+                    ],"Lokales SCORM-1.2-Paket ohne Fortschrittsspeicherung oder Bewertung. Unterstützt native Folio-Elemente, mitgelieferte Unterrichtswerkzeuge und geeignete lokale Medien. Kameras und beliebige HTML-Anwendungen werden nicht exportiert. Bei inkompatiblen Inhalten wird abgebrochen. Inhalte im ZIP (auch bewusst aufdeckbare Lösungen und sichtbare Namen oder Texte) sind für Empfänger zugänglich. Zugeschnittene Bilder werden als sichtbare Rasterausschnitte exportiert. Dies ersetzt keine Anonymisierung. Vor Weitergabe kontrollieren. itslearning und reale iPads separat erproben.");
                     if(!answer)return;
                     const entry=await fullEntry(e);await exportSCORM(entry.doc,answer.contents==="reveal");
                   })().catch(error);}}>SCORM 1.2 exportieren</button>

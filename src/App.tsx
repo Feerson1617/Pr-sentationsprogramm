@@ -25,6 +25,7 @@ import { ChartLine } from "lucide-react";
 import { Floating } from "./Floating";
 import { readabilityIssues } from "./readability";
 import { projectionHints } from "./projection-hints";
+import { sealExportImages } from "./export-images";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -899,7 +900,7 @@ export function App({ initial }: { initial: Workspace }) {
       if (!r) return;
       const pages = slideNumbers(r.pages, d.slides.length);
       const handout=r.layout==="2"?2:r.layout==="4"?4:1;
-      if(r.edition==="student")d=studentPDF(d);
+      if(r.edition==="student")d=await sealExportImages(studentPDF(d));
       if(handout!==1)d={...d,name:d.name+" – Handout"};
       async function render(document: Doc, indices: number[]) {
         flushSync(() => setPrint({ doc: document, pages: indices }));

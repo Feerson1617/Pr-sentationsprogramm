@@ -46,6 +46,8 @@ async function buildSCORM(dist,resources,input){
       delete it.pdfAsset;delete it.pdfPage;
       if(it.asset)used.add(it.asset);
       if(it.hidden||it.temporary)throw Error("Nicht bereinigte Exportkopie.");
+      if(it.kind==="image"&&(it.cropRect||it.fit==="cover"||(it.cropZoom??1)>1))
+        throw Error("Nicht gesicherter Bildausschnitt. Bitte den Export über die Folio-Bibliothek erneut vorbereiten.");
       if(nativeKinds.has(it.kind))continue;
       if(!["app","audio","video"].includes(it.kind)||!it.app)throw Error("SCORM unterstützt dieses Element nicht: "+(it.kind==="camera"?"Dokumentenkamera":it.kind)+". Bitte vorher in ein Bild umwandeln oder entfernen.");
       const ref=it.app;

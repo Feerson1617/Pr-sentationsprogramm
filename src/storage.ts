@@ -218,7 +218,8 @@ export async function exportSCORM(d:Doc,includeCovered:boolean){
   const api=window.folioDesktop;
   if(!api?.saveSCORM)throw Error("SCORM-Export ist nur in Folio für macOS verfügbar.");
   const {scormSnapshot}=await import("./scorm-export");
-  const snapshot=await verifiedDoc(scormSnapshot(d,includeCovered));
+  const {sealExportImages}=await import("./export-images");
+  const snapshot=await verifiedDoc(await sealExportImages(scormSnapshot(d,includeCovered)));
   await api.saveSCORM(d.name,JSON.stringify(snapshot));
 }
 export async function exportProject(d: Doc) {

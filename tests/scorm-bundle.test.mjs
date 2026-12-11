@@ -30,5 +30,8 @@ test("one-SCO package contains declared offline resources only; unknown apps and
   const pilot=JSON.parse(zip.get("pilot.json"));assert.equal(pilot.doc.slides[0].notes,"");assert.deepEqual(pilot.doc.media,{});
   assert.match(zip.get("index.html").toString(),/name="folio-sco" content="1.2"/);
   for(const kind of ["camera","app"])await assert.rejects(buildSCORM(root,join(root,"apps"),{...doc,slides:[{items:[{kind}]}]}));
+  for(const props of [{cropRect:{x:.5,y:0,w:.5,h:1}},{fit:"cover"},{cropZoom:2}]){
+    await assert.rejects(buildSCORM(root,join(root,"apps"),{...doc,media:{img:"data:image/png;base64,abc"},slides:[{items:[{kind:"image",asset:"img",...props}]}]}),/Nicht gesicherter Bildausschnitt/);
+  }
  }finally{await rm(root,{recursive:true,force:true});}
 });
