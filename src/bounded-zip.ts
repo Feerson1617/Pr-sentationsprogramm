@@ -57,3 +57,11 @@ export function openBoundedZip(bytes:Uint8Array){
   }
   return {names:[...entries.values()].filter(e=>!e.directory).map(e=>e.name),read};
 }
+
+/** Finder metadata is not teaching content; a mixed application archive is not a PDF bundle. */
+export function pdfBundleEntries(names:readonly string[]):string[]|null{
+  const documents=names.filter(name=>!name.startsWith("__MACOSX/")&&name.split("/").at(-1)!==".DS_Store");
+  return documents.length&&documents.every(name=>/\.pdf$/i.test(name))
+    ? [...documents].sort((a,b)=>a.localeCompare(b,"de",{numeric:true,sensitivity:"base"}))
+    : null;
+}

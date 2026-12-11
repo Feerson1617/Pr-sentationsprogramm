@@ -262,4 +262,23 @@ export async function liveInteractionChecks(page) {
   await paper.getByText("Information 1: Der Messwert beträgt 1,5 g bei 12,5 °C.",{exact:true}).waitFor();
   assert.ok(await paper.locator('[data-kind="text"]').count()>1);
   console.log("Word-Import: authentische DOCX-Absätze als einzeln editierbare Folio-Elemente PASS");
+  const {PDFDocument}=await import("pdf-lib");
+  const {default:yazl}=await import("yazl");
+  const pdf=await PDFDocument.create();pdf.addPage([300,400]);
+  const pdfBytes=Buffer.from(await pdf.save());
+  const archive=new yazl.ZipFile(),parts=[];
+  const completed=new Promise((resolve,reject)=>{
+    archive.outputStream.on("data",chunk=>parts.push(chunk));
+    archive.outputStream.on("end",()=>resolve(Buffer.concat(parts)));
+    archive.outputStream.on("error",reject);
+  });
+  archive.addBuffer(pdfBytes,"Ordner/01-Notizen.pdf");
+  archive.addBuffer(pdfBytes,"Ordner/02-Arbeitsblatt.pdf");archive.end();
+  await page.getByLabel("Arbeitsblatt-Datei",{exact:true}).setInputFiles({name:"Goodnotes-PDF-Export.zip",mimeType:"application/zip",buffer:await completed});
+  await paper.locator('[data-kind="image"]').waitFor();
+  assert.equal(await paper.locator('[data-kind="image"]').count(),1);
+  await nav.getByTitle("Nächste Folie",{exact:true}).click();
+  await paper.locator('[data-kind="image"]').waitFor();
+  assert.equal(await paper.locator('[data-kind="image"]').count(),1);
+  console.log("PDF-Ordnerexport: zwei Original-PDF-Seiten als Folien PASS");
 }

@@ -123,6 +123,7 @@ import {
   type DropFile,
 } from "./file-import";
 import { printReady, openPDF } from "./pdf";
+import { readPDFBundle } from "./pdf-bundle";
 import { worksheetImageResources, worksheetPDFResources } from "./worksheet-import";
 import { wordResources } from "./word-import";
 export function App({ initial }: { initial: Workspace }) {
@@ -680,7 +681,11 @@ export function App({ initial }: { initial: Workspace }) {
         if(session!==st.session.current)throw Error("Arbeitsblattimport abgebrochen: Sitzung gewechselt.");
       };
       let result: Awaited<ReturnType<typeof worksheetImageResources>> | null=null;
-      if(/\.docx$/i.test(file.name)){
+      if(/\.goodnotes$/i.test(file.name)){
+        throw Error("In Goodnotes als PDF exportieren; ganze Ordner können als PDF-ZIP importiert werden.");
+      }else if(/\.zip$/i.test(file.name)){
+        result=await readPDFBundle(file,doc,check,true);
+      }else if(/\.docx$/i.test(file.name)){
         if(!(await ask("Word-Inhalte übernehmen","Importieren",[],
           "Absätze, Tabellenwerte und unterstützte Bilder werden als editierbare Bausteine übernommen, nicht das ursprüngliche Seitenlayout. Für Layouttreue PDF verwenden.")))return;
         check();result=await wordResources(file,doc,check);
@@ -1794,7 +1799,7 @@ export function App({ initial }: { initial: Workspace }) {
         <FileText />
         <span>Bausteine</span>
       </button>
-      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf,.docx"}
+      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf,.docx,.zip,.goodnotes"}
         onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";
           if(file)void importWorksheet(file);
