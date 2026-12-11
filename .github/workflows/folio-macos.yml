@@ -1,7 +1,7 @@
 name: Folio macOS Downloads
 on:
   push:
-    branches: [test/folio, freigabe/folio]
+    branches: [freigabe/folio]
 permissions:
   contents: read
 concurrency:
@@ -45,7 +45,7 @@ jobs:
             entries=$(jq -c --arg channel "$channel" --arg ref "$ref" --arg name "$name" --arg sha "$sha" --arg tag "$tag" --arg zip "$zip" '. + [{channel:$channel,ref:$ref,name:$name,sha:$sha,tag:$tag,zip:$zip}]' <<< "$entries")
           }
           case "$GITHUB_REF" in
-            refs/heads/test/folio) add_channel test test/folio FolioTest folio-test ;;
+            refs/heads/test/folio) exit 1 ;;
             refs/heads/freigabe/folio) ;;
             *) exit 1 ;;
           esac

@@ -6,4 +6,4 @@
 - Weitere proprietäre Formate (z. B. PowerPoint, Keynote, Pages): PDF als verlässlichen visuellen Austauschweg verwenden. Editierbare native Konvertierung ist nicht implementiert.
 - Herstellerhinweis: https://support.goodnotes.com/hc/en-us/articles/360000115735-Export-documents-or-pages
 
-FolioTest bleibt von der regulären Bibliothek und dem regulären Freigabekanal getrennt.
+Die reguläre Folio.app wird vor der Veröffentlichung mit isolierten CI-Daten geprüft.
