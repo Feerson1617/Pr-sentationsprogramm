@@ -1,0 +1,618 @@
+name: FolioTest Gesamtpaket
+on:
+  push:
+    branches: [vorbereitung/folio-gesamtpaket]
+    paths: [.github/workflows/folio-gesamtpaket.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: foliotest-gesamtpaket
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: R3 vollstaendig abwarten und verifizieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: '99d7b73ffe9f4753c9bb6299b38e6b8171ff04fa'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-gesamtpaket
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/48820767586" --jq .head_sha)" = "$EXPECTED"
+          gh run watch 48820767586 -R "$GITHUB_REPOSITORY" --exit-status --interval 20
+          tag="folio-test-$EXPECTED"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+  r4_build:
+    name: R4 – Originale native Pruefkette
+    needs: gate
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      FOLIO_SOURCE_COMMIT: '656fc032b09dc7f44e0e01de906db2d32586292b'
+      FOLIO_CHANNEL: test
+      FOLIO_NAME: FolioTest
+      FOLIO_ZIP: FolioTest-macOS-arm64.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 656fc032b09dc7f44e0e01de906db2d32586292b
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Quellstand und Abhaengigkeiten
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$FOLIO_SOURCE_COMMIT"
+          npm ci --no-audit --no-fund
+      - name: Build und vorhandene Regressionstests
+        run: |
+          set -euo pipefail
+          npm run build
+          npm test
+          node --test tests/updater-safety.test.mjs
+      - name: Native App bauen, ZIP erstellen und Rueckentpackung pruefen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FOLIO_PACKAGE_OUT="$RUNNER_TEMP/folio-package"
+          if [[ "$FOLIO_CHANNEL" == test ]]; then
+            id=de.folio.unterricht.test
+            node scripts/package-mac.mjs --test
+          else
+            id=de.folio.unterricht
+            node scripts/package-mac.mjs
+          fi
+          app="$FOLIO_PACKAGE_OUT/$FOLIO_NAME-darwin-arm64/$FOLIO_NAME.app"
+          verify() {
+            local bundle="$1" plist="$1/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "$id"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioBuildVariant' "$plist")" = "$FOLIO_CHANNEL"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$plist")" = "$FOLIO_SOURCE_COMMIT"
+            /usr/bin/codesign --verify --deep --strict "$bundle"
+            /usr/bin/lipo "$bundle/Contents/MacOS/$FOLIO_NAME" -verify_arch arm64
+            /usr/bin/lipo "$bundle/Contents/Resources/folio-mac-image" -verify_arch arm64
+          }
+          verify "$app"
+          mkdir -p "$RUNNER_TEMP/folio-download" "$RUNNER_TEMP/folio-unzipped"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/folio-download/$FOLIO_ZIP"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/folio-download/$FOLIO_ZIP" "$RUNNER_TEMP/folio-unzipped"
+          extracted="$RUNNER_TEMP/folio-unzipped/$FOLIO_NAME.app"
+          verify "$extracted"
+          echo "FOLIO_APP=$extracted" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/folio-download"
+          shasum -a 256 "$FOLIO_ZIP" > "$FOLIO_ZIP.sha256"
+          shasum -a 256 -c "$FOLIO_ZIP.sha256"
+      - name: Entpackte App nativ mit isolierten Daten starten
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { _electron } from 'playwright-core';
+          import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { tmpdir } from 'node:os';
+          const temp = await realpath(await mkdtemp(join(tmpdir(), 'folio-ci-')));
+          const home = join(temp, 'home'), profile = join(temp, 'profile'), documents = join(temp, 'documents');
+          for (const dir of [join(home, 'Library/Application Support'), profile, documents]) await mkdir(dir, {recursive:true});
+          const isTest = process.env.FOLIO_CHANNEL === 'test';
+          const expected = isTest ? join(home, 'Library/Application Support/FolioTest-Profil') : profile;
+          const expectedLibrary = isTest ? join(expected, 'Materialbibliothek') : join(documents, 'Folio-Materialbibliothek');
+          let app;
+          try {
+            app = await _electron.launch({ executablePath: join(process.env.FOLIO_APP, 'Contents/MacOS', process.env.FOLIO_NAME), args: ['--user-data-dir='+profile], env: {...process.env, HOME:home, CFFIXED_USER_HOME:home, FOLIO_TEST_DOCUMENTS:documents}, timeout:30000 });
+            const page = await app.firstWindow({timeout:30000});
+            await page.locator('.paper').waitFor({timeout:30000});
+            assert.equal(await app.evaluate(({app})=>app.getPath('userData')), expected);
+            const library = await page.evaluate(async()=>{const r=await window.folioDesktop.open(); return {path:r.path, count:r.workspace.entries.length};});
+            assert.equal(library.path, expectedLibrary);
+            assert.ok(library.count>0);
+            const { existsSync } = await import('node:fs');
+            if (existsSync('tests/live-interaction-ci.mjs')) {
+              const { liveInteractionChecks } = await import('./tests/live-interaction-ci.mjs');
+              await liveInteractionChecks(page);
+            }
+            assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
+            console.log('Nativer Start der entpackten App und getrennte Testdaten: PASS');
+          } finally {
+            await app?.close();
+            await rm(temp,{recursive:true,force:true});
+          }
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: folio-test-656fc032b09dc7f44e0e01de906db2d32586292b
+          path: ${{ runner.temp }}/folio-download/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  r4_publish:
+    name: R4 – Nur bestandenen Teststand veroeffentlichen
+    needs: r4_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: folio-test-656fc032b09dc7f44e0e01de906db2d32586292b
+          path: download
+      - name: Teststand pruefen, Prerelease erstellen, Testzweig fortschreiben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: '99d7b73ffe9f4753c9bb6299b38e6b8171ff04fa'
+          SOURCE_SHA: '656fc032b09dc7f44e0e01de906db2d32586292b'
+          TAG: 'folio-test-656fc032b09dc7f44e0e01de906db2d32586292b'
+          ZIP: FolioTest-macOS-arm64.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-gesamtpaket
+          tag="folio-test-$EXPECTED"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SOURCE_SHA" --jq 'select((.parents|length)==1) | .parents[0].sha')" = "$EXPECTED"
+          cd download
+          sha256sum --check "$ZIP.sha256"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" "$ZIP.sha256" -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "FolioTest – R4 – 656fc032" --prerelease --latest=false --notes "Exakter Quellcommit: $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung und nativer Start geprueft. Ad-hoc-signiert, nicht Apple-notarisiert. Nur Testbibliothek; kein Produktivupdate."
+          fi
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/test/folio" -f sha="$SOURCE_SHA" -F force=false >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$SOURCE_SHA"
+  r5a_build:
+    name: R5A – Originale native Pruefkette
+    needs: r4_publish
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      FOLIO_SOURCE_COMMIT: '95afbdab6a8e52e69ccde9e25efd6f7f726dae'
+      FOLIO_CHANNEL: test
+      FOLIO_NAME: FolioTest
+      FOLIO_ZIP: FolioTest-macOS-arm64.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 95afbdab6a8e52e69ccde9e25efd6f7f726dae
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Quellstand und Abhaengigkeiten
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$FOLIO_SOURCE_COMMIT"
+          npm ci --no-audit --no-fund
+      - name: Build und vorhandene Regressionstests
+        run: |
+          set -euo pipefail
+          npm run build
+          npm test
+          node --test tests/updater-safety.test.mjs
+      - name: Native App bauen, ZIP erstellen und Rueckentpackung pruefen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FOLIO_PACKAGE_OUT="$RUNNER_TEMP/folio-package"
+          if [[ "$FOLIO_CHANNEL" == test ]]; then
+            id=de.folio.unterricht.test
+            node scripts/package-mac.mjs --test
+          else
+            id=de.folio.unterricht
+            node scripts/package-mac.mjs
+          fi
+          app="$FOLIO_PACKAGE_OUT/$FOLIO_NAME-darwin-arm64/$FOLIO_NAME.app"
+          verify() {
+            local bundle="$1" plist="$1/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "$id"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioBuildVariant' "$plist")" = "$FOLIO_CHANNEL"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$plist")" = "$FOLIO_SOURCE_COMMIT"
+            /usr/bin/codesign --verify --deep --strict "$bundle"
+            /usr/bin/lipo "$bundle/Contents/MacOS/$FOLIO_NAME" -verify_arch arm64
+            /usr/bin/lipo "$bundle/Contents/Resources/folio-mac-image" -verify_arch arm64
+          }
+          verify "$app"
+          mkdir -p "$RUNNER_TEMP/folio-download" "$RUNNER_TEMP/folio-unzipped"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/folio-download/$FOLIO_ZIP"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/folio-download/$FOLIO_ZIP" "$RUNNER_TEMP/folio-unzipped"
+          extracted="$RUNNER_TEMP/folio-unzipped/$FOLIO_NAME.app"
+          verify "$extracted"
+          echo "FOLIO_APP=$extracted" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/folio-download"
+          shasum -a 256 "$FOLIO_ZIP" > "$FOLIO_ZIP.sha256"
+          shasum -a 256 -c "$FOLIO_ZIP.sha256"
+      - name: Entpackte App nativ mit isolierten Daten starten
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { _electron } from 'playwright-core';
+          import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { tmpdir } from 'node:os';
+          const temp = await realpath(await mkdtemp(join(tmpdir(), 'folio-ci-')));
+          const home = join(temp, 'home'), profile = join(temp, 'profile'), documents = join(temp, 'documents');
+          for (const dir of [join(home, 'Library/Application Support'), profile, documents]) await mkdir(dir, {recursive:true});
+          const isTest = process.env.FOLIO_CHANNEL === 'test';
+          const expected = isTest ? join(home, 'Library/Application Support/FolioTest-Profil') : profile;
+          const expectedLibrary = isTest ? join(expected, 'Materialbibliothek') : join(documents, 'Folio-Materialbibliothek');
+          let app;
+          try {
+            app = await _electron.launch({ executablePath: join(process.env.FOLIO_APP, 'Contents/MacOS', process.env.FOLIO_NAME), args: ['--user-data-dir='+profile], env: {...process.env, HOME:home, CFFIXED_USER_HOME:home, FOLIO_TEST_DOCUMENTS:documents}, timeout:30000 });
+            const page = await app.firstWindow({timeout:30000});
+            await page.locator('.paper').waitFor({timeout:30000});
+            assert.equal(await app.evaluate(({app})=>app.getPath('userData')), expected);
+            const library = await page.evaluate(async()=>{const r=await window.folioDesktop.open(); return {path:r.path, count:r.workspace.entries.length};});
+            assert.equal(library.path, expectedLibrary);
+            assert.ok(library.count>0);
+            const { existsSync } = await import('node:fs');
+            if (existsSync('tests/live-interaction-ci.mjs')) {
+              const { liveInteractionChecks } = await import('./tests/live-interaction-ci.mjs');
+              await liveInteractionChecks(page);
+            }
+            assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
+            console.log('Nativer Start der entpackten App und getrennte Testdaten: PASS');
+          } finally {
+            await app?.close();
+            await rm(temp,{recursive:true,force:true});
+          }
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: folio-test-95afbdab6a8e52e69ccde9e25efd6f7f726dae
+          path: ${{ runner.temp }}/folio-download/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  r5a_publish:
+    name: R5A – Nur bestandenen Teststand veroeffentlichen
+    needs: r5a_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: folio-test-95afbdab6a8e52e69ccde9e25efd6f7f726dae
+          path: download
+      - name: Teststand pruefen, Prerelease erstellen, Testzweig fortschreiben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: '656fc032b09dc7f44e0e01de906db2d32586292b'
+          SOURCE_SHA: '95afbdab6a8e52e69ccde9e25efd6f7f726dae'
+          TAG: 'folio-test-95afbdab6a8e52e69ccde9e25efd6f7f726dae'
+          ZIP: FolioTest-macOS-arm64.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-gesamtpaket
+          tag="folio-test-$EXPECTED"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SOURCE_SHA" --jq 'select((.parents|length)==1) | .parents[0].sha')" = "$EXPECTED"
+          cd download
+          sha256sum --check "$ZIP.sha256"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" "$ZIP.sha256" -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "FolioTest – R5A – 95afbdab" --prerelease --latest=false --notes "Exakter Quellcommit: $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung und nativer Start geprueft. Ad-hoc-signiert, nicht Apple-notarisiert. Nur Testbibliothek; kein Produktivupdate."
+          fi
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/test/folio" -f sha="$SOURCE_SHA" -F force=false >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$SOURCE_SHA"
+  r5b_build:
+    name: R5B – Originale native Pruefkette
+    needs: r5a_publish
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      FOLIO_SOURCE_COMMIT: '16d8087996fea91c5fdc9cb6a00e6ba293ee6f50'
+      FOLIO_CHANNEL: test
+      FOLIO_NAME: FolioTest
+      FOLIO_ZIP: FolioTest-macOS-arm64.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 16d8087996fea91c5fdc9cb6a00e6ba293ee6f50
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Quellstand und Abhaengigkeiten
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$FOLIO_SOURCE_COMMIT"
+          npm ci --no-audit --no-fund
+      - name: Build und vorhandene Regressionstests
+        run: |
+          set -euo pipefail
+          npm run build
+          npm test
+          node --test tests/updater-safety.test.mjs
+      - name: Native App bauen, ZIP erstellen und Rueckentpackung pruefen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FOLIO_PACKAGE_OUT="$RUNNER_TEMP/folio-package"
+          if [[ "$FOLIO_CHANNEL" == test ]]; then
+            id=de.folio.unterricht.test
+            node scripts/package-mac.mjs --test
+          else
+            id=de.folio.unterricht
+            node scripts/package-mac.mjs
+          fi
+          app="$FOLIO_PACKAGE_OUT/$FOLIO_NAME-darwin-arm64/$FOLIO_NAME.app"
+          verify() {
+            local bundle="$1" plist="$1/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "$id"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioBuildVariant' "$plist")" = "$FOLIO_CHANNEL"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$plist")" = "$FOLIO_SOURCE_COMMIT"
+            /usr/bin/codesign --verify --deep --strict "$bundle"
+            /usr/bin/lipo "$bundle/Contents/MacOS/$FOLIO_NAME" -verify_arch arm64
+            /usr/bin/lipo "$bundle/Contents/Resources/folio-mac-image" -verify_arch arm64
+          }
+          verify "$app"
+          mkdir -p "$RUNNER_TEMP/folio-download" "$RUNNER_TEMP/folio-unzipped"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/folio-download/$FOLIO_ZIP"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/folio-download/$FOLIO_ZIP" "$RUNNER_TEMP/folio-unzipped"
+          extracted="$RUNNER_TEMP/folio-unzipped/$FOLIO_NAME.app"
+          verify "$extracted"
+          echo "FOLIO_APP=$extracted" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/folio-download"
+          shasum -a 256 "$FOLIO_ZIP" > "$FOLIO_ZIP.sha256"
+          shasum -a 256 -c "$FOLIO_ZIP.sha256"
+      - name: Entpackte App nativ mit isolierten Daten starten
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { _electron } from 'playwright-core';
+          import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { tmpdir } from 'node:os';
+          const temp = await realpath(await mkdtemp(join(tmpdir(), 'folio-ci-')));
+          const home = join(temp, 'home'), profile = join(temp, 'profile'), documents = join(temp, 'documents');
+          for (const dir of [join(home, 'Library/Application Support'), profile, documents]) await mkdir(dir, {recursive:true});
+          const isTest = process.env.FOLIO_CHANNEL === 'test';
+          const expected = isTest ? join(home, 'Library/Application Support/FolioTest-Profil') : profile;
+          const expectedLibrary = isTest ? join(expected, 'Materialbibliothek') : join(documents, 'Folio-Materialbibliothek');
+          let app;
+          try {
+            app = await _electron.launch({ executablePath: join(process.env.FOLIO_APP, 'Contents/MacOS', process.env.FOLIO_NAME), args: ['--user-data-dir='+profile], env: {...process.env, HOME:home, CFFIXED_USER_HOME:home, FOLIO_TEST_DOCUMENTS:documents}, timeout:30000 });
+            const page = await app.firstWindow({timeout:30000});
+            await page.locator('.paper').waitFor({timeout:30000});
+            assert.equal(await app.evaluate(({app})=>app.getPath('userData')), expected);
+            const library = await page.evaluate(async()=>{const r=await window.folioDesktop.open(); return {path:r.path, count:r.workspace.entries.length};});
+            assert.equal(library.path, expectedLibrary);
+            assert.ok(library.count>0);
+            const { existsSync } = await import('node:fs');
+            if (existsSync('tests/live-interaction-ci.mjs')) {
+              const { liveInteractionChecks } = await import('./tests/live-interaction-ci.mjs');
+              await liveInteractionChecks(page);
+            }
+            assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
+            console.log('Nativer Start der entpackten App und getrennte Testdaten: PASS');
+          } finally {
+            await app?.close();
+            await rm(temp,{recursive:true,force:true});
+          }
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: folio-test-16d8087996fea91c5fdc9cb6a00e6ba293ee6f50
+          path: ${{ runner.temp }}/folio-download/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  r5b_publish:
+    name: R5B – Nur bestandenen Teststand veroeffentlichen
+    needs: r5b_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: folio-test-16d8087996fea91c5fdc9cb6a00e6ba293ee6f50
+          path: download
+      - name: Teststand pruefen, Prerelease erstellen, Testzweig fortschreiben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: '95afbdab6a8e52e69ccde9e25efd6f7f726dae'
+          SOURCE_SHA: '16d8087996fea91c5fdc9cb6a00e6ba293ee6f50'
+          TAG: 'folio-test-16d8087996fea91c5fdc9cb6a00e6ba293ee6f50'
+          ZIP: FolioTest-macOS-arm64.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-gesamtpaket
+          tag="folio-test-$EXPECTED"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SOURCE_SHA" --jq 'select((.parents|length)==1) | .parents[0].sha')" = "$EXPECTED"
+          cd download
+          sha256sum --check "$ZIP.sha256"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" "$ZIP.sha256" -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "FolioTest – R5B – 16d80879" --prerelease --latest=false --notes "Exakter Quellcommit: $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung und nativer Start geprueft. Ad-hoc-signiert, nicht Apple-notarisiert. Nur Testbibliothek; kein Produktivupdate."
+          fi
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/test/folio" -f sha="$SOURCE_SHA" -F force=false >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$SOURCE_SHA"
+  r6_build:
+    name: R6 – Originale native Pruefkette
+    needs: r5b_publish
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      FOLIO_SOURCE_COMMIT: '467a9c66da4a955e096d3b4de8190e2377709575'
+      FOLIO_CHANNEL: test
+      FOLIO_NAME: FolioTest
+      FOLIO_ZIP: FolioTest-macOS-arm64.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 467a9c66da4a955e096d3b4de8190e2377709575
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Quellstand und Abhaengigkeiten
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$FOLIO_SOURCE_COMMIT"
+          npm ci --no-audit --no-fund
+      - name: Build und vorhandene Regressionstests
+        run: |
+          set -euo pipefail
+          npm run build
+          npm test
+          node --test tests/updater-safety.test.mjs
+      - name: Native App bauen, ZIP erstellen und Rueckentpackung pruefen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FOLIO_PACKAGE_OUT="$RUNNER_TEMP/folio-package"
+          if [[ "$FOLIO_CHANNEL" == test ]]; then
+            id=de.folio.unterricht.test
+            node scripts/package-mac.mjs --test
+          else
+            id=de.folio.unterricht
+            node scripts/package-mac.mjs
+          fi
+          app="$FOLIO_PACKAGE_OUT/$FOLIO_NAME-darwin-arm64/$FOLIO_NAME.app"
+          verify() {
+            local bundle="$1" plist="$1/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "$id"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioBuildVariant' "$plist")" = "$FOLIO_CHANNEL"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$plist")" = "$FOLIO_SOURCE_COMMIT"
+            /usr/bin/codesign --verify --deep --strict "$bundle"
+            /usr/bin/lipo "$bundle/Contents/MacOS/$FOLIO_NAME" -verify_arch arm64
+            /usr/bin/lipo "$bundle/Contents/Resources/folio-mac-image" -verify_arch arm64
+          }
+          verify "$app"
+          mkdir -p "$RUNNER_TEMP/folio-download" "$RUNNER_TEMP/folio-unzipped"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/folio-download/$FOLIO_ZIP"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/folio-download/$FOLIO_ZIP" "$RUNNER_TEMP/folio-unzipped"
+          extracted="$RUNNER_TEMP/folio-unzipped/$FOLIO_NAME.app"
+          verify "$extracted"
+          echo "FOLIO_APP=$extracted" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/folio-download"
+          shasum -a 256 "$FOLIO_ZIP" > "$FOLIO_ZIP.sha256"
+          shasum -a 256 -c "$FOLIO_ZIP.sha256"
+      - name: Entpackte App nativ mit isolierten Daten starten
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { _electron } from 'playwright-core';
+          import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { tmpdir } from 'node:os';
+          const temp = await realpath(await mkdtemp(join(tmpdir(), 'folio-ci-')));
+          const home = join(temp, 'home'), profile = join(temp, 'profile'), documents = join(temp, 'documents');
+          for (const dir of [join(home, 'Library/Application Support'), profile, documents]) await mkdir(dir, {recursive:true});
+          const isTest = process.env.FOLIO_CHANNEL === 'test';
+          const expected = isTest ? join(home, 'Library/Application Support/FolioTest-Profil') : profile;
+          const expectedLibrary = isTest ? join(expected, 'Materialbibliothek') : join(documents, 'Folio-Materialbibliothek');
+          let app;
+          try {
+            app = await _electron.launch({ executablePath: join(process.env.FOLIO_APP, 'Contents/MacOS', process.env.FOLIO_NAME), args: ['--user-data-dir='+profile], env: {...process.env, HOME:home, CFFIXED_USER_HOME:home, FOLIO_TEST_DOCUMENTS:documents}, timeout:30000 });
+            const page = await app.firstWindow({timeout:30000});
+            await page.locator('.paper').waitFor({timeout:30000});
+            assert.equal(await app.evaluate(({app})=>app.getPath('userData')), expected);
+            const library = await page.evaluate(async()=>{const r=await window.folioDesktop.open(); return {path:r.path, count:r.workspace.entries.length};});
+            assert.equal(library.path, expectedLibrary);
+            assert.ok(library.count>0);
+            const { existsSync } = await import('node:fs');
+            if (existsSync('tests/live-interaction-ci.mjs')) {
+              const { liveInteractionChecks } = await import('./tests/live-interaction-ci.mjs');
+              await liveInteractionChecks(page);
+            }
+            assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
+            console.log('Nativer Start der entpackten App und getrennte Testdaten: PASS');
+          } finally {
+            await app?.close();
+            await rm(temp,{recursive:true,force:true});
+          }
+          JS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: folio-test-467a9c66da4a955e096d3b4de8190e2377709575
+          path: ${{ runner.temp }}/folio-download/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  r6_publish:
+    name: R6 – Nur bestandenen Teststand veroeffentlichen
+    needs: r6_build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: folio-test-467a9c66da4a955e096d3b4de8190e2377709575
+          path: download
+      - name: Teststand pruefen, Prerelease erstellen, Testzweig fortschreiben
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: '16d8087996fea91c5fdc9cb6a00e6ba293ee6f50'
+          SOURCE_SHA: '467a9c66da4a955e096d3b4de8190e2377709575'
+          TAG: 'folio-test-467a9c66da4a955e096d3b4de8190e2377709575'
+          ZIP: FolioTest-macOS-arm64.zip
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-gesamtpaket
+          tag="folio-test-$EXPECTED"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SOURCE_SHA" --jq 'select((.parents|length)==1) | .parents[0].sha')" = "$EXPECTED"
+          cd download
+          sha256sum --check "$ZIP.sha256"
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" "$ZIP" "$ZIP.sha256" -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "FolioTest – R6 – 467a9c66" --prerelease --latest=false --notes "Exakter Quellcommit: $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung und nativer Start geprueft. Ad-hoc-signiert, nicht Apple-notarisiert. Nur Testbibliothek; kein Produktivupdate."
+          fi
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == true and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "FolioTest-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$EXPECTED"
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/test/folio" -f sha="$SOURCE_SHA" -F force=false >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/test/folio" --jq .object.sha)" = "$SOURCE_SHA"
