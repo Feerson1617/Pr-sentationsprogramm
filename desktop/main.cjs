@@ -12,6 +12,10 @@ const { join, resolve, sep, extname } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { atomic } = require("./library.cjs");
 const { dirname, basename } = require("node:path");
+const testProfile = require("./test-profile.cjs").configureTestProfile(
+  app,
+  require("../package.json").folioVariant,
+);
 app.commandLine.appendSwitch(
   "force-webrtc-ip-handling-policy",
   "disable_non_proxied_udp",
@@ -53,7 +57,7 @@ if (!app.requestSingleInstanceLock()) {
       height: 940,
       minWidth: 750,
       minHeight: 540,
-      title: "Folio",
+      title: testProfile ? "FolioTest – Testversion" : "Folio",
       backgroundColor: "#f6f6f3",
       webPreferences: {
         preload: join(__dirname, "preload.cjs"),
@@ -214,6 +218,7 @@ if (!app.requestSingleInstanceLock()) {
     instances = require("./app-host.cjs").appHost(() => main, camera);
     library = require("./library-ipc.cjs").attachLibrary({
       app,
+      testRoot: testProfile?.material,
       dialog,
       handle,
       window: () => main,

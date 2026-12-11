@@ -13,6 +13,7 @@ function attachLibrary({
   dialog,
   handle,
   window,
+  testRoot,
   verify = require("./verify.cjs").rendererVerifier(window, handle),
 }) {
   const local = app.getPath("userData"),
@@ -34,14 +35,16 @@ function attachLibrary({
       });
     });
   async function configure(path) {
+    if (testRoot) require("./test-profile.cjs").checkTestLibrary(testRoot, path);
     await atomic(local, basename(config), JSON.stringify({ root: path }));
     cfg = { root: path };
     store = new LibraryStore(path, local, verify);
   }
   serial("library-open", async (lazy = false) => {
     cfg = JSON.parse((await optional(config)) ?? "null");
+    if (testRoot) require("./test-profile.cjs").checkTestLibrary(testRoot, cfg?.root ?? testRoot);
     const path =
-      cfg?.root ??
+      testRoot ?? cfg?.root ??
       join(
         process.env.FOLIO_TEST_DOCUMENTS || app.getPath("documents"),
         "Folio-Materialbibliothek",
@@ -136,6 +139,7 @@ function attachLibrary({
     return r.canceled ? null : r.filePaths[0];
   };
   serial("library-manage", async (action) => {
+    if (testRoot) throw Error("FolioTest verwendet eine feste, getrennte Testbibliothek. Importiere bei Bedarf Kopien einzelner Unterrichtsdateien.");
     if (!["open", "backup", "salvage", "restore"].includes(action))
       throw Error("Unbekannte Bibliotheksaktion.");
     const path = await choose(

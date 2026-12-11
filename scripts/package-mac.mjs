@@ -3,6 +3,14 @@ import { packager } from "@electron/packager";
 import { mkdtemp, cp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+const variant = process.argv[2] === "--test" ? "test" : "release";
+if (process.argv.length > 3 || (process.argv[2] && process.argv[2] !== "--test"))
+  throw Error("Unbekannte Build-Variante.");
+const appName = variant === "test" ? "FolioTest" : "Folio";
+const bundleId = variant === "test" ? "de.folio.unterricht.test" : "de.folio.unterricht";
+const sourceCommit = process.env.FOLIO_SOURCE_COMMIT;
+if (sourceCommit && !/^[0-9a-f]{40}$/.test(sourceCommit))
+  throw Error("Ungültige Quellcommit-Kennung.");
 const stage = await mkdtemp(join(tmpdir(), "folio-package-"));
 try {
   const pkg = JSON.parse(await readFile("package.json", "utf8"));
@@ -23,9 +31,10 @@ try {
   await writeFile(
     join(stage, "package.json"),
     JSON.stringify({
-      name: pkg.name,
+      name: variant === "test" ? "folio-unterricht-test" : pkg.name,
       version: pkg.version,
-      productName: pkg.productName,
+      productName: appName,
+      ...(variant === "test" ? { folioVariant: "test" } : {}),
       main: pkg.main,
     }),
   );
@@ -56,7 +65,7 @@ try {
   const [out] = await packager({
     dir: stage,
     out: process.env.FOLIO_PACKAGE_OUT || "release",
-    name: "Folio",
+    name: appName,
     platform: "darwin",
     arch: "arm64",
     icon: "artwork/Folio.icns",
@@ -65,13 +74,15 @@ try {
     extraResource: [imageHelper],
     ignore: /^\/folio-mac-image$/,
     extendInfo: {
+      ...(sourceCommit ? { FolioSourceCommit: sourceCommit } : {}),
+      FolioBuildVariant: variant,
       NSMicrophoneUsageDescription:
         "Folio verwendet das Mikrofon nur mit deiner Freigabe für eine laufende Unterrichtsanwendung.",
       NSCameraUseContinuityCameraDeviceType: true,
       NSCameraUsageDescription:
         "Folio verwendet die Kamera mit deiner Freigabe für die Dokumentenkamera oder eine laufende Unterrichtsanwendung.",
     },
-    appBundleId: "de.folio.unterricht",
+    appBundleId: bundleId,
     asar: true,
     overwrite: true,
     prune: false,
@@ -88,7 +99,7 @@ try {
       : {}),
   });
   if (process.platform !== "darwin" && process.env.RCODESIGN)
-    execFileSync(process.env.RCODESIGN, ["sign", join(out, "Folio.app")], {
+    execFileSync(process.env.RCODESIGN, ["sign", join(out, appName + ".app")], {
       stdio: "inherit",
     });
   console.log(out);
