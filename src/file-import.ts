@@ -3,6 +3,7 @@ import { mysteryPngPayload, readMystery, legacyMysteryPayload } from "./mystery-
 import { mysteryResources } from "./mystery-import";
 import { worksheetPDFResources } from "./worksheet-import";
 import { wordResources } from "./word-import";
+import { readPDFBundle } from "./pdf-bundle";
 import { cleanMedia, dataUrl } from "./storage";
 import { openPDF, importPages } from "./pdf";
 import type { Ask } from "./ui";
@@ -231,6 +232,9 @@ export async function readDrop(
         /\.(pdf|html?|zip|mysteryboard|docx)$/i.test(file.name) || file.type === "application/pdf"
       ),
   );
+  const goodnotes=unsupported.find(({file})=>/\.goodnotes$/i.test(file.name));
+  if(goodnotes)throw Error(goodnotes.file.name+": In Goodnotes als PDF exportieren (ganze Ordner als PDF-ZIP). Das native Notizformat wird nicht direkt bearbeitet.");
+  if(unsupported.some(({file})=>/\.(doc|pptx?|key|pages|numbers|notability)$/i.test(file.name)))throw Error("Dieses native Dokumentformat wird nicht direkt bearbeitet. Bitte als PDF exportieren; DOCX kann auch als Textbausteine importiert werden.");
   if (unsupported.length)
     throw Error(
       "Dieses Dateiformat wird noch nicht unterstützt: " +
@@ -238,6 +242,10 @@ export async function readDrop(
     );
   try {
     for (const { file, directory } of files) {
+      if(!directory&&/\.zip$/i.test(file.name)){
+        const bundle=await readPDFBundle(file,{...doc,media:{...doc.media,...result.media}},check);
+        if(bundle){Object.assign(result.media,bundle.media);result.slides.push(...bundle.slides);continue;}
+      }
       let mystery: Awaited<ReturnType<typeof readMystery>> | undefined;
       if (!directory && /\.mysteryboard$/i.test(file.name)) {
         if (file.size>20_000_000) throw Error("MysteryBoard-Datei ist zu groß.");
