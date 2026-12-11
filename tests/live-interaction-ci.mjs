@@ -256,4 +256,10 @@ export async function liveInteractionChecks(page) {
   assert.equal(new Set(regions.map(r=>r.id)).size,2);
   assert.ok(Math.abs(regions[0].y+regions[0].h-regions[1].y)<1);
   console.log("Arbeitsblatt-Bausteine: zwei unabhängige Bildausschnitte ohne Lücke PASS");
+  await page.getByLabel("Arbeitsblatt-Datei",{exact:true}).setInputFiles("tests/fixtures/worksheet-source.docx");
+  await page.getByRole("dialog",{name:"Word-Inhalte übernehmen"}).getByRole("button",{name:"Importieren",exact:true}).click();
+  await paper.getByText("Karte 1: Beobachtung 1",{exact:true}).waitFor();
+  await paper.getByText("Information 1: Der Messwert beträgt 1,5 g bei 12,5 °C.",{exact:true}).waitFor();
+  assert.ok(await paper.locator('[data-kind="text"]').count()>1);
+  console.log("Word-Import: authentische DOCX-Absätze als einzeln editierbare Folio-Elemente PASS");
 }

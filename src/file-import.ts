@@ -2,6 +2,7 @@ import { item, uid, type Doc, type Item, type Slide } from "./model";
 import { mysteryPngPayload, readMystery, legacyMysteryPayload } from "./mystery-format";
 import { mysteryResources } from "./mystery-import";
 import { worksheetPDFResources } from "./worksheet-import";
+import { wordResources } from "./word-import";
 import { cleanMedia, dataUrl } from "./storage";
 import { openPDF, importPages } from "./pdf";
 import type { Ask } from "./ui";
@@ -227,7 +228,7 @@ export async function readDrop(
       !imageType(file) &&
       !mediaExtensions.test(file.name) &&
       !(
-        /\.(pdf|html?|zip|mysteryboard)$/i.test(file.name) || file.type === "application/pdf"
+        /\.(pdf|html?|zip|mysteryboard|docx)$/i.test(file.name) || file.type === "application/pdf"
       ),
   );
   if (unsupported.length)
@@ -249,7 +250,10 @@ export async function readDrop(
           if (!answer) return null;
         } else if (payload) mystery=await readMystery(payload,true);
       }
-      if (mystery) {
+      if (!directory && /\.docx$/i.test(file.name)) {
+        const chunk=await wordResources(file,doc,check);
+        Object.assign(result.media,chunk.media);result.slides.push(...chunk.slides);
+      } else if (mystery) {
         if(mystery.omitted && !(await ask("MysteryBoard-Entwurf","Veröffentlichte Karten importieren",[],
           mystery.omitted+" noch nicht veröffentlichte Entwurfskarten werden nicht übernommen.")))return null;
         check();
