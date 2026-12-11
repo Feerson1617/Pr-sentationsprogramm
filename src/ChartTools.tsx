@@ -534,6 +534,8 @@ export function ChartPanel({
           Numerische X-Abstände
         </label>
       )}
+      {(c.type==="scatter"||(c.type==="line"&&numericX(c)))&&
+        <label><input type="checkbox" checked={!!c.trend} onChange={e=>update({trend:e.target.checked})}/> Lineare Trendlinie</label>}
       <div className="chart-colors">
         <label>
           <input

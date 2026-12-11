@@ -33,6 +33,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
     status,
     statusFont,
     statusLine,
+    trends,
   } = chartLayout(c, w, h);
   const keys = [0, ...selection.indices.map((k) => k + 1)],
     colors = chartColors(c, palette),
@@ -47,9 +48,9 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
     rh = ph / Math.max(1, n);
   const axisX = axisScale(rows.flatMap((r) => numberValue(r[0]) ?? [])),
     axisY = axisScale(
-      rows.flatMap((r, i) =>
+      [...rows.flatMap((r, i) =>
         skip.includes(i) ? [] : r.slice(1).flatMap((v) => numberValue(v) ?? []),
-      ),
+      ),...trends.flatMap(t=>t?[t.y1,t.y2]:[])],
       !line && !scatter,
     );
   const x = (r: number) =>
@@ -205,6 +206,12 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
           .join(" ");
         return (
           <g key={k} data-series={selection.indices[k]} fill={color}>
+            {trends[k]&&<line data-trendline={selection.indices[k]}
+              x1={left+pw*axisX.at(trends[k]!.x1)} x2={left+pw*axisX.at(trends[k]!.x2)}
+              y1={y(trends[k]!.y1)} y2={y(trends[k]!.y2)}
+              stroke={color} strokeWidth={Math.max(1.5,f*.14)} strokeDasharray={f*.55+" "+f*.35}>
+              {title(name+" · lineare Regression · n="+trends[k]!.n+(trends[k]!.r2===null?"":" · R²="+formatNumber(trends[k]!.r2!)))}
+            </line>}
             {line && (
               <path
                 d={path}

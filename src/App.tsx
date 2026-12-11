@@ -132,6 +132,8 @@ import { adoptMaterial, type MaterialPage } from "./material-layout";
 import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
 import { studentPDF, imposeHandout } from "./pdf-editions";
+import { StatisticsDialog } from "./StatisticsDialog";
+import type { TableData } from "./table";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -262,10 +264,11 @@ export function App({ initial }: { initial: Workspace }) {
     [presenter, setPresenter] = useState<Window | null>(null),
     [busy, setBusy] = useState(""),
     [print, setPrint] = useState<{ doc: Doc; pages: number[] } | null>(null);
+  const [statsSource,setStatsSource]=useState<TableData|null>(null);
   const [resultFiles,setResultFiles]=useState<File[]|null>(null);
   const [clipSource,setClipSource]=useState<string|null>(null);
   const [compareSources,setCompareSources]=useState<[string,string]|null>(null);
-  useEffect(()=>{setResultFiles(null);setClipSource(null);setCompareSources(null);},[doc.id,s.id,!!live,st.session.current]);
+  useEffect(()=>{setResultFiles(null);setClipSource(null);setCompareSources(null);setStatsSource(null);},[doc.id,s.id,!!live,st.session.current]);
   function openResults(files:File[]=[]){
     setContext(null);setMenu("");st.clear();setResultFiles(files);
   }
@@ -291,6 +294,22 @@ export function App({ initial }: { initial: Workspace }) {
         d.media[asset]=data;target.items.push(obj);
       });
       setClipSource(null);setResultFiles(null);st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
+  function applyStatistics(rows:string[][]){
+    try{
+      const data=makeTable(rows.length,rows[0].length);
+      rows.forEach((row,r)=>row.forEach((text,c)=>{
+        data.cells[r][c]={text,...(r===0?{bold:true,fill:"#e5ede6"}:{})};
+      }));
+      const obj=item("table",{table:data,w:doc.width*.94,h:Math.min(doc.height*.82,Math.max(125,rows.length*44)),x:doc.width*.03,y:doc.height*.08,size:Math.max(10,Math.min(23,doc.width/56))});
+      if(obj.w>doc.width||obj.h>doc.height)throw Error("Die Ergebnistabelle ist zu groß. Bitte weniger Messreihen auswählen.");
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(obj);
+      });
+      setStatsSource(null);st.selectIds([obj.id]);
     }catch(e){report(e);}
   }
   function applyOCR(text:string){
@@ -2549,6 +2568,8 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={clipSelected}>Ausschnitt / Text erkennen</button>}
                     {selected.length===2&&compareImages.length===2&&
                       <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
+                    {it.kind==="table"&&it.table&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
+                      <button onClick={()=>{setContext(null);setStatsSource(structuredClone(it.table!));}}>Messwerte auswerten</button>}
                     {it.chart && !it.locked && (
                       <>
                         <button
@@ -2958,6 +2979,7 @@ export function App({ initial }: { initial: Workspace }) {
             }
           />
         )}
+        {statsSource&&<StatisticsDialog table={statsSource} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
         {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}
         {compareSources&&<ImageCompare sources={compareSources} close={()=>setCompareSources(null)}/>}
         {clipSource&&<ClipMaterial src={clipSource} close={()=>setClipSource(null)} adopt={applyClip} adoptText={applyOCR}/>}

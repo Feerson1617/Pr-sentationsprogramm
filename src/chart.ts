@@ -1,5 +1,6 @@
 import type { Doc, Item } from "./model";
 import type { TableData } from "./table";
+import { linearFit } from "./linear-fit";
 export const chartNames = {
   line: "Liniendiagramm",
   column: "Säulendiagramm",
@@ -27,6 +28,7 @@ export interface Chart {
   yLabel?: string;
   colors?: string[];
   legend?: boolean;
+  trend?: boolean;
 }
 export function numberValue(s: string) {
   const v = s.trim().replace("−", "-");
@@ -172,6 +174,7 @@ export function validChart(c?: Chart) {
           (k) => !Number.isInteger(k) || k < 0 || k >= n - 1,
         ))) ||
     (c.legend !== undefined && typeof c.legend !== "boolean") ||
+    (c.trend !== undefined && typeof c.trend !== "boolean") ||
     (c.colors !== undefined &&
       (!Array.isArray(c.colors) ||
         c.colors.length > 64 ||
@@ -516,8 +519,13 @@ export function chartLayout(c: Chart, w: number, h = 0) {
   const excluded = skip.filter((i) =>
     selection.indices.some((k) => numberValue(c.data[i + 1][k + 1]) !== null),
   );
+  const trends = c.trend && numeric ? selection.indices.map(k=>linearFit(c.data.slice(1).flatMap(row=>{
+    const x=numberValue(row[0]),y=numberValue(row[k+1]);
+    return x===null||y===null?[]:[{x,y}];
+  }))) : selection.indices.map(()=>null);
   const status = [
     selection.summary,
+    c.trend && numeric ? (trends.some(Boolean)?"Lineare Trendlinie (gestrichelt)":"Trendlinie: keine geeigneten Werte") : "",
     excluded.length
       ? excluded.length +
         " " +
@@ -564,6 +572,7 @@ export function chartLayout(c: Chart, w: number, h = 0) {
     status,
     statusFont,
     statusLine,
+    trends,
   };
 }
 export function chartMinHeight(c: Chart | undefined, w: number) {
