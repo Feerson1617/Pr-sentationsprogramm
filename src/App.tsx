@@ -1746,7 +1746,7 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }
   function clipSelected(){
-    if(!it)return;
+    if(!it||it.hidden||(liveMode&&(concealed(it,new Set(st.uncovered))||!shownAt(it,step))))return;
     try{
       const src=it.kind==="image"&&it.asset?doc.media[it.asset]:
         it.kind==="camera"?stills.get(it.id)?.frame.toDataURL("image/png"):undefined;
@@ -1755,6 +1755,32 @@ export function App({ initial }: { initial: Workspace }) {
     }catch(e){report(e);}
   }
   const compareImages=st.stack.filter(obj=>selected.includes(obj.id)&&obj.kind==="image"&&obj.asset&&!obj.hidden&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step))));
+  async function insertTeachingWidget(){
+    const api=window.folioDesktop?.apps;
+    if(!api?.builtin)return;
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    let token:string|undefined;
+    try{
+      const names:Record<string,string>={stoppuhr:"Stoppuhr",arbeitsphasen:"Arbeitsphasen",sozialform:"Sozialform",gruppen:"Namens- und Gruppenauswahl"};
+      const fields:Field[]=[{name:"widget",label:"Werkzeug",initial:"stoppuhr",options:Object.entries(names).map(([value,label])=>({value,label}))}];
+      if(liveMode)fields.push({name:"scope",label:"Einfügen",initial:"temporary",options:[{value:"temporary",label:"Nur diese Unterrichtsstunde"},{value:"slide",label:"Auf dieser Folie"},{value:"global",label:"Auf allen Folien"}]});
+      const answer=await ask("Unterrichtswerkzeuge","Einfügen",fields,"Werkzeuge laufen lokal. Eingaben in den Werkzeugen werden nicht im Projekt gespeichert.");
+      if(!answer||!Object.hasOwn(names,answer.widget))return;
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      const result=await api.builtin(answer.widget);
+      if(!result)return;
+      token=result.token;
+      const entry=answer.widget+".html";
+      if(!result.pages.includes(entry))throw Error("Werkzeug konnte nicht geladen werden.");
+      await api.embed([{token,entry}]);
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      const viewport={w:480,h:answer.widget==="gruppen"?430:answer.widget==="arbeitsphasen"?360:240};
+      const width=Math.min(doc.width*.60,doc.height*.72*viewport.w/viewport.h);
+      const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,global:answer.scope==="global",temporary:answer.scope==="temporary"});
+      st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");target.items.push(placeItem(obj,target,d));});
+      st.selectIds([obj.id]);
+    }catch(e){report(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
+  }
   async function insertBoardTemplate(){
     const ticket=st.session.current,slideId=s.id,docId=doc.id;
     try{
@@ -1797,6 +1823,7 @@ export function App({ initial }: { initial: Workspace }) {
         <FileText/><span>Ergebnisse</span>
       </button>
       <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
+      {window.folioDesktop?.apps?.builtin&&<button className="tool" title="Unterrichtswerkzeuge einfügen" onClick={()=>void insertTeachingWidget()}><Timer/><span>Werkzeuge</span></button>}
       <button
         className="tool"
         title="Text hinzufügen"

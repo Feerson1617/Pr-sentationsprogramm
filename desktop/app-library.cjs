@@ -252,6 +252,21 @@ function attachApps({
       name: basename(source).replace(/\.(zip|html?)$/i, ""),
     };
   }
+  // Built-ins are imported with exactly the same resource validation as local lessons.
+  // Never interpret renderer input as a filesystem path.
+  const builtins = new Set(["stoppuhr", "arbeitsphasen", "sozialform", "gruppen"]);
+  handle("apps-builtin", async (name) => {
+    if (!builtins.has(name)) throw Error("Unbekanntes Unterrichtswerkzeug.");
+    const temp = await fs.mkdtemp(join(await localStage(), ".builtin-"));
+    try {
+      const file = name + ".html";
+      const bytes = await fs.readFile(join(__dirname, "..", "dist", "unterricht", file));
+      if (!bytes.length || bytes.length > 200000) throw Error("Ungültiges Unterrichtswerkzeug.");
+      const source = join(temp, file);
+      await fs.writeFile(source, bytes, { flag: "wx" });
+      return await prepareSource(source);
+    } finally { await fs.rm(temp, { recursive: true, force: true }); }
+  });
   handle("apps-drop", (source, media) => prepareSource(source, media === true));
   handle("media-start", (ref) => instances.start(root(), ref, true));
   serial("apps-embed", async (selections) => {

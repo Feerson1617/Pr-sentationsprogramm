@@ -42,3 +42,22 @@ export async function materialToolsChecks(page){
   assert.equal(await paper.locator("[data-item]").count(),count);
   console.log("PASS: flüchtige Schülerergebnisse, Vergleich, lokale Vision-Texterkennung, bewusste Übernahme und Undo");
 }
+
+export async function teachingWidgetChecks(page){
+  const paper=page.locator(".paper");
+  const count=await paper.locator("[data-item]").count();
+  await page.getByTitle("Unterrichtswerkzeuge einfügen",{exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"Unterrichtswerkzeuge",exact:true});
+  await dialog.getByRole("button",{name:"Einfügen",exact:true}).click();
+  await paper.locator('iframe[title="Stoppuhr"]').waitFor({timeout:30000});
+  const clock=page.frameLocator('iframe[title="Stoppuhr"]');
+  await clock.getByRole("button",{name:"Start",exact:true}).click();
+  await clock.getByRole("button",{name:"Pause",exact:true}).click();
+  await clock.getByRole("button",{name:"Zurücksetzen",exact:true}).click();
+  assert.equal(await clock.locator("output").textContent(),"00:00.0");
+  assert.equal(await paper.locator("[data-item]").count(),count+1);
+  await page.locator(".live-navigation").getByTitle("Rückgängig",{exact:true}).click();
+  await paper.locator('iframe[title="Stoppuhr"]').waitFor({state:"detached"});
+  assert.equal(await paper.locator("[data-item]").count(),count);
+  console.log("PASS: eingebautes Unterrichtswerkzeug, isolierte App-Ressourcen, Bedienung und Undo");
+}

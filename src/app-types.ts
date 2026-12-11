@@ -24,6 +24,7 @@ export interface ApplicationLibrary {
     file: File,
     media?: boolean,
   ): ReturnType<ApplicationLibrary["choose"]>;
+  builtin?(name: string): ReturnType<ApplicationLibrary["choose"]>;
   embed(selections: { token: string; entry: string }[]): Promise<void>;
   choose(kind: "file" | "folder" | "zip"): Promise<{
     token: string;

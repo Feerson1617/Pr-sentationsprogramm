@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("folioDesktop", {
     startMedia: (ref) => ipcRenderer.invoke("media-start", ref),
     fromFile: (file, media = false) =>
       ipcRenderer.invoke("apps-drop", webUtils.getPathForFile(file), media),
+    builtin: (name) => ipcRenderer.invoke("apps-builtin", name),
     embed: (selections) => ipcRenderer.invoke("apps-embed", selections),
     choose: (kind) => ipcRenderer.invoke("apps-choose", kind),
     card: (data, token) => ipcRenderer.invoke("apps-card", data, token),
