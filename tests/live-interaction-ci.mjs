@@ -171,6 +171,33 @@ export async function liveInteractionChecks(page) {
   }
   assert.equal(await eye.count(),0);
   assert.equal(await page.locator(".insert-tools").count(),0);
+  // A mixed image/text group uses a single eye and a single undo action.
+  const textObject = paper.locator('[data-item="'+textId+'"]');
+  await object.click();
+  await textObject.click({modifiers:["Shift"]});
+  await page.keyboard.press("Control+g");
+  assert.ok(await object.evaluate(el=>el.classList.contains("selected")));
+  assert.ok(await textObject.evaluate(el=>el.classList.contains("selected")));
+  await quick.click();
+  await menu.getByRole("button",{name:"Eigenschaften",exact:true}).click();
+  await page.getByRole("checkbox",{name:"Zu Beginn verdeckt",exact:true}).check();
+  await nav.getByTitle("Werkzeuge ausblenden",{exact:true}).click();
+  const groupEye = paper.getByRole("button",{name:"Gruppe aufdecken",exact:true});
+  await groupEye.waitFor();
+  assert.equal(await groupEye.count(),1);
+  assert.equal(await object.count(),0);
+  assert.equal(await textObject.count(),0);
+  await groupEye.click();
+  await object.waitFor();
+  await textObject.waitFor();
+  await nav.getByTitle("Rückgängig",{exact:true}).click();
+  await groupEye.waitFor();
+  assert.equal(await object.count(),0);
+  assert.equal(await textObject.count(),0);
+  await page.keyboard.press("Control+Shift+z");
+  await object.waitFor();
+  await textObject.waitFor();
+  assert.equal(await groupEye.count(),0);
   // A working timer must still be operable; its controls must not start a drag.
   await nav.getByTitle("Nächste Folie",{exact:true}).click();
   await nav.getByTitle("Nächste Folie",{exact:true}).click();

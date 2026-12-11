@@ -209,9 +209,7 @@ export function readDoc(value: unknown): Doc {
         "Ungültige Einblendreihenfolge.",
       );
       check(
-        it.cover === undefined ||
-          ((it.kind === "shape" || it.kind === "text") &&
-            typeof it.cover === "boolean"),
+        it.cover === undefined || typeof it.cover === "boolean",
         "Ungültige Abdeckung.",
       );
       if (it.labelHeight !== undefined)
@@ -358,6 +356,7 @@ export function readDoc(value: unknown): Doc {
           "link",
           "temporary",
           "reveal",
+          "cover",
         ];
         check(
           Object.keys(it).every((k) => fields.includes(k)),

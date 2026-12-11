@@ -160,6 +160,7 @@ export function Inspector({
   s,
   it,
   count,
+  coverSelection,
   design,
   setDesign,
   transferDesign,
@@ -181,6 +182,7 @@ export function Inspector({
   s: Slide;
   it?: Item;
   count: number;
+  coverSelection: Item[];
   design?: Design;
   setDesign?: (patch: Design) => void;
   transferDesign: () => void;
@@ -463,17 +465,19 @@ export function Inspector({
                 {it.locked ? <LockKeyhole /> : <UnlockKeyhole />}
               </IconButton>
             </div>
-            <fieldset className="teaching-fields" disabled={it.locked}>
-              {count === 1 && (it.kind === "text" || it.kind === "shape") && (
-                <label className="toggle">
-                  Zu Beginn verdeckt
-                  <input
-                    type="checkbox"
-                    checked={!!it.cover}
-                    onChange={(e) => patch({ cover: e.target.checked })}
-                  />
-                </label>
-              )}
+            <fieldset className="teaching-fields" disabled={coverSelection.some(obj => obj.locked)}>
+              <label className="toggle" title="Alle ausgewählten Elemente gemeinsam zu Beginn verdecken">
+                Zu Beginn verdeckt
+                <input
+                  type="checkbox"
+                  checked={coverSelection.length > 0 && coverSelection.every(obj => !!obj.cover)}
+                  ref={(el) => {
+                    if (el) el.indeterminate = coverSelection.some(obj => !!obj.cover) &&
+                      !coverSelection.every(obj => !!obj.cover);
+                  }}
+                  onChange={(e) => patch({ cover: e.target.checked })}
+                />
+              </label>
             </fieldset>
             {(it.kind !== "shape" || isLine(it)) && (
               <fieldset className="appearance-row" disabled={it.locked}>

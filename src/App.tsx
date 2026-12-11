@@ -1,4 +1,5 @@
 import { PersonalColors } from "./personal-colors";
+import { concealed, shownAt } from "./cover";
 import {
   PictureShelf,
   Palette,
@@ -1011,7 +1012,8 @@ export function App({ initial }: { initial: Workspace }) {
           st.selectMany(
             st.stack
               .filter(
-                (i) => !i.hidden && (!liveMode || (i.reveal ?? 0) <= step),
+                (i) => shownAt(i, liveMode ? step : undefined) &&
+                  !concealed(i, liveMode ? new Set(st.uncovered) : undefined),
               )
               .map((i) => i.id),
             false,
@@ -2180,6 +2182,7 @@ export function App({ initial }: { initial: Workspace }) {
               it={it}
               previewOpacity={setOpacityPreview}
               count={selected.length}
+              coverSelection={st.stack.filter(obj => selected.includes(obj.id))}
               backgroundImage={(file) => void importImages([file], true)}
               updateSlide={(p) => st.editSlide((s) => Object.assign(s, p))}
               patch={st.patch}

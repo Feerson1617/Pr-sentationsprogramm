@@ -1,4 +1,5 @@
 import { growText } from "./text-layout";
+import { revealIds } from "./cover";
 import { liveMark } from "./live-phase";
 import { cleanLinks } from "./slide-transfer";
 import { syncCharts } from "./chart";
@@ -51,7 +52,7 @@ export function useStudio(initial: Workspace) {
   const [editorClocks, setEditorClocks] = useState<Record<string, Clock>>({}),
     audio = useRef<AudioContext | null>(null);
   const [uncovered, setUncovered] = useState<string[]>([]);
-  type UndoState = Doc | { uncovered: string[] };
+  type UndoState = Doc | { uncovered: string[]; doc?: Doc };
   const history = useRef<{ past: UndoState[]; future: UndoState[] }>({
       past: [],
       future: [],
@@ -206,7 +207,7 @@ export function useStudio(initial: Workspace) {
       batch,
     );
   }
-  function change(fn: (d: Doc) => void) {
+  function change(fn: (d: Doc) => void, nextUncovered?: string[]) {
     const state = latest.current,
       current =
         state.live?.doc ??
@@ -283,8 +284,10 @@ export function useStudio(initial: Workspace) {
           (id) => localIds.has(id) || globalIds.has(id),
         );
       }
-    history.current.past = [...history.current.past.slice(-59), current];
+    history.current.past = [...history.current.past.slice(-59),
+      nextUncovered === undefined ? current : { doc: current, uncovered }];
     history.current.future = [];
+    if (nextUncovered !== undefined) setUncovered(nextUncovered);
     replace(d);
   }
   function applyInk(slideId: string, stroke: Item | null, erased: Set<string>) {
@@ -333,10 +336,12 @@ export function useStudio(initial: Workspace) {
     change((d) => fn(stackItems(d, d.slides[index])));
   }
   function uncover(id: string) {
-    if (!live || uncovered.includes(id)) return;
+    if (!live) return;
+    const ids = revealIds(stack, id, uncovered, live.step ?? 0);
+    if (!ids.length) return;
     history.current.past = [...history.current.past.slice(-59), { uncovered }];
     history.current.future = [];
-    setUncovered([...uncovered, id]);
+    setUncovered([...uncovered, ...ids]);
     clear();
   }
   function undo(redo = false) {
@@ -345,8 +350,10 @@ export function useStudio(initial: Workspace) {
     const d = from.pop();
     if (d) {
       if ("uncovered" in d) {
-        to.push({ uncovered });
+        to.push(d.doc ? { doc, uncovered } : { uncovered });
         setUncovered(d.uncovered);
+        if (d.doc) replace(d.doc);
+        clear();
         return;
       }
       to.push(doc);
@@ -447,6 +454,17 @@ export function useStudio(initial: Workspace) {
     selectIds((prev) => (add ? [...new Set([...prev, ...picked])] : picked));
   }
   function patch(p: Partial<Item>) {
+    if (p.cover !== undefined) {
+      const parts = stack.filter(obj => selected.includes(obj.id));
+      if (!parts.length || parts.some(obj => obj.locked)) return;
+      const ids = new Set(parts.map(obj => obj.id));
+      // Re-covering a previously revealed selection is one undoable edit.
+      const next = live && p.cover ? uncovered.filter(id => !ids.has(id)) : undefined;
+      change(d => stackItems(d, d.slides[index]).forEach(obj => {
+        if (ids.has(obj.id)) Object.assign(obj, p);
+      }), next);
+      return;
+    }
     if (
       selected.length > 1 &&
       [p.x, p.y, p.w, p.h].some((n) => n !== undefined)

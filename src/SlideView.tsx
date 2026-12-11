@@ -1,4 +1,5 @@
 import { sideCrop } from "./image-crop";
+import { concealed as isConcealed, coverBatches, shownAt } from "./cover";
 import { startList } from "./auto-list";
 import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
@@ -419,14 +420,14 @@ export function SlideSurface({
   const byId = new Map(draftItems.map((it) => [it.id, it]));
   const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
 
-  const concealed = (it: Item) =>
-    !!it.cover && uncovered !== undefined && !uncovered.includes(it.id);
-  const visible = (it: Item) =>
-    !concealed(it) &&
-    !it.hidden &&
-    (step === undefined || (it.reveal ?? 0) <= step);
+  const revealed = uncovered === undefined ? undefined : new Set(uncovered);
+  const concealed = (it: Item) => isConcealed(it, revealed);
+  const visible = (it: Item) => !concealed(it) && shownAt(it, step);
+  const targets = new Map(
+    coverBatches(items, revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
+  );
   const picked = items.filter((it) => edit?.selected.includes(it.id));
-  const frame = picked.some(visible)
+  const frame = picked.length && picked.every(visible)
     ? selectionFrame(picked.map((it) => drawn.get(it.id)!))
     : null;
   const [marquee, setMarquee] = useState<{
@@ -553,7 +554,7 @@ export function SlideSurface({
       : items.filter(
           (i) => i.id === it.id || (!!it.group && i.group === it.group),
         );
-    if (multi || parts.some((i) => i.locked || i.id === applications?.max))
+    if (multi || parts.some((i) => i.locked || i.id === applications?.max || !visible(i)))
       return;
     if (grip) {
       e.preventDefault();
@@ -732,9 +733,7 @@ export function SlideSurface({
           items
             .filter(
               (i) =>
-                !i.hidden &&
-                (step === undefined || (i.reveal ?? 0) <= step) &&
-                overlaps(rect, outerBox(i)),
+                visible(i) && overlaps(rect, outerBox(i)),
             )
             .map((i) => i.id),
           marquee.add,
@@ -863,19 +862,26 @@ export function SlideSurface({
           const it = drawn.get(original.id)!;
           const selected = !!edit?.selected.includes(it.id);
           if (concealed(it)) {
-            if (it.hidden || (it.reveal ?? 0) > (step ?? Infinity)) return null;
+            const batch = targets.get(it.id);
+            if (!batch) return null;
+            const box = bounds(batch.map(obj => drawn.get(obj.id)!));
+            const label = batch.length > 1 ? "Gruppe aufdecken" : "Element aufdecken";
+            const center = (n: number) =>
+              "clamp(calc(22 * var(--screen-pixel,1px)), " + n +
+              "px, calc(100% - 22 * var(--screen-pixel,1px)))";
             return (
               <button
                 key={it.id}
                 type="button"
                 className="reveal-eye"
                 data-concealed={it.id}
-                aria-label="Element aufdecken"
-                title="Element aufdecken"
+                data-cover-count={batch.length}
+                aria-label={label}
+                title={label}
                 disabled={!uncover || !!boardInput}
                 style={{
-                  left: it.x + it.w / 2,
-                  top: it.y + it.h / 2,
+                  left: center(box.x + box.w / 2),
+                  top: center(box.y + box.h / 2),
                   zIndex: items.length + (z.get(it.id) ?? 1),
                 }}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -1326,9 +1332,7 @@ export function SlideSurface({
         <BoardInput
           key={slide.id + boardInput.tool}
           {...boardInput}
-          items={items.filter(
-            (it) => step === undefined || (it.reveal ?? 0) <= step,
-          )}
+          items={items.filter(visible)}
         />
       )}
       {guides.gaps?.map(({ axis, at, a, b }, i) => (
