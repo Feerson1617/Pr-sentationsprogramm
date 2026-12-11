@@ -105,6 +105,7 @@ jobs:
             await boardAndPDFChecks(page,app);
             await page.screenshot({path:join(evidence,'03-tafel-und-pdf.png')});
             await teachingWidgetChecks(page);
+            await page.screenshot({path:join(evidence,'03b-unterrichtswerkzeuge.png')});
             await qrChecks(page);
             await pptxChecks(page);
             await scormChecks(page,app);

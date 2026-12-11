@@ -57,10 +57,40 @@ export async function teachingWidgetChecks(page){
   const dialog=page.getByRole("dialog",{name:"Unterrichtswerkzeuge",exact:true});
   await dialog.getByRole("button",{name:"Einfügen",exact:true}).click();
   await paper.locator('iframe[title="Stoppuhr"]').waitFor({timeout:30000});
-  const clock=page.frameLocator('iframe[title="Stoppuhr"]');
-  await clock.getByRole("button",{name:"Start",exact:true}).click();
-  await clock.getByRole("button",{name:"Pause",exact:true}).click();
-  await clock.getByRole("button",{name:"Zurücksetzen",exact:true}).click();
+  const iframe=paper.locator('iframe[title="Stoppuhr"]');
+  const clock=iframe.contentFrame();
+  // The embedded viewport is 480x240 and scaled by the object and the slide.
+  // FrameLocator.click can calculate a point in unscaled child CSS pixels.
+  // Measure the actual projected center, verify BOTH hit targets and send a
+  // real mouse click. Neither force-click nor DOM activation is allowed.
+  async function clickProjectedButton(name){
+    const button=clock.getByRole("button",{name,exact:true});
+    await button.waitFor({state:"visible"});
+    const child=await button.evaluate(el=>{
+      const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      const token="folio-quality-click";
+      el.ownerDocument.documentElement.removeAttribute("data-folio-ci-click");
+      el.addEventListener("click",event=>{
+        if(event.isTrusted)el.ownerDocument.documentElement.setAttribute("data-folio-ci-click",token);
+      },{once:true});
+      return {x,y,width:innerWidth,height:innerHeight,hit:hit===el||el.contains(hit)};
+    });
+    assert.ok(child.hit,"Stoppuhr-Taste ist im eigenen Layout verdeckt: "+name);
+    const outer=await iframe.boundingBox();
+    assert.ok(outer&&outer.width>0&&outer.height>0);
+    const point={x:outer.x+child.x*outer.width/child.width,y:outer.y+child.y*outer.height/child.height};
+    const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.matches('iframe[title="Stoppuhr"]')??false,point);
+    assert.ok(hit,"Projizierter Stoppuhr-Klick wird von einem Folienelement verdeckt: "+name);
+    await page.mouse.click(point.x,point.y);
+    await clock.locator('html[data-folio-ci-click="folio-quality-click"]').waitFor({timeout:3000});
+  }
+  await clickProjectedButton("Start");
+  await clock.getByRole("button",{name:"Pause",exact:true}).waitFor();
+  await clickProjectedButton("Pause");
+  await clock.getByRole("button",{name:"Weiter",exact:true}).waitFor();
+  await clickProjectedButton("Zurücksetzen");
+  await clock.getByRole("button",{name:"Start",exact:true}).waitFor();
   assert.equal(await clock.locator("output").textContent(),"00:00.0");
   assert.equal(await paper.locator("[data-item]").count(),count+1);
   await page.locator(".live-navigation").getByTitle("Rückgängig",{exact:true}).click();
