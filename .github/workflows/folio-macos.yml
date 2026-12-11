@@ -107,8 +107,8 @@ jobs:
             test "$(/usr/libexec/PlistBuddy -c 'Print :FolioBuildVariant' "$plist")" = "$FOLIO_CHANNEL"
             test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$plist")" = "$FOLIO_SOURCE_COMMIT"
             /usr/bin/codesign --verify --deep --strict "$bundle"
-            /usr/bin/lipo -verify_arch arm64 "$bundle/Contents/MacOS/$FOLIO_NAME"
-            /usr/bin/lipo -verify_arch arm64 "$bundle/Contents/Resources/folio-mac-image"
+            /usr/bin/lipo "$bundle/Contents/MacOS/$FOLIO_NAME" -verify_arch arm64
+            /usr/bin/lipo "$bundle/Contents/Resources/folio-mac-image" -verify_arch arm64
           }
           verify "$app"
           mkdir -p "$RUNNER_TEMP/folio-download" "$RUNNER_TEMP/folio-unzipped"
