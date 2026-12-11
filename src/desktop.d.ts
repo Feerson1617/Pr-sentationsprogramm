@@ -19,6 +19,7 @@ declare global {
       ) => Promise<boolean>;
       decodeHEIF?(data: ArrayBuffer): Promise<Uint8Array<ArrayBuffer>>;
       recognizeText?(data: ArrayBuffer): Promise<string[]>;
+      generateQR?(value: string): Promise<Uint8Array<ArrayBuffer>>;
       pasteImages?(): Promise<
         { name: string; mime: string; data: Uint8Array<ArrayBuffer> }[]
       >;

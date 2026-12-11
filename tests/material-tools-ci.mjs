@@ -61,3 +61,18 @@ export async function teachingWidgetChecks(page){
   assert.equal(await paper.locator("[data-item]").count(),count);
   console.log("PASS: eingebautes Unterrichtswerkzeug, isolierte App-Ressourcen, Bedienung und Undo");
 }
+
+export async function qrChecks(page){
+  const paper=page.locator(".paper"),count=await paper.locator("[data-item]").count();
+  const png=await page.evaluate(async()=>Array.from(await window.folioDesktop.generateQR("https://example.org/unterricht?q=1")));
+  assert.deepEqual(png.slice(0,8),[137,80,78,71,13,10,26,10]);
+  await assert.rejects(page.evaluate(()=>window.folioDesktop.generateQR("file:///private/secret")));
+  await page.getByTitle("QR-Code einfügen",{exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"QR-Code für eine Webadresse",exact:true});
+  await dialog.getByLabel("Vollständige Webadresse (http/https)",{exact:true}).fill("https://example.org/unterricht");
+  await dialog.getByRole("button",{name:"Einfügen",exact:true}).click();
+  await page.waitForFunction(count=>document.querySelectorAll(".paper [data-item]").length===count+1,count);
+  await page.locator(".live-navigation").getByTitle("Rückgängig",{exact:true}).click();
+  await page.waitForFunction(count=>document.querySelectorAll(".paper [data-item]").length===count,count);
+  console.log("PASS: lokaler QR-Code mit Ruecklesepruefung und Folien-Undo");
+}

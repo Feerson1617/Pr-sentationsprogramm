@@ -57,4 +57,15 @@ async function recognizeText(packaged, bytes) {
     return lines;
   } finally { recognizing=false; }
 }
-module.exports = { decodeHEIF, pasteImages, recognizeText };
+let qrBusy=false;
+async function generateQR(packaged, value) {
+  if(typeof value!=="string"||!value||value.length>2048)throw Error("Bitte eine gültige Webadresse eingeben.");
+  let url;
+  try { url=new URL(value); } catch {throw Error("Bitte eine vollständige Webadresse eingeben.");}
+  if(!["https:","http:"].includes(url.protocol)||!url.hostname||url.username||url.password||Buffer.byteLength(url.href,"utf8")>512||!(/^[\x21-\x7e]+$/.test(url.href)))throw Error("QR-Code: HTTP(S)-Adresse ohne Zugangsdaten, maximal 512 Zeichen.");
+  if(qrBusy)throw Error("Ein QR-Code wird bereits erstellt.");
+  qrBusy=true;
+  try{return await runHelper(packaged,"qr",Buffer.from(url.href,"ascii"));}
+  finally{qrBusy=false;}
+}
+module.exports = { decodeHEIF, pasteImages, recognizeText, generateQR };

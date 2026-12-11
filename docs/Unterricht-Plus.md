@@ -18,3 +18,6 @@ In Live bei geöffneten Werkzeugen **Tafelansicht** wählen: bis 400 % vergröß
 
 ## Paket E: lokale Unterrichtswerkzeuge
 Stoppuhr, drei konfigurierbare Arbeitsphasen, Sozialform und Namens-/Gruppenauswahl über **Werkzeuge** einfügen. Die mitgelieferten, selbstständigen HTML-Anwendungen verwenden Folios vorhandene isolierte Anwendungsumgebung und denselben Ressourcen-/Importweg. Wahlweise nur für die laufende Stunde, auf der Folie oder global. Laufzustand und eingegebene Namen werden nicht im Projekt gespeichert. Die Namen sind im Werkzeug sichtbar: keine automatisierte Anonymisierung. Gruppenauswahl ohne Zurücklegen und ausgewogene zufällige Gruppen. Phasen wechseln erst nach bewusstem Klick. Keine Netzwerkverbindungen. Lautstärkemessung bleibt bis zur echten Mikrofon-/Berechtigungsprüfung außen vor; die bestehende Savannenruhe-Anwendung kann weiterhin verwendet werden.
+
+## Paket F: QR-Code
+Vollständige HTTP(S)-Webadressen direkt als QR-Bild einfügen, ohne die Adresse aufzurufen. Lokaler Core-Image-Generator mit ruhigem Rand und Rückleseprüfung durch Vision. Keine Übertragung an QR-Dienste. Keine Zugangsdaten in der URL. Der erzeugte Code ist ein normales Folienbild; kein Geräte-Pairing und kein eigener Netzwerkdienst.

@@ -99,7 +99,7 @@ import {
   placeItem,
   slideNumbers,
 } from "./model";
-import { exportProject, cleanHTML, checkLesson } from "./storage";
+import { exportProject, cleanHTML, checkLesson, dataUrl } from "./storage";
 import { SlideSurface } from "./SlideView";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
@@ -1755,6 +1755,21 @@ export function App({ initial }: { initial: Workspace }) {
     }catch(e){report(e);}
   }
   const compareImages=st.stack.filter(obj=>selected.includes(obj.id)&&obj.kind==="image"&&obj.asset&&!obj.hidden&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step))));
+  async function insertQR(){
+    const api=window.folioDesktop;
+    if(!api?.generateQR)return;
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    try{
+      const answer=await ask("QR-Code für eine Webadresse","Einfügen",[{name:"url",label:"Vollständige Webadresse (http/https)",initial:""}],"Der QR-Code wird auf dem Mac erzeugt und zurückgelesen. Es wird keine Website aufgerufen. Wer den Code scannt, erhält die eingegebene Adresse.");
+      if(!answer)return;
+      const bytes=await api.generateQR(answer.url.trim());
+      const src=await dataUrl(new Blob([bytes],{type:"image/png"}));
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      const size=Math.round(Math.min(doc.width,doc.height)*.42),asset=uid(),obj=item("image",{asset,w:size,h:size,fit:"contain"});
+      st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");d.media[asset]=src;target.items.push(placeItem(obj,target,d));});
+      st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
   async function insertTeachingWidget(){
     const api=window.folioDesktop?.apps;
     if(!api?.builtin)return;
@@ -1824,6 +1839,7 @@ export function App({ initial }: { initial: Workspace }) {
       </button>
       <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
       {window.folioDesktop?.apps?.builtin&&<button className="tool" title="Unterrichtswerkzeuge einfügen" onClick={()=>void insertTeachingWidget()}><Timer/><span>Werkzeuge</span></button>}
+      {window.folioDesktop?.generateQR&&<button className="tool" title="QR-Code einfügen" onClick={()=>void insertQR()}><span aria-hidden="true" style={{fontWeight:700,fontSize:13}}>QR</span><span>QR-Code</span></button>}
       <button
         className="tool"
         title="Text hinzufügen"

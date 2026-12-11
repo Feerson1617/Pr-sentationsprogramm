@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 import Vision
+import CoreImage
 
 enum ImportError: Error { case unreadable, incomplete }
 
@@ -139,12 +140,48 @@ func recognizeText(_ data: Data) throws -> [String] {
     }
 }
 
+func qrPNG(_ data: Data) throws -> Data {
+    guard !data.isEmpty, data.count <= 512,
+          let payload = String(data: data, encoding: .ascii),
+          let url = URL(string: payload), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+          url.host != nil,
+          let filter = CIFilter(name: "CIQRCodeGenerator", parameters: ["inputMessage": data, "inputCorrectionLevel": "M"]),
+          let image = filter.outputImage,
+          let code = CIContext(options: [.useSoftwareRenderer: true]).createCGImage(image, from: image.extent)
+    else { throw ImportError.unreadable }
+    let factor = 8, quiet = 4 * factor
+    let size = code.width * factor + quiet * 2
+    guard code.width == code.height, size <= 2048,
+          let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { throw ImportError.incomplete }
+    context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+    context.fill(CGRect(x: 0, y: 0, width: size, height: size))
+    context.interpolationQuality = .none
+    context.draw(code, in: CGRect(x: quiet, y: quiet, width: code.width * factor, height: code.height * factor))
+    guard let result = context.makeImage() else { throw ImportError.incomplete }
+    // Read the generated code back before emitting it. Never insert an unreadable or wrong link.
+    let check = VNDetectBarcodesRequest()
+    check.symbologies = [.qr]
+    try VNImageRequestHandler(cgImage: result, options: [:]).perform([check])
+    guard (check.results ?? []).contains(where: { $0.payloadStringValue == payload })
+    else { throw ImportError.incomplete }
+    let output = NSMutableData()
+    guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
+    else { throw ImportError.incomplete }
+    CGImageDestinationAddImage(destination, result, nil)
+    guard CGImageDestinationFinalize(destination) else { throw ImportError.incomplete }
+    return output as Data
+}
+
 do {
     switch CommandLine.arguments.dropFirst().first {
     case "convert":
         try FileHandle.standardOutput.write(contentsOf: png(from: FileHandle.standardInput.readDataToEndOfFile()))
     case "paste":
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(pasteImages()))
+    case "qr":
+        try FileHandle.standardOutput.write(contentsOf: qrPNG(FileHandle.standardInput.readDataToEndOfFile()))
     case "ocr":
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(recognizeText(FileHandle.standardInput.readDataToEndOfFile())))
     default:
