@@ -713,9 +713,10 @@ fieldset {
   z-index: 5;
   position: absolute;
   right: 0;
-  top: 0;
-  max-height: calc(100% - 130px);
-  border-radius: 0 0 0 8px;
+  top: auto;
+  bottom: 60px;
+  max-height: min(max(320px, 50dvh), calc(100% - 60px));
+  border-radius: 8px 0 0 8px;
   width: 250px;
   box-shadow: var(--shadow);
 }
@@ -1373,12 +1374,12 @@ fieldset {
 }
 .live .inspector {
   width: 218px;
-  max-height: calc(100% - 60px);
-  z-index: 5;
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: auto;
+}
+@media (pointer: coarse) and (max-width: 620px) {
+  .live .inspector {
+    bottom: 110px;
+    max-height: min(max(320px, 50dvh), calc(100% - 110px));
+  }
 }
 .live .canvas-region {
   padding: 0;
