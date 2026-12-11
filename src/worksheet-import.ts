@@ -40,7 +40,7 @@ export async function worksheetPDFResources(pdf:Awaited<ReturnType<typeof openPD
   const pages=slideNumbers(selection,pdf.numPages);
   if(pages.length>20)throw Error("Bitte höchstens 20 Arbeitsblattseiten pro Import auswählen.");
   // Reuse the established faithful page raster and retained vector PDF source.
-  const result=await importPages(pdf,name,selection,doc,false);
+  const result=await importPages(pdf,name,selection,doc,false,{check});
   const slides:ImportResult["slides"]=[];
   for(const [i,original] of result.slides.entries()){
     check();

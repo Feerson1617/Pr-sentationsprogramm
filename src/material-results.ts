@@ -24,7 +24,7 @@ export async function readMaterial(file:File,check=()=>{}):Promise<Doc>{
     try{
       check();
       if(pdf.numPages>16)throw Error("Für den Schnellvergleich bitte höchstens 16 PDF-Seiten pro Datei verwenden.");
-      result=await importPages(pdf,"Ergebnis","",doc,false);
+      result=await importPages(pdf,"Ergebnis","",doc,false,{keepSource:false,check,maxRasterBytes:65_000_000});
     }finally{await pdf.destroy();}
   }
   if(!result&&type){

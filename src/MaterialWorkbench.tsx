@@ -32,7 +32,12 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
           const memory=[...current.current.map(r=>r.doc),doc].reduce((n,d)=>n+Object.values(d.media).reduce((sum,s)=>sum+s.length,0),0);
           if(memory>130_000_000)throw Error("Vorschauen benötigen zu viel Arbeitsspeicher. Bitte ein Ergebnis entfernen.");
           update([...current.current,{doc,page:0,label:++counter.current}]);
-        }catch(e){check();setError(e instanceof Error?e.message:String(e));}
+        }catch{
+          check();
+          // Parser/OS messages can contain student names, paths or source text.
+          // This dialog is projected; do not expose those details.
+          setError("Ergebnis "+(i+1)+" konnte nicht geöffnet werden. Bitte Dateiformat, Größe (bis 30 MB) und Vollständigkeit prüfen; gegebenenfalls als PDF oder Bild exportieren.");
+        }
       }
     }catch{/* Closing the view discards unfinished imports. */}
     finally{if(alive.current&&ticket===epoch.current){working.current=false;setBusy(false);setStatus("");}}

@@ -22,36 +22,50 @@ export async function importPages(
   selection: string,
   doc: Doc,
   asItems: boolean,
+  options: { check?:()=>void; keepSource?:boolean; maxRasterBytes?:number } = {},
 ) {
   const pages = slideNumbers(selection, pdf.numPages),
     media: Record<string, string> = {},
     slides: Slide[] = [],
     items: Item[] = [];
-  const { dataUrl } = await import("./storage");
-  const source = await dataUrl(
-    new Blob([new Uint8Array(await pdf.getData())], {
-      type: "application/pdf",
-    }),
-  );
-  const existing = Object.entries(doc.media).find(
-    ([, data]) => data === source,
-  )?.[0];
-  const pdfAsset = existing ?? uid();
-  if (!existing) media[pdfAsset] = source;
+  const check=options.check??(()=>{});
+  check();
+  let pdfAsset:string|undefined;
+  if(options.keepSource!==false){
+    const { dataUrl } = await import("./storage");
+    const source = await dataUrl(
+      new Blob([new Uint8Array(await pdf.getData())], { type: "application/pdf" }),
+    );
+    check();
+    const existing = Object.entries(doc.media).find(([,data])=>data===source)?.[0];
+    pdfAsset=existing??uid();
+    if(!existing)media[pdfAsset]=source;
+  }
+  let rasterBytes=0;
   for (const n of pages) {
+    check();
     const page = await pdf.getPage(n + 1);
     const original = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({
       scale: Math.min(2.5, 2560 / Math.max(original.width, original.height)),
     });
     const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(viewport.width);
-    canvas.height = Math.ceil(viewport.height);
-    await page.render({ canvas, viewport }).promise;
-    const id = uid();
-    media[id] = canvas.toDataURL("image/png");
-    canvas.width = 0;
-    page.cleanup();
+    const id=uid();
+    try{
+      check();
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      check();
+      const data=canvas.toDataURL("image/png");
+      rasterBytes+=data.length;
+      if(options.maxRasterBytes!==undefined&&rasterBytes>options.maxRasterBytes)
+        throw Error("PDF-Vorschau benötigt zu viel Arbeitsspeicher. Bitte Datei verkleinern.");
+      media[id]=data;
+    }finally{
+      canvas.width=0;canvas.height=0;
+      page.cleanup();
+    }
     const scale =
       Math.min(doc.width / original.width, doc.height / original.height) *
       (asItems ? 0.7 : 1);
@@ -59,8 +73,7 @@ export async function importPages(
       h = original.height * scale;
     const it = item("image", {
       asset: id,
-      pdfAsset,
-      pdfPage: n + 1,
+      ...(pdfAsset?{pdfAsset,pdfPage:n+1}:{}),
       w,
       h,
       x: (doc.width - w) / 2,
@@ -74,6 +87,7 @@ export async function importPages(
         items: [it],
       });
   }
+  check();
   return { media, slides, items };
 }
 export async function printReady(node: HTMLElement) {

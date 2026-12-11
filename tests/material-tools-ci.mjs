@@ -40,7 +40,14 @@ export async function materialToolsChecks(page){
   assert.equal(await paper.locator("[data-item]").count(),count+2);
   await nav.getByTitle("Rückgängig",{exact:true}).click();
   assert.equal(await paper.locator("[data-item]").count(),count);
-  console.log("PASS: flüchtige Schülerergebnisse, Vergleich, lokale Vision-Texterkennung, bewusste Übernahme und Undo");
+  await nav.getByTitle("Schülerergebnisse zeigen",{exact:true}).click();
+  await board.getByLabel("Schülerdateien",{exact:true}).setInputFiles({name:"VERTRAULICH_SCHUELERNAME.docx",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",buffer:Buffer.from("invalid docx")});
+  await board.getByRole("alert").waitFor();
+  assert.match(await board.getByRole("alert").textContent(),/Ergebnis 1 konnte nicht geöffnet werden/);
+  assert.doesNotMatch(await board.getByRole("alert").textContent(),/VERTRAULICH_SCHUELERNAME/);
+  await board.getByRole("button",{name:"Schließen",exact:true}).click();
+  assert.equal(await paper.locator("[data-item]").count(),count);
+  console.log("PASS: flüchtige Schülerergebnisse, Vergleich, lokale Vision-Texterkennung, bewusste Übernahme, Undo und vertrauliche Importfehler");
 }
 
 export async function teachingWidgetChecks(page){
