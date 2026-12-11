@@ -38,7 +38,7 @@ import {
   type Box,
 } from "./geometry";
 import { Application } from "./Application";
-import { useTouchMenu } from "./useTouchMenu";
+import { excludesTouchMenu, useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link2, LockKeyhole, RotateCw, Eye, EyeOff, Plus } from "lucide-react";
@@ -502,8 +502,16 @@ export function SlideSurface({
     return true;
   }
   const touchMenu = useTouchMenu((target, x, y) => {
+    if (drag.current?.started || turning.current || endpoint.current) return;
     if (openAt(target, x, y)) suppressed.current = performance.now() + 1200;
-  });
+  }, [doc.id, slide.id, !!edit, !!boardInput, step].join(":"));
+  // Chromium may also emit a native contextmenu for a long touch.
+  // Never reinterpret a teaching control's touch as a secondary click.
+  function controlTouchContext(e: React.MouseEvent) {
+    return "pointerType" in e.nativeEvent &&
+      e.nativeEvent.pointerType === "touch" &&
+      excludesTouchMenu(e.target as Element);
+  }
   function cancel() {
     endpoint.current = null;
     turning.current = null;
@@ -817,6 +825,11 @@ export function SlideSurface({
         }
       }}
       onContextMenu={(e) => {
+        if (controlTouchContext(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (openAt(e.target as Element, e.clientX, e.clientY)) {
           e.preventDefault();
           e.stopPropagation();
@@ -1112,7 +1125,7 @@ export function SlideSurface({
                     }
                     title={
                       "Auswählen oder verschieben · " +
-                      (it.app?.name ?? "Tabelle")
+                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : "Tabelle"))
                     }
                     onPointerDown={(e) => down(e, it)}
                   >
@@ -1166,7 +1179,8 @@ export function SlideSurface({
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              edit.menu(picked[0].id, e.clientX, e.clientY);
+              if (!controlTouchContext(e))
+                edit.menu(picked[0].id, e.clientX, e.clientY);
             }}
             style={{
               left: frame.x,

@@ -59,6 +59,20 @@ export async function liveInteractionChecks(page) {
     assert.ok(touchMoved.x < moved.x - 5, "Direct touch drag must move the object");
     await touchDrag(30, 8, true);
     assert.deepEqual(await geometry(object), touchMoved, "Cancelled touch drag must restore geometry");
+    // A hold on the image opens the normal context menu, without moving it.
+    const b = await object.boundingBox();
+    assert.ok(b);
+    await touch.send("Input.dispatchTouchEvent", {
+      type:"touchStart", touchPoints:[{x:b.x+b.width*.45,y:b.y+b.height*.45,id:7}],
+    });
+    try {
+      await page.getByRole("menu",{name:"Kontextmenü",exact:true}).waitFor({timeout:4000});
+    } finally {
+      await touch.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+    }
+    await page.keyboard.press("Escape");
+    assert.deepEqual(await geometry(object), touchMoved, "Object hold must not mutate geometry");
+    await page.getByRole("menu",{name:"Kontextmenü",exact:true}).waitFor({state:"detached"});
   } finally {
     await touch.detach();
   }
@@ -89,6 +103,39 @@ export async function liveInteractionChecks(page) {
   await object.waitFor();
   assert.deepEqual(await geometry(object),resized);
   assert.equal(await page.locator(".insert-tools").count(),0);
+  // Cover a real text element using the existing live properties control.
+  // Its reveal button was previously not excluded from the hold-to-menu hook.
+  const text = paper.locator('[data-kind="text"]').nth(1);
+  const textId = await text.getAttribute("data-item");
+  assert.ok(textId);
+  await paper.locator('[data-quick-for="'+textId+'"]').click();
+  await menu.getByRole("button",{name:"Eigenschaften",exact:true}).click();
+  await page.getByRole("checkbox",{name:"Zu Beginn verdeckt",exact:true}).check();
+  await nav.getByTitle("Werkzeuge ausblenden",{exact:true}).click();
+  const eye = paper.locator('[data-concealed="'+textId+'"]');
+  await eye.waitFor();
+  const eyeTouch = await page.context().newCDPSession(page);
+  try {
+    const b = await eye.boundingBox();
+    assert.ok(b);
+    const point = {x:b.x+b.width/2,y:b.y+b.height/2,id:9};
+    await eyeTouch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    try {
+      await page.waitForTimeout(720);
+      assert.equal(await page.getByRole("menu",{name:"Kontextmenü",exact:true}).count(),0,
+        "Holding a reveal control must not open object actions");
+    } finally {
+      await eyeTouch.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
+    }
+    await eye.waitFor();
+    await eyeTouch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    await eyeTouch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    await paper.locator('[data-item="'+textId+'"]').waitFor();
+  } finally {
+    await eyeTouch.detach();
+  }
+  assert.equal(await eye.count(),0);
+  assert.equal(await page.locator(".insert-tools").count(),0);
   // A working timer must still be operable; its controls must not start a drag.
   await nav.getByTitle("Nächste Folie",{exact:true}).click();
   await nav.getByTitle("Nächste Folie",{exact:true}).click();
@@ -96,9 +143,34 @@ export async function liveInteractionChecks(page) {
   await timer.waitFor();
   const timerBefore = await geometry(timer);
   const start = timer.getByTitle("Starten",{exact:true});
-  await start.click();
+  const timerTouch = await page.context().newCDPSession(page);
+  try {
+    const b = await start.boundingBox();
+    assert.ok(b);
+    const point = {x:b.x+b.width/2,y:b.y+b.height/2,id:11};
+    await timerTouch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    try {
+      // Deliberately exceed the 520 ms menu threshold.
+      await page.waitForTimeout(720);
+      assert.equal(await page.getByRole("menu",{name:"Kontextmenü",exact:true}).count(),0,
+        "Holding a timer control must not open object actions");
+    } finally {
+      await timerTouch.send("Input.dispatchTouchEvent",{type:"touchCancel",touchPoints:[]});
+    }
+    assert.deepEqual(await geometry(timer),timerBefore);
+    await start.waitFor();
+    await timerTouch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]});
+    await timerTouch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    await timer.getByTitle("Pausieren",{exact:true}).waitFor();
+  } finally {
+    await timerTouch.detach();
+  }
   await timer.getByTitle("Pausieren",{exact:true}).waitFor();
   await timer.getByTitle("Pausieren",{exact:true}).click();
   assert.deepEqual(await geometry(timer),timerBefore);
-  console.log("Live ohne Seitenleiste: Auswahl, Maus/Touch-Verschieben, Touch-Abbruch, große Skaliergriffe, Objekt-Plus, Fixieren/Entsperren, Löschen, Undo und Timerbedienung PASS");
+  // Retain the established mouse path as well as native touch.
+  await timer.getByTitle("Fortsetzen",{exact:true}).or(timer.getByTitle("Starten",{exact:true})).click();
+  await timer.getByTitle("Pausieren",{exact:true}).click();
+  assert.deepEqual(await geometry(timer),timerBefore);
+  console.log("Live ohne Seitenleiste: Auswahl, Maus/Touch-Verschieben, Touch-Abbruch, Objekt-Langdruck, große Skaliergriffe, Objekt-Plus, Fixieren/Entsperren, Löschen, Undo, Touch-Aufdecken und Maus/Touch-Timerbedienung PASS");
 }
