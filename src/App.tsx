@@ -24,6 +24,7 @@ import {
 import { ChartLine } from "lucide-react";
 import { Floating } from "./Floating";
 import { readabilityIssues } from "./readability";
+import { projectionHints } from "./projection-hints";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -289,7 +290,7 @@ export function App({ initial }: { initial: Workspace }) {
     if(!region||!paper)return;
     const r=region.getBoundingClientRect(),p=paper.getBoundingClientRect();
     viewCenter.current=center??{x:Math.max(0,Math.min(1,(r.left+r.width/2-p.left)/p.width)),y:Math.max(0,Math.min(1,(r.top+r.height/2-p.top)/p.height))};
-    const value=Math.min(4,Math.max(1,next));if(value===1){setPanning(false);viewCenter.current={x:.5,y:.5};}
+    const value=Math.min(4,Math.max(1,next));if(value===1){setPanning(false);panDrag.current=null;viewCenter.current={x:.5,y:.5};}
     setLiveZoom(value);setViewRevision(n=>n+1);
   }
   function focusSelection(){
@@ -308,6 +309,7 @@ export function App({ initial }: { initial: Workspace }) {
   const [compareSources,setCompareSources]=useState<[string,string]|null>(null);
   useEffect(()=>{setResultFiles(null);setClipSource(null);setCompareSources(null);setStatsSource(null);},[doc.id,s.id,!!live,st.session.current]);
   function openResults(files:File[]=[]){
+    setPanning(false);panDrag.current=null;
     setContext(null);setMenu("");st.clear();setResultFiles(files);
   }
   function applyMaterial(pages:MaterialPage[]){
@@ -414,7 +416,7 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }, [library]);
   const liveMode = !!live;
-  const liveObjects = liveMode && !blackout && !maxApp && boardTool === "select";
+  const liveObjects = liveMode && !blackout && !maxApp && !panning && boardTool === "select";
   const [external, setExternal] = useState(false);
   useEffect(() => {
     if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
@@ -515,6 +517,7 @@ export function App({ initial }: { initial: Workspace }) {
     setMenu(menu === n ? "" : n);
   };
   function reveal() {
+    setPanning(false);panDrag.current=null;
     setPalette(false);
     setBoardTool("select");
     setTools((v) => !v);
@@ -552,14 +555,17 @@ export function App({ initial }: { initial: Workspace }) {
       signal?.throwIfAborted();
       if (start) liveMark("Lesbarkeit beendet");
       const issues = [...resourceIssues, ...readability];
-      if (!issues.length) {
-        if (!start) report("Alle benötigten Ressourcen sind lokal verfügbar.");
-        return true;
-      }
       if (!start) {
-        report(issues.join("\n"));
-        return false;
+        // Advisory projection checks must never add a modal before a lesson.
+        const hints=projectionHints(doc);
+        report([
+          issues.length ? "Bitte prüfen:\n"+issues.join("\n") : "Keine Ressourcen- oder Textüberlaufprobleme gefunden.",
+          ...(hints.length?["Projektionshinweise (Orientierungswerte, keine automatische Bewertung):\n"+hints.join("\n")]:[]),
+          "Lesbarkeit aus der letzten Sitzreihe, Aufgabenverständnis und sichtbare Lösungen vor Ort prüfen.",
+        ].join("\n\n"));
+        return !issues.length;
       }
+      if (!issues.length) return true;
       setBusy("");
       liveMark("Warnung angefordert");
       const accepted = !!(await ask(
@@ -1110,6 +1116,11 @@ export function App({ initial }: { initial: Workspace }) {
       if (blackout) {
         e.preventDefault();
         setBlackout(false);
+        return;
+      }
+      if (panning && e.key === "Escape") {
+        e.preventDefault();
+        setPanning(false);panDrag.current=null;setMenu("");
         return;
       }
       if (palette && e.key === "Escape") {
@@ -2927,7 +2938,7 @@ export function App({ initial }: { initial: Workspace }) {
           </ContextMenu>
         )}
         {liveMode && (
-          <div className={"live-overlay " + (tools ? "expanded" : "")}>
+          <div className={"live-overlay " + (tools ? "expanded" : "")+(panning?" panning":"")}>
             <div className="live-navigation">
               <IconButton
                 title="Vorherige Folie"
@@ -2955,7 +2966,7 @@ export function App({ initial }: { initial: Workspace }) {
                 onDrop={e=>{e.preventDefault();e.stopPropagation();const files=Array.from(e.dataTransfer.files);if(files.length)openResults(files);}}>
                 <FileText/>
               </IconButton>
-              {liveZoom>1&&<><IconButton title="Ansicht verschieben" active={panning} onClick={togglePan}><Maximize2/></IconButton>
+              {liveZoom>1&&<><IconButton title="Ansicht verschieben" aria-pressed={panning} active={panning} onClick={togglePan}><Maximize2/></IconButton>
                 <IconButton title="Zur Gesamtansicht" onClick={()=>zoomLive(1)}><Minus/></IconButton></>}
               <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
                 <Pencil />

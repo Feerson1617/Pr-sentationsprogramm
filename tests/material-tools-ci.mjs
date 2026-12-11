@@ -169,6 +169,12 @@ export async function boardAndPDFChecks(page,app){
   await page.waitForFunction(w=>document.querySelector(".canvas-region .paper").getBoundingClientRect().width>w*1.35,width);
   await nav.getByTitle("Ansicht verschieben",{exact:true}).click();
   await paper.locator(".pan-shield").waitFor();
+  assert.equal(await nav.getByTitle("Ansicht verschieben",{exact:true}).getAttribute("aria-pressed"),"true");
+  await page.keyboard.press("Escape");
+  await paper.locator(".pan-shield").waitFor({state:"detached"});
+  assert.equal(await page.getByRole("dialog",{name:"Live-Präsentation beenden",exact:true}).count(),0);
+  await nav.getByTitle("Ansicht verschieben",{exact:true}).click();
+  await paper.locator(".pan-shield").waitFor();
   await nav.getByTitle("Zur Gesamtansicht",{exact:true}).click();
   await paper.locator(".pan-shield").waitFor({state:"detached"});
   await page.waitForFunction(w=>Math.abs(document.querySelector(".canvas-region .paper").getBoundingClientRect().width-w)<1,width);
