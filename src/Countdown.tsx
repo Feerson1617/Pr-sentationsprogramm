@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, Plus, Minus } from "lucide-react";
 import { createPortal } from "react-dom";
 import { type Item, type Clock, remaining, formatTime } from "./model";
 import { Modal } from "./ui";
+import { timerCaption } from "./timer-caption";
 export type TimerOp = "toggle" | "adjust" | "reset";
 type Operate = (op: TimerOp, delta?: number) => void;
 import { useWidgetBounds } from "./widgets/layout";
@@ -96,7 +97,8 @@ export function Countdown({
   }, [clock?.end]);
   const left = remaining(clock, it.seconds ?? 300, Math.max(now, Date.now())),
     running = clock?.end != null && left > 0;
-  const ratio = height > 0 ? width / height : it.w / it.h;
+  const caption=timerCaption(it.timerName,it.w,it.h);
+  const ratio = height > 0 ? width / height : it.w / (it.h*(1-(caption?.fraction??0)));
   const wide = ratio >= 1.55 && (!operate || (width >= 225 && height >= 152));
   const compact = !!operate && (width < 104 || height < 135);
   const seconds = Math.ceil(left / 1000),
@@ -152,7 +154,7 @@ export function Countdown({
         </button>
       </div>
     );
-  return (
+  const body = (
     <div
       ref={ref}
       className={
@@ -255,6 +257,7 @@ export function Countdown({
         createPortal(
           <Modal title="Countdown bedienen" close={() => expand(false)}>
             <div className="timer-dialog">
+              {caption&&<strong className="timer-dialog-name">{caption.value}</strong>}
               {buttons(true)}
               {transport()}
             </div>
@@ -263,6 +266,23 @@ export function Countdown({
         )}
     </div>
   );
+  if(!caption)return body;
+  return <div className="countdown-named">
+    {body}
+    <svg className="timer-caption" role="img" aria-label={caption.value}
+      style={{height:caption.fraction*100+"%"}}
+      viewBox={`0 0 ${it.w} ${caption.height}`}>
+      <rect x={it.w*.025} y={caption.height*.05} width={it.w*.95} height={caption.height*.9}
+        rx={Math.min(caption.height*.18,12)} fill="#fff" stroke={it.color}
+        strokeWidth={Math.min(2,Math.max(.5,it.w*.005))}/>
+      {caption.lines.map((line,i)=><text key={i} x={it.w/2}
+        y={caption.height/2+(i-(caption.lines.length-1)/2)*caption.font*1.1}
+        dominantBaseline="central" textAnchor="middle" fill="#243229"
+        fontFamily="DM Sans, sans-serif" fontWeight="600" fontSize={caption.font}
+        textLength={Math.min(it.w*.9,caption.font*Array.from(line).length*.66)}
+        lengthAdjust="spacingAndGlyphs">{line}</text>)}
+    </svg>
+  </div>;
 }
 function TimerGlyph() {
   return <Play />;

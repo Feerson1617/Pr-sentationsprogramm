@@ -1759,3 +1759,10 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .zoomed-board .canvas-measure{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:safe center;justify-items:safe center}
 .pan-shield{position:absolute;inset:0;z-index:2;touch-action:none;cursor:grab;background:transparent}.pan-shield:active{cursor:grabbing}
 .live-view-menu{min-width:215px}.live-view-menu .zoom-row{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px}
+
+/* A timer name reserves part of its own frame; unnamed timers retain the
+   established round/wide/compact layouts, hit targets and geometry. */
+.countdown-named{height:100%;width:100%;display:flex;flex-direction:column;min-width:0;min-height:0}
+.countdown-named>.countdown{flex:1 1 0;min-height:0;height:auto}
+.timer-caption{display:block;width:100%;flex:none;pointer-events:none;overflow:hidden}
+.timer-dialog-name{display:block;text-align:center;overflow-wrap:anywhere}

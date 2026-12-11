@@ -10,7 +10,8 @@ import {
 } from "./connectors";
 import { inkColor, linePath } from "./board";
 import { stackItems } from "./layers";
-import type { Doc } from "./model";
+import {formatTime,type Doc} from "./model";
+import {timerCaption} from "./timer-caption";
 
 // A contenteditable line break can be a BR or a new block after inline text.
 function captionText(html: string) {
@@ -151,6 +152,21 @@ export async function cover(doc: Doc) {
         c.globalAlpha *= 0.7;
       }
       c.stroke(new Path2D(linePath(it.ink.points)));
+    } else if (it.kind === "timer") {
+      const caption=timerCaption(it.timerName,it.w,it.h);
+      const h=it.h-(caption?.height??0),radius=Math.min(it.w,h)*.42;
+      c.strokeStyle=it.color;c.lineWidth=Math.max(.5,radius*.08);
+      c.beginPath();c.arc(it.w/2,h/2,radius,0,Math.PI*2);c.stroke();
+      c.fillStyle=it.color;c.font="600 "+Math.max(.5,radius*.48)+"px sans-serif";
+      c.textAlign="center";c.textBaseline="middle";
+      c.fillText(formatTime((it.seconds??300)*1000),it.w/2,h/2,radius*1.65);
+      if(caption){
+        c.fillStyle="#fff";c.fillRect(it.w*.025,h+caption.height*.05,it.w*.95,caption.height*.9);
+        c.strokeStyle=it.color;c.lineWidth=Math.max(.5,it.w*.005);
+        c.strokeRect(it.w*.025,h+caption.height*.05,it.w*.95,caption.height*.9);
+        c.fillStyle="#243229";c.font="600 "+caption.font+"px sans-serif";
+        caption.lines.forEach((line,i)=>c.fillText(line,it.w/2,h+caption.height/2+(i-(caption.lines.length-1)/2)*caption.font*1.1,it.w*.9));
+      }
     } else if (["app", "audio", "video", "camera"].includes(it.kind)) {
       c.fillStyle = "#e5ede6";
       c.fillRect(0, 0, it.w, it.h);

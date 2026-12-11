@@ -32,6 +32,6 @@ export function timerCaption(name:string|undefined,w:number,h:number){
   const height=h*fraction;
   const longest=Math.max(...lines.map(s=>Array.from(s).length),1);
   // This is a conservative layout estimate, not a measured projection distance.
-  const font=Math.max(.1,Math.min(h*.13,height/(1.45*lines.length),w*.91/(longest*.8)));
+  const font=Math.max(.1,Math.min(h*.13,height/(1.45*lines.length),w*.91/(longest*.95)));
   return {value,lines,fraction,height,font};
 }

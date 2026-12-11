@@ -1,6 +1,7 @@
 import type {Doc} from "./model";
 import {stackItems} from "./layers";
 import {isLine} from "./connectors";
+import {timerCaption} from "./timer-caption";
 
 /** Relative base-size guideline, not a distance measurement or accessibility certification. */
 const referenceHeight=720,referenceSize=24;
@@ -23,6 +24,11 @@ export function projectionHints(doc:Doc):string[]{
     let small=0,contrast=0;
     for(const it of stackItems(doc,s)){
       if(it.hidden||it.opacity===0)continue;
+      if(it.kind==="timer"){
+        const caption=timerCaption(it.timerName,it.w,it.h);
+        if(caption&&caption.font/doc.height<referenceSize/referenceHeight)small++;
+        continue;
+      }
       const text=it.kind==="table"||((it.kind==="shape"||it.kind==="text")&&!!it.html);
       if(!text)continue;
       if(typeof it.size==="number"&&it.size>0&&it.size/doc.height<referenceSize/referenceHeight)small++;

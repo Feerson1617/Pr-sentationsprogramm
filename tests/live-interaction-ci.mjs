@@ -235,7 +235,24 @@ export async function liveInteractionChecks(page) {
   await timer.getByTitle("Pausieren",{exact:true}).click();
   assert.deepEqual(await geometry(timer),timerBefore);
   console.log("Live ohne Seitenleiste: Auswahl, Maus/Touch-Verschieben, Touch-Abbruch, Objekt-Langdruck, große Skaliergriffe, Objekt-Plus, Fixieren/Entsperren, Löschen, Undo, Touch-Aufdecken und Maus/Touch-Timerbedienung PASS");
+  // Exercise the new name and color in the real inspector and running bundle.
   await nav.getByTitle("Werkzeuge einblenden",{exact:true}).click();
+  await timer.locator(".ring-column > svg").click({position:{x:12,y:12}});
+  const timerName=page.getByRole("textbox",{name:"Timername",exact:true});
+  await timerName.waitFor();
+  await timerName.fill("Gruppe 1");
+  await timerName.press("Enter");
+  await timer.locator(".timer-caption").getByText("Gruppe 1",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Farbe Blau",exact:true}).first().click();
+  assert.equal(await timer.locator(".countdown").evaluate(e=>getComputedStyle(e).color),"rgb(36, 91, 176)");
+  const captionBox=await timer.locator(".timer-caption").boundingBox(),bodyBox=await timer.locator(".countdown").boundingBox();
+  assert.ok(captionBox&&bodyBox&&captionBox.y>=bodyBox.y+bodyBox.height-1,"Name must be below timer body");
+  assert.deepEqual(await geometry(timer),timerBefore,"Renaming and coloring do not alter timer geometry");
+  await nav.getByTitle("Rückgängig",{exact:true}).click();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector(".paper [data-kind=timer] .countdown")).color!=="rgb(36, 91, 176)");
+  await nav.getByTitle("Rückgängig",{exact:true}).click();
+  await timer.locator(".timer-caption").waitFor({state:"detached"});
+  console.log("PASS: optional timer name below countdown, curated color, same geometry and independent Undo");
   await page.getByLabel("MysteryBoard-Datei",{exact:true}).setInputFiles("tests/fixtures/mysteryboard-source.mysteryboard");
   await paper.getByText("Erster Teil: 12,5 °C.",{exact:false}).waitFor();
   await paper.getByText("Welche Grenzen haben die Messwerte?",{exact:false}).waitFor();
