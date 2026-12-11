@@ -1577,6 +1577,7 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }
   const mediaInput = useRef<HTMLInputElement>(null);
+  const mysteryInput = useRef<HTMLInputElement>(null);
   const toolBar = (
     <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
       <button
@@ -1731,6 +1732,20 @@ export function App({ initial }: { initial: Workspace }) {
           <span>Anwendung</span>
         </button>
       )}
+      <button
+        className="tool"
+        title="MysteryBoard importieren"
+        onClick={() => mysteryInput.current?.click()}
+      >
+        <FileText />
+        <span>Mystery</span>
+      </button>
+      <input hidden ref={mysteryInput} type="file" aria-label="MysteryBoard-Datei"
+        accept=".mysteryboard,.png,image/png"
+        onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";
+          if(file)void dropFiles([{file}],{x:doc.width*.16,y:doc.height*.2});
+        }}/>
       <button
         className="tool"
         title="PDF importieren"
