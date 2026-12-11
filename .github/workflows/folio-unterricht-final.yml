@@ -109,6 +109,7 @@ jobs:
             await qrChecks(page);
             await pptxChecks(page);
             await scormChecks(page,app);
+            await page.screenshot({path:join(evidence,'03c-nach-scorm.png')});
             assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
             await page.screenshot({path:join(evidence,'04-nach-laufzeittests.png')});
             console.log('PASS: Regulaeres Folio-Bundle, isoliertes Profil, Live-Bedienung, Importe und Speichern.');

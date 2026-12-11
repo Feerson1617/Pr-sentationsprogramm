@@ -12,14 +12,15 @@ export async function framePress(page, locator, touch = false) {
   const element = await locator.elementHandle();
   if (!touch)
     await element.evaluate((el) => {
-      document.addEventListener(
-        "pointerdown",
-        (e) => {
-          window.folioTestHit = e.target.tagName;
-        },
-        { capture: true, once: true },
-      );
-      window.folioTestHit = null;
+      // SVG icons inside a button are valid hit targets; require actual trusted
+      // pointer and click events on the intended element, not merely its tag.
+      window.folioTestHit = { pointer: false, click: false };
+      el.addEventListener("pointerdown",(e)=>{
+        window.folioTestHit.pointer=e.isTrusted&&el.contains(e.target);
+      },{once:true});
+      el.addEventListener("click",(e)=>{
+        window.folioTestHit.click=e.isTrusted&&el.contains(e.target);
+      },{once:true});
     });
   let frame = await element.ownerFrame();
   let pt = await element.evaluate((el) => {
@@ -47,14 +48,11 @@ export async function framePress(page, locator, touch = false) {
   if (touch) await page.touchscreen.tap(pt.x, pt.y);
   else {
     await page.mouse.click(pt.x, pt.y);
-    const hit = await element.evaluate((el) => [
-      window.folioTestHit,
-      el.tagName,
-      document.hasFocus(),
-      innerWidth,
-      innerHeight,
-    ]);
-    if (hit[0] !== hit[1])
+    const hit = await element.evaluate(async (el) => {
+      await new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)));
+      return [window.folioTestHit,el.tagName,document.hasFocus(),innerWidth,innerHeight];
+    });
+    if (!hit[0]?.pointer || !hit[0]?.click)
       throw Error(
         "Unerwartetes physisches Klickziel " + JSON.stringify({ pt, hit }),
       );

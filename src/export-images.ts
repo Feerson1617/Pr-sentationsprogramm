@@ -22,6 +22,18 @@ export function exportCropPlan(it:Item,iw:number,ih:number){
   return {w,h,draw};
 }
 
+/** Use only complete source pixels inside the visible intersection. A separate
+ * bitmap prevents the resampling filter from reading adjacent, cropped pixels. */
+export function isolatedCrop(draw:NonNullable<ReturnType<typeof exportCropPlan>["draw"]>){
+  const [sx,sy,sw,sh,dx,dy,dw,dh]=draw;
+  const x=Math.ceil(sx),y=Math.ceil(sy),r=Math.floor(sx+sw),b=Math.floor(sy+sh);
+  if(r<=x||b<=y)throw Error("Bildausschnitt zu klein für einen sicheren Schülerexport.");
+  return {
+    source:[x,y,r-x,b-y] as const,
+    destination:[dx+(x-sx)*dw/sw,dy+(y-sy)*dh/sh,(r-x)*dw/sw,(b-y)*dh/sh] as const,
+  };
+}
+
 /** Only for a portable learner export, not the editable original. */
 export async function sealExportImages(doc:Doc):Promise<Doc>{
   const used=documentIds(doc),media={...doc.media},slides:Doc["slides"]=[];
@@ -37,7 +49,12 @@ export async function sealExportImages(doc:Doc):Promise<Doc>{
       const canvas=document.createElement("canvas");canvas.width=plan.w;canvas.height=plan.h;
       try{
         const ctx=canvas.getContext("2d");if(!ctx)throw Error("Bildausschnitt konnte nicht gesichert werden.");
-        if(plan.draw)ctx.drawImage(image,...plan.draw);
+        if(plan.draw){
+          const crop=isolatedCrop(plan.draw);
+          const bitmap=await createImageBitmap(image,...crop.source);
+          try{ctx.drawImage(bitmap,...crop.destination);}
+          finally{bitmap.close();}
+        }
         const asset=reserveId(used),data=canvas.toDataURL("image/png");
         if(!data.startsWith("data:image/png;base64,"))throw Error("Bildausschnitt konnte nicht exportiert werden.");
         media[asset]=data;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {framePress} from "./frame-input.mjs";
 export async function materialToolsChecks(page){
   const paper=page.locator(".paper"),nav=page.locator(".live-navigation");
   const count=await paper.locator("[data-item]").count();
@@ -173,18 +174,32 @@ export async function scormChecks(page,app){
     });
     await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
     const url="http://127.0.0.1:"+server.address().port+"/lms";
+    // The local LMS is a separate native window, not a layer of the full-screen
+    // Folio editor. Leave simple fullscreen before opening that window.
+    await page.evaluate(()=>window.folioDesktop.presentationScreen("leave"));
     await app.evaluate(async({BrowserWindow},url)=>{
       const w=new BrowserWindow({width:1180,height:820,webPreferences:{partition:"folio-scorm-export-ci",sandbox:true,nodeIntegration:false,contextIsolation:true}});
       w.webContents.session.webRequest.onBeforeRequest((rq,cb)=>cb({cancel:/^https?:/.test(rq.url)&&new URL(rq.url).origin!==new URL(url).origin}));
       await w.loadURL(url);
+      w.show();w.focus();w.webContents.focus();
     },url);
     const p=app.windows().find(w=>w.url()===url);assert.ok(p);
+    await p.bringToFront();
+    await p.waitForFunction(()=>document.hasFocus(),{},{timeout:10000});
     const sco=p.frameLocator("iframe[title=SCORM]");
     await sco.locator(".studio.live").waitFor();
     await sco.locator(".paper").getByText("SCORM Exportprüfung",{exact:true}).waitFor();
-    await sco.getByTitle("Nächste Folie",{exact:true}).click();
-    await sco.locator(".paper [data-item=ci-text-a]").waitFor({state:"detached"});
     const frame=p.frames().find(f=>f.url().endsWith("/index.html"));
+    assert.ok(frame);
+    // Real projected mouse clicks, including SVG icon descendants. The
+    // existing frame helper validates targets at each nesting level.
+    await framePress(p,sco.getByTitle("Nächste Folie",{exact:true}));
+    await frame.waitForFunction(()=>document.querySelector(".live-navigation>span")?.textContent?.trim()==="2 / 2");
+    await sco.locator(".paper [data-item=ci-text-a]").waitFor({state:"detached"});
+    await framePress(p,sco.getByTitle("Vorherige Folie",{exact:true}));
+    await sco.locator(".paper [data-item=ci-text-a]").waitFor();
+    await framePress(p,sco.getByTitle("Nächste Folie",{exact:true}));
+    await sco.locator(".paper [data-item=ci-text-a]").waitFor({state:"detached"});
     assert.deepEqual(await frame.evaluate(async()=>await indexedDB.databases()),[]);
     await p.locator("iframe").evaluate(e=>e.src="about:blank");
     await p.waitForFunction(()=>window.calls.some(c=>c[0]==="LMSFinish"));
