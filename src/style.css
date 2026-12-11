@@ -1762,7 +1762,16 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 
 /* A timer name reserves part of its own frame; unnamed timers retain the
    established round/wide/compact layouts, hit targets and geometry. */
-.countdown-named{height:100%;width:100%;display:flex;flex-direction:column;min-width:0;min-height:0}
+.countdown-shell{height:100%;width:100%;min-width:0;min-height:0}
+.countdown-named{display:flex;flex-direction:column}
 .countdown-named>.countdown{flex:1 1 0;min-height:0;height:auto}
 .timer-caption{display:block;width:100%;flex:none;pointer-events:none;overflow:hidden}
 .timer-dialog-name{display:block;text-align:center;overflow-wrap:anywhere}
+
+.quality-findings{display:grid;gap:12px;max-height:min(48vh,480px);overflow:auto;overscroll-behavior:contain}
+.quality-findings h3{margin:0 0 7px;font-size:15px}
+.quality-findings p{margin:0}
+.quality-findings ul{list-style:none;padding:0;margin:0;display:grid;gap:5px}
+.quality-findings li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.quality-findings li span{min-width:0;overflow-wrap:anywhere}
+.quality-findings li button{flex:none;min-height:36px;border:1px solid var(--line);border-radius:7px;padding:4px 8px}

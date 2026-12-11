@@ -25,6 +25,9 @@ import { ChartLine } from "lucide-react";
 import { Floating } from "./Floating";
 import { readabilityIssues } from "./readability";
 import { projectionHints } from "./projection-hints";
+import {QualityReview} from "./QualityReview";
+import type {QualityFinding,QualityReview as Review} from "./quality-findings";
+import {stackItems} from "./layers";
 import { sealExportImages } from "./export-images";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
@@ -526,7 +529,52 @@ export function App({ initial }: { initial: Workspace }) {
     st.clear();
   }
   const acknowledgedReadability = useRef<Doc | null>(null);
+  const [qualityReview,setQualityReview]=useState<Review|null>(null);
+  const reviewAbort=useRef<AbortController|null>(null);
+  function closeQualityReview(){
+    reviewAbort.current?.abort();reviewAbort.current=null;setQualityReview(null);
+  }
+  useEffect(()=>{
+    closeQualityReview();
+    return()=>{reviewAbort.current?.abort();reviewAbort.current=null;};
+  },[doc.id,!!live,st.session.current]);
+  async function manualQualityReview(){
+    if(reviewAbort.current)return false;
+    const controller=new AbortController(),ticket=st.session.current,snapshot=doc;
+    reviewAbort.current=controller;setQualityReview({status:"checking"});
+    const signal=controller.signal;
+    const findings:QualityFinding[]=[];
+    const active=()=>!signal.aborted&&ticket===st.session.current&&reviewAbort.current===controller;
+    try{
+      const resources=await bounded(checkLesson(snapshot),20000,"Die Ressourcenprüfung",signal);
+      signal.throwIfAborted();
+      resources.forEach(message=>findings.push({severity:"problem",message}));
+      await bounded(readabilityIssues(snapshot,signal,finding=>findings.push(finding)),25000,"Die Lesbarkeitsprüfung",signal);
+      signal.throwIfAborted();
+      projectionHints(snapshot,finding=>findings.push(finding));
+      if(active())setQualityReview({status:"ready",findings});
+      return !findings.some(f=>f.severity==="problem");
+    }catch(error){
+      if(active())setQualityReview({status:"error",message:error instanceof Error?error.message:String(error)});
+      return false;
+    }finally{
+      if(reviewAbort.current===controller){reviewAbort.current=null;controller.abort();}
+    }
+  }
+  function jumpToFinding(finding:QualityFinding){
+    const target=doc.slides.findIndex(sl=>sl.id===finding.slideId);
+    closeQualityReview();
+    if(target<0)return;
+    const obj=stackItems(doc,doc.slides[target]).find(i=>i.id===finding.itemId);
+    go(target);
+    if(obj&&!obj.hidden&&(!live||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,0)))){
+      if(live){setPanning(false);panDrag.current=null;setPalette(false);setBoardTool("select");setTools(true);}
+      else setProps(true);
+      st.selectIds([obj.id]);
+    }
+  }
   async function readiness(start = false, signal?: AbortSignal) {
+    if(!start)return manualQualityReview();
     try {
       if (start) liveMark("Ressourcenprüfung beginnt");
       const resourceIssues = start
@@ -556,16 +604,6 @@ export function App({ initial }: { initial: Workspace }) {
       signal?.throwIfAborted();
       if (start) liveMark("Lesbarkeit beendet");
       const issues = [...resourceIssues, ...readability];
-      if (!start) {
-        // Advisory projection checks must never add a modal before a lesson.
-        const hints=projectionHints(doc);
-        report([
-          issues.length ? "Bitte prüfen:\n"+issues.join("\n") : "Keine Ressourcen- oder Textüberlaufprobleme gefunden.",
-          ...(hints.length?["Projektionshinweise (Orientierungswerte, keine automatische Bewertung):\n"+hints.join("\n")]:[]),
-          "Lesbarkeit aus der letzten Sitzreihe, Aufgabenverständnis und sichtbare Lösungen vor Ort prüfen.",
-        ].join("\n\n"));
-        return !issues.length;
-      }
       if (!issues.length) return true;
       setBusy("");
       liveMark("Warnung angefordert");
@@ -3137,6 +3175,7 @@ export function App({ initial }: { initial: Workspace }) {
             }
           />
         )}
+        {qualityReview&&<QualityReview review={qualityReview} doc={doc} close={closeQualityReview} jump={jumpToFinding}/>}
         {statsSource&&<StatisticsDialog table={statsSource} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
         {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}
         {compareSources&&<ImageCompare sources={compareSources} close={()=>setCompareSources(null)}/>}

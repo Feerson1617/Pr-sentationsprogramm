@@ -8,6 +8,7 @@ import { stackItems } from "./layers";
 import { outsideSlide } from "./geometry";
 import { resolveLine } from "./connectors";
 import type { Doc, Item } from "./model";
+import type {QualityFinding} from "./quality-findings";
 
 import { displayedSeries, legendLayout } from "./chart";
 const checkItem = (it: Item) =>
@@ -17,7 +18,7 @@ const checkItem = (it: Item) =>
     ((it.kind === "shape" || it.kind === "text") && !!it.html));
 
 // Lay out only text-bearing tables and shapes at slide scale, including slides not currently open.
-export async function readabilityIssues(doc: Doc, signal?: AbortSignal) {
+export async function readabilityIssues(doc: Doc, signal?: AbortSignal, onFinding?:(finding:QualityFinding)=>void) {
   const issues: string[] = [];
   if (!doc.slides.some((sl) => sl.items.some(checkItem))) return issues;
   const host = document.createElement("div");
@@ -66,11 +67,15 @@ export async function readabilityIssues(doc: Doc, signal?: AbortSignal) {
       let tableNumber = 0;
       for (const [n, it] of relevant.entries()) {
         const element = host.children[n] as HTMLElement;
+        const add=(message:string)=>{
+          issues.push(message);
+          onFinding?.({severity:"problem",message,slideId:sl.id,itemId:it.id});
+        };
         if (
           (it.kind === "shape" || it.kind === "text") &&
           outsideSlide(it, doc.width, doc.height)
         )
-          issues.push(slideName + " · Text ragt über den Folienrand.");
+          add(slideName + " · Text ragt über den Folienrand.");
         if (it.kind === "chart" && it.chart) {
           const c = it.chart,
             info = displayedSeries(c),
@@ -83,25 +88,25 @@ export async function readabilityIssues(doc: Doc, signal?: AbortSignal) {
               ),
             );
           if (outsideSlide(it, doc.width, doc.height))
-            issues.push(title + " ragt über den Folienrand.");
+            add(title + " ragt über den Folienrand.");
           if (
             layout.count &&
             info.indices.some((i) => c.data[0][i + 1].length > capacity)
           )
-            issues.push(
+            add(
               title +
                 " · Lange Legendennamen sind gekürzt und nummeriert. Für die Projektion gegebenenfalls das Diagramm verbreitern oder weniger Reihen auswählen.",
             );
         } else if (it.kind === "table") {
           const tableName = slideName + " · Tabelle " + ++tableNumber;
           if (outsideSlide(it, doc.width, doc.height))
-            issues.push(tableName + " ragt über den Folienrand.");
+            add(tableName + " ragt über den Folienrand.");
           const clipped = clippedCells(element);
           if (clipped.length) {
             const cells = clipped
               .slice(0, 4)
               .map((cell) => cell.getAttribute("aria-label"));
-            issues.push(
+            add(
               tableName +
                 " · Zelltext abgeschnitten (" +
                 cells.join(" / ") +
@@ -114,7 +119,7 @@ export async function readabilityIssues(doc: Doc, signal?: AbortSignal) {
         } else {
           const body = element.querySelector<HTMLElement>(".text-body");
           if (body && captionClipped(body))
-            issues.push(
+            add(
               slideName +
                 (it.kind === "text" ? " · Textfeld" : " · Formbeschriftung") +
                 " abgeschnitten („" +

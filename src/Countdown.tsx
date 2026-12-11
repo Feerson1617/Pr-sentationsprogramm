@@ -266,10 +266,10 @@ export function Countdown({
         )}
     </div>
   );
-  if(!caption)return body;
-  return <div className="countdown-named">
+  // Keep the measured body mounted when a name is added or removed.
+  return <div className={"countdown-shell"+(caption?" countdown-named":"")}>
     {body}
-    <svg className="timer-caption" role="img" aria-label={caption.value}
+    {caption&&<svg className="timer-caption" role="img" aria-label={caption.value}
       style={{height:caption.fraction*100+"%"}}
       viewBox={`0 0 ${it.w} ${caption.height}`}>
       <rect x={it.w*.025} y={caption.height*.05} width={it.w*.95} height={caption.height*.9}
@@ -281,7 +281,7 @@ export function Countdown({
         fontFamily="DM Sans, sans-serif" fontWeight="600" fontSize={caption.font}
         textLength={Math.min(it.w*.9,caption.font*Array.from(line).length*.66)}
         lengthAdjust="spacingAndGlyphs">{line}</text>)}
-    </svg>
+    </svg>}
   </div>;
 }
 function TimerGlyph() {
