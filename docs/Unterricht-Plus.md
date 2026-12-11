@@ -21,3 +21,6 @@ Stoppuhr, drei konfigurierbare Arbeitsphasen, Sozialform und Namens-/Gruppenausw
 
 ## Paket F: QR-Code
 Vollständige HTTP(S)-Webadressen direkt als QR-Bild einfügen, ohne die Adresse aufzurufen. Lokaler Core-Image-Generator mit ruhigem Rand und Rückleseprüfung durch Vision. Keine Übertragung an QR-Dienste. Keine Zugangsdaten in der URL. Der erzeugte Code ist ein normales Folienbild; kein Geräte-Pairing und kein eigener Netzwerkdienst.
+
+## Paket G: PowerPoint-Grundimport
+PPTX über Bausteine oder Dateiablage importieren. Folienreihenfolge aus PresentationML, explizite Positionen und Größen proportional auf die aktuelle Präsentation übertragen; einfache RGB-Formen, editierbarer Text, eingebettete PNG/JPEG/WebP-Bilder und einfache Tabellen. Nicht positionierbare Platzhaltertexte auf zusätzlichen Bausteinfolien; ausgeblendete Folien/Objekte ausgelassen. Begrenztes, CRC-geprüftes ZIP, keine Makros, aktiven eingebetteten Dateien, externen Beziehungen oder Netzabrufe. Vor Übernahme sichtbarer Hinweis auf Einschränkungen und konkrete Auslassungen; Foliennotizen dokumentieren Abweichungen. Master, komplexe Gruppen, Spezialobjekte, Animationen und Office-Layout werden nicht vollständig rekonstruiert. Tests mit synthetischem PresentationML; echte Canva-/PowerPoint-Dateien müssen zusätzlich visuell verglichen werden.

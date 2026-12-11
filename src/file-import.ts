@@ -3,6 +3,7 @@ import { mysteryPngPayload, readMystery, legacyMysteryPayload } from "./mystery-
 import { mysteryResources } from "./mystery-import";
 import { worksheetPDFResources } from "./worksheet-import";
 import { wordResources } from "./word-import";
+import { importPowerPoint } from "./pptx-import";
 import { readPDFBundle } from "./pdf-bundle";
 import { cleanMedia, dataUrl } from "./storage";
 import { openPDF, importPages } from "./pdf";
@@ -229,12 +230,12 @@ export async function readDrop(
       !imageType(file) &&
       !mediaExtensions.test(file.name) &&
       !(
-        /\.(pdf|html?|zip|mysteryboard|docx)$/i.test(file.name) || file.type === "application/pdf"
+        /\.(pdf|html?|zip|mysteryboard|docx|pptx)$/i.test(file.name) || file.type === "application/pdf"
       ),
   );
   const goodnotes=unsupported.find(({file})=>/\.goodnotes$/i.test(file.name));
   if(goodnotes)throw Error(goodnotes.file.name+": In Goodnotes als PDF exportieren (ganze Ordner als PDF-ZIP). Das native Notizformat wird nicht direkt bearbeitet.");
-  if(unsupported.some(({file})=>/\.(doc|pptx?|key|pages|numbers|notability)$/i.test(file.name)))throw Error("Dieses native Dokumentformat wird nicht direkt bearbeitet. Bitte als PDF exportieren; DOCX kann auch als Textbausteine importiert werden.");
+  if(unsupported.some(({file})=>/\.(doc|ppt|pptm|key|pages|numbers|notability)$/i.test(file.name)))throw Error("Dieses native Dokumentformat wird nicht direkt bearbeitet. Bitte als PDF exportieren; DOCX kann auch als Textbausteine importiert werden.");
   if (unsupported.length)
     throw Error(
       "Dieses Dateiformat wird noch nicht unterstützt: " +
@@ -258,7 +259,10 @@ export async function readDrop(
           if (!answer) return null;
         } else if (payload) mystery=await readMystery(payload,true);
       }
-      if (!directory && /\.docx$/i.test(file.name)) {
+      if (!directory && /\.pptx$/i.test(file.name)) {
+        const chunk=await importPowerPoint(file,doc,ask,check);if(!chunk)return null;
+        Object.assign(result.media,chunk.media);result.slides.push(...chunk.slides);
+      } else if (!directory && /\.docx$/i.test(file.name)) {
         const chunk=await wordResources(file,doc,check);
         Object.assign(result.media,chunk.media);result.slides.push(...chunk.slides);
       } else if (mystery) {

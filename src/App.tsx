@@ -127,6 +127,7 @@ import { printReady, openPDF } from "./pdf";
 import { readPDFBundle } from "./pdf-bundle";
 import { worksheetImageResources, worksheetPDFResources } from "./worksheet-import";
 import { wordResources } from "./word-import";
+import { importPowerPoint } from "./pptx-import";
 import { MaterialWorkbench, ImageCompare } from "./MaterialWorkbench";
 import { ClipMaterial } from "./ClipMaterial";
 import { adoptMaterial, type MaterialPage } from "./material-layout";
@@ -793,6 +794,8 @@ export function App({ initial }: { initial: Workspace }) {
         throw Error("In Goodnotes als PDF exportieren; ganze Ordner können als PDF-ZIP importiert werden.");
       }else if(/\.zip$/i.test(file.name)){
         result=await readPDFBundle(file,doc,check,true);
+      }else if(/\.pptx$/i.test(file.name)){
+        result=await importPowerPoint(file,doc,ask,check);
       }else if(/\.docx$/i.test(file.name)){
         if(!(await ask("Word-Inhalte übernehmen","Importieren",[],
           "Absätze, Tabellenwerte und unterstützte Bilder werden als editierbare Bausteine übernommen, nicht das ursprüngliche Seitenlayout. Für Layouttreue PDF verwenden.")))return;
@@ -2010,7 +2013,7 @@ export function App({ initial }: { initial: Workspace }) {
         <FileText />
         <span>Bausteine</span>
       </button>
-      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf,.docx,.zip,.goodnotes"}
+      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf,.docx,.pptx,.zip,.goodnotes"}
         onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";
           if(file)void importWorksheet(file);

@@ -76,3 +76,27 @@ export async function qrChecks(page){
   await page.waitForFunction(count=>document.querySelectorAll(".paper [data-item]").length===count,count);
   console.log("PASS: lokaler QR-Code mit Ruecklesepruefung und Folien-Undo");
 }
+
+export async function pptxChecks(page){
+  const {default:yazl}=await import("yazl");
+  const archive=new yazl.ZipFile(),parts=[];
+  const done=new Promise((resolve,reject)=>{archive.outputStream.on("data",c=>parts.push(c));archive.outputStream.on("end",()=>resolve(Buffer.concat(parts)));archive.outputStream.on("error",reject)});
+  const p="http://schemas.openxmlformats.org/presentationml/2006/main",a="http://schemas.openxmlformats.org/drawingml/2006/main",r="http://schemas.openxmlformats.org/officeDocument/2006/relationships",ns='xmlns:p="'+p+'" xmlns:a="'+a+'" xmlns:r="'+r+'"';
+  const relationship="http://schemas.openxmlformats.org/package/2006/relationships";
+  const add=(name,value)=>archive.addBuffer(Buffer.from(value),name);
+  add("[Content_Types].xml",'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>');
+  add("ppt/presentation.xml",'<p:presentation '+ns+'><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId1"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>');
+  add("ppt/_rels/presentation.xml.rels",'<Relationships xmlns="'+relationship+'"><Relationship Id="rId1" Type="'+r+'/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="'+r+'/slide" Target="slides/slide2.xml"/></Relationships>');
+  function slide(text){return '<p:sld '+ns+'><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/></p:nvSpPr><p:spPr><a:xfrm><a:off x="952500" y="952500"/><a:ext cx="5715000" cy="952500"/></a:xfrm><a:prstGeom prst="rect"/></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2400" b="1"/><a:t>'+text+'</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>'}
+  add("ppt/slides/slide1.xml",slide("Zweite Folie"));
+  add("ppt/slides/slide2.xml",slide("Erste Folie"));
+  archive.end();
+  await page.getByLabel("Arbeitsblatt-Datei",{exact:true}).setInputFiles({name:"Pruef-Praesentation.pptx",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation",buffer:await done});
+  await page.getByRole("dialog",{name:"PowerPoint-Grundimport",exact:true}).getByRole("button",{name:"Importieren",exact:true}).click();
+  const paper=page.locator(".paper");
+  await paper.getByText("Erste Folie",{exact:true}).waitFor();
+  assert.ok(await paper.locator('[data-kind="text"]').count()>0);
+  await page.locator(".live-navigation").getByTitle("Nächste Folie",{exact:true}).click();
+  await paper.getByText("Zweite Folie",{exact:true}).waitFor();
+  console.log("PASS: synthetisches PresentationML-Paket, native editierbare Texte und deklarierte Folienreihenfolge");
+}
