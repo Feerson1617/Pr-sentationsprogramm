@@ -1,5 +1,5 @@
 import { sideCrop } from "./image-crop";
-import { concealed as isConcealed, coverBatches, shownAt } from "./cover";
+import { concealed as isConcealed, coverBatches, shownAt, canTransformSelection } from "./cover";
 import { startList } from "./auto-list";
 import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
@@ -427,7 +427,7 @@ export function SlideSurface({
     coverBatches(items, revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
   );
   const picked = items.filter((it) => edit?.selected.includes(it.id));
-  const frame = picked.length && picked.every(visible)
+  const frame = canTransformSelection(picked, revealed, step)
     ? selectionFrame(picked.map((it) => drawn.get(it.id)!))
     : null;
   const [marquee, setMarquee] = useState<{
@@ -554,7 +554,8 @@ export function SlideSurface({
       : items.filter(
           (i) => i.id === it.id || (!!it.group && i.group === it.group),
         );
-    if (multi || parts.some((i) => i.locked || i.id === applications?.max || !visible(i)))
+    if (multi || parts.some((i) => i.locked || i.id === applications?.max) ||
+        (revealed !== undefined && !canTransformSelection(parts, revealed, step)))
       return;
     if (grip) {
       e.preventDefault();

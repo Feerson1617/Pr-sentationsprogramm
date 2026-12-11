@@ -1008,17 +1008,15 @@ export function App({ initial }: { initial: Workspace }) {
       if (cmd && ["z", "y", "d", "a"].includes(k)) {
         e.preventDefault();
         if (k === "z" || k === "y") st.undo(e.shiftKey || k === "y");
-        else if (k === "a")
+        else if (k === "a") {
+          const revealed = liveMode ? new Set(st.uncovered) : undefined;
           st.selectMany(
             st.stack
-              .filter(
-                (i) => shownAt(i, liveMode ? step : undefined) &&
-                  !concealed(i, liveMode ? new Set(st.uncovered) : undefined),
-              )
+              .filter((i) => shownAt(i, liveMode ? step : undefined) && !concealed(i, revealed))
               .map((i) => i.id),
             false,
           );
-        else action("duplicate");
+        } else action("duplicate");
         return;
       }
       if (selected.length) {

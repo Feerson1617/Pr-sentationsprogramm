@@ -30,3 +30,11 @@ export function revealIds(items: Item[], id: string, uncovered: readonly string[
   return coverBatches(items, new Set(uncovered), step)
     .find(batch => batch.some(it => it.id === id))?.map(it => it.id) ?? [];
 }
+
+/** A live group is transformed only when all members are currently visible.
+ * In the editor retain the established behavior for groups with hidden members. */
+export function canTransformSelection(items: Item[], uncovered?: ReadonlySet<string>, step?: number) {
+  if (!items.length) return false;
+  const visible = (it: Item) => shownAt(it, step) && !concealed(it, uncovered);
+  return uncovered === undefined ? items.some(visible) : items.every(visible);
+}

@@ -1,5 +1,5 @@
 import { growText } from "./text-layout";
-import { revealIds } from "./cover";
+import { revealIds, canTransformSelection } from "./cover";
 import { liveMark } from "./live-phase";
 import { cleanLinks } from "./slide-transfer";
 import { syncCharts } from "./chart";
@@ -618,7 +618,8 @@ export function useStudio(initial: Workspace) {
   function move(dx: number, dy: number, id?: string) {
     const ids = id && !selected.includes(id) ? [id] : selected;
     const parts = stack.filter((i) => ids.includes(i.id));
-    if (parts.some((i) => i.locked)) return;
+    if (!parts.length || parts.some((i) => i.locked) ||
+        (live && !canTransformSelection(parts, new Set(uncovered), live.step ?? 0))) return;
     const shift = limitTranslation(parts, dx, dy);
     editElements((items) =>
       items.forEach((i) => {

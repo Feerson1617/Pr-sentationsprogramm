@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import "./library-adapter";
 import { blank, item, copyItems, type Kind } from "../src/model";
-import { coverBatches, concealed, revealIds, shownAt } from "../src/cover";
+import { coverBatches, concealed, revealIds, shownAt, canTransformSelection } from "../src/cover";
 import { readDoc } from "../src/validation";
 import { strokeItem } from "../src/board";
 
@@ -55,4 +55,15 @@ test("Production schema accepts boolean cover on all non-text resource types and
     Object.assign(d.slides[0].items.find(x=>x.id===obj.id)!,{cover:"false"});
     assert.throws(()=>readDoc(d),/Abdeckung/);
   }
+});
+
+test("Live geometry requires all group members to be visible; editor groups retain their behavior", () => {
+  const a=item("shape",{group:"g"}),b=item("timer",{group:"g",cover:true});
+  assert.equal(canTransformSelection([a,b]),true);
+  assert.equal(canTransformSelection([a,b],new Set(),0),false);
+  assert.equal(canTransformSelection([a,b],new Set([b.id]),0),true);
+  assert.equal(canTransformSelection([a,{...b,reveal:2}],new Set([b.id]),0),false);
+  assert.equal(canTransformSelection([a,{...b,hidden:true}]),true);
+  assert.equal(canTransformSelection([a,{...b,hidden:true}],new Set([b.id]),0),false);
+  assert.equal(canTransformSelection([],new Set(),0),false);
 });
