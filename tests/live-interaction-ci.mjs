@@ -235,4 +235,11 @@ export async function liveInteractionChecks(page) {
   await timer.getByTitle("Pausieren",{exact:true}).click();
   assert.deepEqual(await geometry(timer),timerBefore);
   console.log("Live ohne Seitenleiste: Auswahl, Maus/Touch-Verschieben, Touch-Abbruch, Objekt-Langdruck, große Skaliergriffe, Objekt-Plus, Fixieren/Entsperren, Löschen, Undo, Touch-Aufdecken und Maus/Touch-Timerbedienung PASS");
+  await nav.getByTitle("Werkzeuge einblenden",{exact:true}).click();
+  await page.getByLabel("MysteryBoard-Datei",{exact:true}).setInputFiles("tests/fixtures/mysteryboard-source.mysteryboard");
+  await paper.getByText("Erster Teil: 12,5 °C.",{exact:false}).waitFor();
+  await paper.getByText("Welche Grenzen haben die Messwerte?",{exact:false}).waitFor();
+  assert.ok(await paper.locator('[data-kind="shape"]').count()>=2,"Cards must be individually represented");
+  assert.ok(await paper.locator('[data-kind="text"]').count()>=4,"Card text must remain editable");
+  console.log("MysteryBoard-Import einer authentischen Version-3-Datei in die laufende App PASS");
 }

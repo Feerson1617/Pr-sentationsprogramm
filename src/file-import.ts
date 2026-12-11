@@ -1,4 +1,6 @@
 import { item, uid, type Doc, type Item, type Slide } from "./model";
+import { mysteryPngPayload, readMystery, legacyMysteryPayload } from "./mystery-format";
+import { mysteryResources } from "./mystery-import";
 import { cleanMedia, dataUrl } from "./storage";
 import { openPDF, importPages } from "./pdf";
 import type { Ask } from "./ui";
@@ -220,7 +222,7 @@ export async function readDrop(
       !imageType(file) &&
       !mediaExtensions.test(file.name) &&
       !(
-        /\.(pdf|html?|zip)$/i.test(file.name) || file.type === "application/pdf"
+        /\.(pdf|html?|zip|mysteryboard)$/i.test(file.name) || file.type === "application/pdf"
       ),
   );
   if (unsupported.length)
@@ -230,7 +232,26 @@ export async function readDrop(
     );
   try {
     for (const { file, directory } of files) {
-      if (imageType(file)) {
+      let mystery: Awaited<ReturnType<typeof readMystery>> | undefined;
+      if (!directory && /\.mysteryboard$/i.test(file.name)) {
+        if (file.size>20_000_000) throw Error("MysteryBoard-Datei ist zu groß.");
+        mystery=await readMystery(new Uint8Array(await file.arrayBuffer()));
+      } else if (!directory && imageType(file)==="image/png" && file.size<=30_000_000) {
+        const payload=mysteryPngPayload(new Uint8Array(await file.arrayBuffer()));
+        if (payload && legacyMysteryPayload(payload)) {
+          const answer=await ask("Ältere MysteryBoard-Sicherung","Als Bild einfügen",[],
+            "Diese PNG enthält keine Kartentexte oder Medien im Arbeitsstand. Ohne passende Originaldatei ist keine editierbare Rekonstruktion möglich.");
+          if (!answer) return null;
+        } else if (payload) mystery=await readMystery(payload,true);
+      }
+      if (mystery) {
+        if(mystery.omitted && !(await ask("MysteryBoard-Entwurf","Veröffentlichte Karten importieren",[],
+          mystery.omitted+" noch nicht veröffentlichte Entwurfskarten werden nicht übernommen.")))return null;
+        check();
+        const chunk=await mysteryResources(mystery,doc);
+        Object.assign(result.media,chunk.media);
+        result.slides.push(...chunk.slides);
+      } else if (imageType(file)) {
         const { src, element } = await imageResource(file, doc);
         result.media[element.asset!] = src;
         result.items.push(element);
