@@ -100,3 +100,59 @@ export async function pptxChecks(page){
   await paper.getByText("Zweite Folie",{exact:true}).waitFor();
   console.log("PASS: synthetisches PresentationML-Paket, native editierbare Texte und deklarierte Folienreihenfolge");
 }
+
+export async function scormChecks(page,app){
+  const {mkdtemp,readFile,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {createServer}=await import("node:http");
+  const {default:yauzl}=await import("yauzl");
+  const {default:mime}=await import("mime-types");
+  const root=await mkdtemp(join(tmpdir(),"folio-export-ci-")),file=join(root,"lesson.zip");
+  let server;
+  try{
+    const doc={version:2,id:"ci-scorm-doc",name:"SCORM Exportprüfung",width:1280,height:720,media:{},slides:[{
+      id:"ci-slide-a",name:"Erste Folie",bg:"#ffffff",notes:"private Lehrkraftnotiz",items:[{id:"ci-text-a",kind:"text",x:80,y:80,w:1100,h:120,rotation:0,locked:false,hidden:false,opacity:1,color:"#26382d",fill:"transparent",html:"SCORM Exportprüfung",size:42,font:"DM Sans",weight:400,align:"left"}]},
+      {id:"ci-slide-b",name:"Zweite Folie",bg:"#ffffff",notes:"",items:[]}
+    ]};
+    await app.evaluate(({dialog},path)=>{globalThis.folioOriginalSaveDialog=dialog.showSaveDialog;dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},file);
+    try{await page.evaluate(d=>window.folioDesktop.saveSCORM(d.name,JSON.stringify(d)),doc);}
+    finally{await app.evaluate(({dialog})=>{dialog.showSaveDialog=globalThis.folioOriginalSaveDialog;delete globalThis.folioOriginalSaveDialog;});}
+    const bytes=await readFile(file),z=await new Promise((ok,fail)=>yauzl.fromBuffer(bytes,{lazyEntries:true},(e,v)=>e?fail(e):ok(v)));
+    const content=new Map();
+    await new Promise((ok,fail)=>{z.on("error",fail);z.on("end",ok);z.on("entry",e=>z.openReadStream(e,(error,s)=>{if(error)return fail(error);const chunks=[];s.on("data",b=>chunks.push(b));s.on("error",fail);s.on("end",()=>{content.set(e.fileName,Buffer.concat(chunks));z.readEntry()})}));z.readEntry()});
+    const manifest=content.get("imsmanifest.xml").toString();
+    assert.match(manifest,/adlcp:scormtype="sco"/);assert.match(manifest,/SCORM Exportprüfung/);
+    assert.equal(JSON.parse(content.get("pilot.json")).doc.slides[0].notes,"");
+    assert.ok(!content.has("examples/Licht-und-Schatten.folio"));
+    server=createServer((req,res)=>{
+      if(req.url==="/lms"){
+        res.setHeader("Content-Type","text/html");
+        return res.end('<!doctype html><meta charset="utf-8"><script>window.calls=[];window.API=new Proxy({}, {get:(_,k)=>(...args)=>{calls.push([k,...args]);return "true";}});</script><iframe title="SCORM" allowfullscreen style="width:98vw;height:95vh;border:0" src="index.html"></iframe>');
+      }
+      const path=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname).slice(1),value=content.get(path);
+      if(!value){res.writeHead(404);res.end();return}
+      res.setHeader("Content-Type",mime.lookup(path)||"application/octet-stream");res.end(value);
+    });
+    await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
+    const url="http://127.0.0.1:"+server.address().port+"/lms";
+    await app.evaluate(async({BrowserWindow},url)=>{
+      const w=new BrowserWindow({width:1180,height:820,webPreferences:{partition:"folio-scorm-export-ci",sandbox:true,nodeIntegration:false,contextIsolation:true}});
+      w.webContents.session.webRequest.onBeforeRequest((rq,cb)=>cb({cancel:/^https?:/.test(rq.url)&&new URL(rq.url).origin!==new URL(url).origin}));
+      await w.loadURL(url);
+    },url);
+    const p=app.windows().find(w=>w.url()===url);assert.ok(p);
+    const sco=p.frameLocator("iframe[title=SCORM]");
+    await sco.locator(".studio.live").waitFor();
+    await sco.locator(".paper").getByText("SCORM Exportprüfung",{exact:true}).waitFor();
+    await sco.getByTitle("Nächste Folie",{exact:true}).click();
+    await sco.locator(".paper [data-item=ci-text-a]").waitFor({state:"detached"});
+    const frame=p.frames().find(f=>f.url().endsWith("/index.html"));
+    assert.deepEqual(await frame.evaluate(async()=>await indexedDB.databases()),[]);
+    await p.locator("iframe").evaluate(e=>e.src="about:blank");
+    await p.waitForFunction(()=>window.calls.some(c=>c[0]==="LMSFinish"));
+    assert.deepEqual(await p.evaluate(()=>window.calls),[["LMSInitialize",""],["LMSFinish",""]]);
+    await app.evaluate(({BrowserWindow},url)=>{for(const w of BrowserWindow.getAllWindows())if(w.webContents.getURL()===url)w.close();},url);
+    console.log("PASS: selbst exportiertes SCORM 1.2, lokaler LMS-Player, Foliennavigation, keine Persistenz, Initialize/Finish");
+  }finally{if(server){server.closeAllConnections();await new Promise(ok=>server.close(ok));}await rm(root,{recursive:true,force:true});}
+}

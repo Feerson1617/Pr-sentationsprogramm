@@ -251,6 +251,21 @@ if (!app.requestSingleInstanceLock()) {
         main.setBackgroundColor(color);
       }
     });
+    let scormBusy=false;
+    handle("save-scorm",async(name,data)=>{
+      if(scormBusy)throw Error("Ein SCORM-Export läuft bereits.");
+      if(typeof name!=="string"||typeof data!=="string"||data.length>55_000_000)throw Error("SCORM-Präsentation ist zu groß.");
+      scormBusy=true;
+      try{
+        const doc=JSON.parse(data);
+        await library.verify("project",doc);
+        const bytes=await require("./scorm-bundle.cjs").buildSCORM(root,join(library.current().root,".folio-apps"),doc);
+        const result=await dialog.showSaveDialog(main,{defaultPath:name.replace(/[/\\:\x00-\x1f]/g,"-").slice(0,120)+"-SCORM.zip",filters:[{name:"SCORM 1.2",extensions:["zip"]}]});
+        if(result.canceled||!result.filePath)return;
+        const path=/\.zip$/i.test(result.filePath)?result.filePath:result.filePath+".zip";
+        await atomic(dirname(path),basename(path),bytes);
+      }finally{scormBusy=false;}
+    });
     handle("save-project", async (name, data) => {
       const result = await dialog.showSaveDialog(main, {
         defaultPath: String(name).replace(/[/\\:]/g, "-") + ".folio",

@@ -28,5 +28,5 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npm test
-          node --test tests/teaching-widgets.test.mjs
+          node --test tests/teaching-widgets.test.mjs tests/scorm-bundle.test.mjs
           node --test tests/updater-safety.test.mjs
