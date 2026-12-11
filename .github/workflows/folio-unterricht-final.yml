@@ -120,6 +120,11 @@ jobs:
             await rm(temp,{recursive:true,force:true});
           }
           JS
+      - name: Getrennter Unterrichts- und Qualitätslauf mit synthetischer Bibliothek
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --import tsx tests/quality-ci.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: folio-final-${{ github.sha }}
@@ -170,7 +175,7 @@ jobs:
             gh release create "$tag" Folio-macOS-arm64.zip Folio-macOS-arm64.zip.sha256 \
               -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --latest \
               --title "Folio Unterricht Plus – $(printf '%.8s' "$SOURCE_SHA")" \
-              --notes "Regulaere Folio.app fuer Apple Silicon. Unterricht Plus A–H: Materialvergleich, Ausschnitt und lokale Vision-Texterkennung, Schueler-PDF und A4-Handout, Statistik und Trendlinien, Tafelansicht, Unterrichtswerkzeuge, QR, begrenzter PPTX-Grundimport und SCORM-1.2-Export. Exakter Quellcommit $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung, nativer Start und automatisierte Interaktionstests bestanden. SCORM im lokalen simulierten LMS; itslearning und echtes Schul-iPad nicht abgenommen. Keine native Goodnotes-Konvertierung, keine Geraetekopplung, keine Mikrofonmessung. PPTX-Layout kann abweichen. Ad-hoc-signiert, nicht Apple-notarisiert. Vor dem Austausch bisherige App beenden und separat sichern. Bibliothek und Einstellungen bleiben im bisherigen regulaeren Profil; ein App-Download ist kein Material-Backup. Kein Test-App-Download. Qualitaetsaudit: Tafelnavigation, vertrauliche Importfehler, Projektionshinweise und gesicherte Bildausschnitte. Details: docs/Unterricht-Plus.md und docs/Qualitaetspruefung-Unterricht.md."
+              --notes "Regulaere Folio.app fuer Apple Silicon. Unterricht Plus A–H: Materialvergleich, Ausschnitt und lokale Vision-Texterkennung, Schueler-PDF und A4-Handout, Statistik und Trendlinien, Tafelansicht, Unterrichtswerkzeuge, QR, begrenzter PPTX-Grundimport und SCORM-1.2-Export. Exakter Quellcommit $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung, nativer Start und automatisierte Interaktionstests bestanden. SCORM im lokalen simulierten LMS; itslearning und echtes Schul-iPad nicht abgenommen. Keine native Goodnotes-Konvertierung, keine Geraetekopplung, keine Mikrofonmessung. PPTX-Layout kann abweichen. Ad-hoc-signiert, nicht Apple-notarisiert. Vor dem Austausch bisherige App beenden und separat sichern. Bibliothek und Einstellungen bleiben im bisherigen regulaeren Profil; ein App-Download ist kein Material-Backup. Kein Test-App-Download. Qualitaetsaudit: Tafelnavigation, vertrauliche Importfehler, gezielte Unterrichtsbereitschaft, gesicherte Bildausschnitte und optionale individuelle Timer-Namen und Farben. Separater Unterrichtslauf mit synthetischen Daten. Details: docs/Unterricht-Plus.md und docs/Qualitaetspruefung-Unterricht.md."
           fi
           gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.name == "Folio-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "Folio-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"

@@ -243,7 +243,7 @@ export async function liveInteractionChecks(page) {
   await timerName.fill("Gruppe 1");
   await timerName.press("Enter");
   await timer.locator(".timer-caption").getByText("Gruppe 1",{exact:true}).waitFor();
-  await page.getByRole("button",{name:"Farbe Blau",exact:true}).first().click();
+  await page.locator(".inspector").getByRole("button",{name:"Farbe Blau",exact:true}).click();
   assert.equal(await timer.locator(".countdown").evaluate(e=>getComputedStyle(e).color),"rgb(36, 91, 176)");
   const captionBox=await timer.locator(".timer-caption").boundingBox(),bodyBox=await timer.locator(".countdown").boundingBox();
   assert.ok(captionBox&&bodyBox&&captionBox.y>=bodyBox.y+bodyBox.height-1,"Name must be below timer body");

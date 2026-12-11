@@ -14,3 +14,13 @@ test("Projection hints are relative, conservative and never mutate lessons",()=>
   const bigger={...d,height:d.height*2,slides:d.slides.map(s=>({...s,items:s.items.map(i=>({...i,size:i.size===undefined?undefined:i.size*2}))}))};
   assert.deepEqual(projectionHints(bigger),h);
 });
+
+test("Projection findings identify the affected slide and a unique element",()=>{
+  const d=blank(),a=item("text",{size:12,html:"Klein"});
+  d.slides.push({...slide(),items:[a]});
+  const found:{severity:string;message:string;slideId?:string;itemId?:string}[]=[];
+  assert.equal(projectionHints(d,f=>found.push(f)).length,1);
+  assert.equal(found[0].slideId,d.slides[1].id);
+  assert.equal(found[0].itemId,a.id);
+  assert.equal(found[0].severity,"hint");
+});
