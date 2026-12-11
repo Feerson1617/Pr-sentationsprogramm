@@ -242,4 +242,18 @@ export async function liveInteractionChecks(page) {
   assert.ok(await paper.locator('[data-kind="shape"]').count()>=2,"Cards must be individually represented");
   assert.ok(await paper.locator('[data-kind="text"]').count()>=4,"Card text must remain editable");
   console.log("MysteryBoard-Import einer authentischen Version-3-Datei in die laufende App PASS");
+  // Generate a genuine two-part worksheet, then import it through the native UI.
+  const worksheet=await page.evaluate(()=>{
+    const c=document.createElement("canvas");c.width=400;c.height=500;
+    const ctx=c.getContext("2d");ctx.fillStyle="white";ctx.fillRect(0,0,400,500);
+    ctx.fillStyle="#253525";ctx.fillRect(20,25,360,170);ctx.fillRect(20,300,360,175);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  await page.getByLabel("Arbeitsblatt-Datei",{exact:true}).setInputFiles({name:"Pruef-Arbeitsblatt.png",mimeType:"image/png",buffer:Buffer.from(worksheet,"base64")});
+  await paper.locator('[data-kind="image"]').nth(1).waitFor();
+  assert.equal(await paper.locator('[data-kind="image"]').count(),2);
+  const regions=await paper.locator('[data-kind="image"]').evaluateAll(els=>els.map(e=>({id:e.getAttribute("data-item"),y:parseFloat(e.style.top),h:parseFloat(e.style.height)})));
+  assert.equal(new Set(regions.map(r=>r.id)).size,2);
+  assert.ok(Math.abs(regions[0].y+regions[0].h-regions[1].y)<1);
+  console.log("Arbeitsblatt-Bausteine: zwei unabhängige Bildausschnitte ohne Lücke PASS");
 }
