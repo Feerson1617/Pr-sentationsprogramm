@@ -41,7 +41,7 @@ import { Application } from "./Application";
 import { useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link2, LockKeyhole, RotateCw, Eye, EyeOff } from "lucide-react";
+import { Link2, LockKeyhole, RotateCw, Eye, EyeOff, Plus } from "lucide-react";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
 import { cleanHTML } from "./storage";
 
@@ -60,7 +60,7 @@ type Edit = {
   editing: string | null;
   setEditing: (id: string | null) => void;
   snap: boolean;
-  menu: (id: string, x: number, y: number) => void;
+  menu: (id: string, x: number, y: number, quick?: boolean) => void;
 };
 export function useFit(width: number, height: number) {
   const ref = useRef<HTMLDivElement>(null),
@@ -348,6 +348,7 @@ export function SlideSurface({
   tableControls,
   onChartEdit,
   contextControls,
+  quickControls = false,
   uncovered,
   uncover,
   editorMarks = false,
@@ -371,6 +372,7 @@ export function SlideSurface({
   tableControls?: TableControls;
   onChartEdit?: (id: string, field?: string) => void;
   contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
+  quickControls?: boolean;
   uncovered?: string[];
   uncover?: (id: string) => void;
   editorMarks?: boolean;
@@ -483,10 +485,11 @@ export function SlideSurface({
       )
     )
       return false;
-    const owner = target.closest<HTMLElement>("[data-item],[data-concealed]");
+    const owner = target.closest<HTMLElement>("[data-item],[data-concealed],[data-quick-for]");
     const id =
       owner?.dataset.item ??
       owner?.dataset.concealed ??
+      owner?.dataset.quickFor ??
       (target.closest(".transform-frame") ? edit?.selected[0] : undefined);
     cancel();
     if (id) menus.menu(id, x, y);
@@ -900,6 +903,8 @@ export function SlideSurface({
                 touchAction: edit ? "none" : undefined,
               }}
               onPointerDown={(e) => {
+                if ((e.target as Element).closest("button,input,textarea,select,video,audio,iframe,.app-viewport,.camera-tools,.local-playback"))
+                  return;
                 if (
                   shapeEditing?.id === it.id &&
                   (e.target as Element).closest("[contenteditable=true]")
@@ -1055,7 +1060,7 @@ export function SlideSurface({
                   />
                 )}
               </div>
-              {it.link && onLink && !edit && !boardInput && (
+              {it.link && onLink && !boardInput && (
                 <button
                   className="slide-link"
                   title={
@@ -1075,9 +1080,9 @@ export function SlideSurface({
                   <Link2 />
                 </button>
               )}
-              {(it.app || it.kind === "table") &&
+              {(it.app || it.kind === "table" || (quickControls && it.kind === "camera")) &&
                 edit &&
-                applications?.tools && (
+                (applications?.tools || quickControls) && (
                   <button
                     className="app-grip"
                     style={
@@ -1102,6 +1107,34 @@ export function SlideSurface({
               )}
               {selected && it.locked && <LockKeyhole className="lock-mark" />}
             </div>
+          );
+        })}
+      {quickControls && edit && menus && !boardInput &&
+        paint.filter(visible).map((obj) => {
+          const it = drawn.get(obj.id)!;
+          const box = outerBox(it);
+          const inset = (n: number) =>
+            "clamp(calc(22 * var(--screen-pixel,1px)), calc(" + n +
+            "px - 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))";
+          return (
+            <button
+              key={"quick-" + it.id}
+              type="button"
+              className="object-quick"
+              data-quick-for={it.id}
+              aria-label="Elementaktionen öffnen"
+              title="Elementaktionen öffnen"
+              style={{ left: inset(box.x + box.w), top: inset(box.y + box.h) }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                menus.menu(it.id, r.left + r.width / 2, r.top + r.height / 2, true);
+              }}
+            >
+              <Plus aria-hidden />
+            </button>
           );
         })}
       {frame &&

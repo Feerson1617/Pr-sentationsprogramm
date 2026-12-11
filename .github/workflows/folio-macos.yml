@@ -145,6 +145,11 @@ jobs:
             const library = await page.evaluate(async()=>{const r=await window.folioDesktop.open(); return {path:r.path, count:r.workspace.entries.length};});
             assert.equal(library.path, expectedLibrary);
             assert.ok(library.count>0);
+            const { existsSync } = await import('node:fs');
+            if (existsSync('tests/live-interaction-ci.mjs')) {
+              const { liveInteractionChecks } = await import('./tests/live-interaction-ci.mjs');
+              await liveInteractionChecks(page);
+            }
             assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
             console.log('Nativer Start der entpackten App und getrennte Testdaten: PASS');
           } finally {

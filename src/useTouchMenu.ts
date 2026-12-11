@@ -18,7 +18,7 @@ export function useTouchMenu(
         e.pointerType !== "touch" ||
         !e.isPrimary ||
         node.closest(
-          ".table-edges,textarea,.board-input,.timer-hit,.adjustments,.resize,[contenteditable=true]",
+          ".table-edges,textarea,.board-input,.timer-hit,.adjustments,.resize,.object-quick,.turn-grip,.line-endpoint,[contenteditable=true]",
         )
       )
         return;

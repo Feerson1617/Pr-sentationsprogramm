@@ -6,7 +6,7 @@ Die verbindliche Usability-Maxime für alle Entwicklungsrunden ist maximale Flex
 
 ## Test- und Freigabekanal
 
-Auf `test/folio` die native FolioTest.app über **FolioTest aktualisieren** bereitstellen. Die Bibliothek und die Einstellungen der Testversion liegen in ihrem eigenen Profil. Für die reguläre Folio.app gilt die commitgebundene Freigabe aus [Test und Freigabe](docs/Test-und-Freigabe.md). Eine Produktivfreigabe erfordert ausdrückliche Zustimmung.
+Auf `test/folio` in kleinen, nachvollziehbaren Runden arbeiten. Nach jedem Push den automatischen GitHub-macOS-Build und die nativen Prüfungen kontrollieren. Erst nach bestandener Runde und vollständigem Release-Asset den direkten FolioTest-ZIP-Download mit Commitkennung bereitstellen. Kein automatischer Wechsel zu `freigabe/folio` oder Produktivinstallation ohne ausdrückliche Zustimmung. Der lokale Updater bleibt Rückfalllösung. Die Bibliothek und die Einstellungen der Testversion liegen in ihrem eigenen Profil. Für die reguläre Folio.app gilt die commitgebundene Freigabe aus [Test und Freigabe](docs/Test-und-Freigabe.md). Eine Produktivfreigabe erfordert ausdrückliche Zustimmung.
 
 ## Reguläre Entwicklungsfassung auf diesem Mac
 

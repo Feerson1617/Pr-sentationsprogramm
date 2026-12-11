@@ -301,6 +301,7 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }, [library]);
   const liveMode = !!live;
+  const liveObjects = liveMode && !blackout && !maxApp && boardTool === "select";
   const [external, setExternal] = useState(false);
   useEffect(() => {
     if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
@@ -335,6 +336,7 @@ export function App({ initial }: { initial: Workspace }) {
   const [context, setContext] = useState<{
     type: "item" | "slide";
     slideId?: string;
+    quick?: boolean;
     hits: string[];
     x: number;
     y: number;
@@ -350,6 +352,7 @@ export function App({ initial }: { initial: Workspace }) {
     x: number,
     y: number,
     slideId?: string,
+    quickId?: string,
   ) {
     setMenu("");
     const hits = [
@@ -362,7 +365,11 @@ export function App({ initial }: { initial: Workspace }) {
           .filter((id): id is string => !!id),
       ),
     ];
-    setContext({ type, x, y, hits, slideId });
+    setContext({
+      type, x, y, slideId,
+      hits: quickId ? [...new Set([quickId, ...hits])] : hits,
+      quick: !!quickId,
+    });
   }
   function closeObjectContext() {
     setContext(null);
@@ -939,7 +946,7 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       const movingObject =
-        tools && selected.length > 0 && e.key.startsWith("Arrow");
+        (tools || liveObjects) && selected.length > 0 && e.key.startsWith("Arrow");
       if (!movingObject && (command === "next" || command === "previous")) {
         e.preventDefault();
         advance(command === "previous" ? -1 : 1);
@@ -962,7 +969,7 @@ export function App({ initial }: { initial: Workspace }) {
         if (!e.repeat) reveal();
         return;
       }
-      if (liveMode && !tools) {
+      if (liveMode && (!liveObjects || (!tools && !selected.length))) {
         if (cmd && (k === "z" || k === "y")) {
           e.preventDefault();
           st.undo(e.shiftKey || k === "y");
@@ -1043,7 +1050,7 @@ export function App({ initial }: { initial: Workspace }) {
       }
     };
     const copy = (e: ClipboardEvent) => {
-      if (liveMode && !tools) return;
+      if (liveMode && !liveObjects) return;
       const el = e.target instanceof Element ? e.target : null;
       if (
         !menuCopy.current &&
@@ -1132,7 +1139,7 @@ export function App({ initial }: { initial: Workspace }) {
         })();
         return;
       }
-      if ((liveMode && !tools) || editTarget || !folioSelection) return;
+      if ((liveMode && !liveObjects) || editTarget || !folioSelection) return;
       if (clipKind.current === "slides" && slideClip.current) {
         e.preventDefault();
         void slideAction("paste");
@@ -1168,9 +1175,10 @@ export function App({ initial }: { initial: Workspace }) {
     text: st.editText,
     editing,
     setEditing: st.setEditing,
-    menu: (id: string, x: number, y: number) => {
+    menu: (id: string, x: number, y: number, quick = false) => {
       if (!selected.includes(id)) st.select(id);
-      openContext("item", x, y);
+      if (quick) st.setEditing(null);
+      openContext("item", x, y, undefined, quick ? id : undefined);
     },
     snap,
   };
@@ -1277,7 +1285,7 @@ export function App({ initial }: { initial: Workspace }) {
     const away = (e: PointerEvent) => {
       if (
         !(e.target instanceof Element) ||
-        e.target.closest(".table-object,.floating")
+        e.target.closest(".table-object,.floating,.transform-frame,.object-quick,.app-grip")
       )
         return;
       const previous = document.activeElement;
@@ -2022,8 +2030,9 @@ export function App({ initial }: { initial: Workspace }) {
                     <SlideSurface
                       doc={doc}
                       slide={s}
-                      contextControls={!blackout && !maxApp ? edit : undefined}
-                      edit={!liveMode || tools ? edit : undefined}
+                      contextControls={!blackout && !maxApp && boardTool === "select" ? edit : undefined}
+                      edit={!liveMode || liveObjects ? edit : undefined}
+                      quickControls={liveObjects}
                       step={liveMode ? step : undefined}
                       boardInput={
                         boardTool === "select"
@@ -2308,8 +2317,37 @@ export function App({ initial }: { initial: Workspace }) {
             x={context.x}
             y={context.y}
             close={() => setContext(null)}
+            quick={context.quick && !!it}
           >
-            {context.type === "slide" ? (
+            {context.quick && it ? (
+              <>
+                <button className="quick-props" onClick={() => {
+                  setTools(true);
+                  setContext(null);
+                }}>
+                  <PanelRightOpen aria-hidden />
+                  Eigenschaften
+                </button>
+                <button className="quick-copy" onClick={() => contextAction("duplicate")}>
+                  <Copy aria-hidden />
+                  Duplizieren
+                </button>
+                <button className="quick-more" onClick={() => setContext((c) => c && { ...c, quick: false })}>
+                  <MoreHorizontal aria-hidden />
+                  Mehr
+                </button>
+                <button className="quick-lock" onClick={() => contextAction("lock")}>
+                  <Check aria-hidden />
+                  {it.locked ? "Entsperren" : "Fixieren"}
+                </button>
+                <button className="quick-delete"
+                  disabled={st.stack.some((obj) => selected.includes(obj.id) && obj.locked)}
+                  onClick={() => contextAction("delete")}>
+                  <Trash2 aria-hidden />
+                  Löschen
+                </button>
+              </>
+            ) : context.type === "slide" ? (
               slideMenu
             ) : (
               <>
@@ -2617,6 +2655,13 @@ export function App({ initial }: { initial: Workspace }) {
               >
                 {tools ? <PanelRightClose /> : <Plus />}
               </IconButton>
+              <IconButton
+                title="Rückgängig"
+                disabled={!st.history.current.past.length}
+                onClick={() => st.undo()}
+              >
+                <Undo2 />
+              </IconButton>
               {tools && (
                 <>
                   <div className="popup-host">
@@ -2639,13 +2684,6 @@ export function App({ initial }: { initial: Workspace }) {
                   </div>
                   <IconButton title="Neue Folie" onClick={() => st.newSlide()}>
                     <Plus />
-                  </IconButton>
-                  <IconButton
-                    title="Rückgängig"
-                    disabled={!st.history.current.past.length}
-                    onClick={() => st.undo()}
-                  >
-                    <Undo2 />
                   </IconButton>
                   <IconButton
                     title="Referentenansicht öffnen"
