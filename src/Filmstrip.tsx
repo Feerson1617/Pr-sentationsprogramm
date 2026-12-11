@@ -44,7 +44,10 @@ export function Filmstrip({
       consumed.current = performance.now() + 900;
       context(x, y, Number(thumb.dataset.slide));
     }
-  });
+  }, [doc.id, index, ...doc.slides.map((s) => s.id)].join(":"),
+    // Thumbnails are deliberately menu-capable buttons; navigation controls are not.
+    (target) => !!target.closest("button.thumb[data-slide]"),
+  );
   return (
     <nav {...touchMenu} className="filmstrip" aria-label="Foliennavigation">
       <IconButton title="Neue Folie" onClick={add}>

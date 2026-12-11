@@ -13,6 +13,7 @@ export function excludesTouchMenu(target: Element) {
 export function useTouchMenu(
   open: (target: Element, x: number, y: number) => void,
   scope: string,
+  canOpen: (target: Element) => boolean = (target) => !excludesTouchMenu(target),
 ) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const start = useRef<{ pointer: number; x: number; y: number } | null>(null);
@@ -38,7 +39,7 @@ export function useTouchMenu(
       if (e.pointerType !== "touch" || !e.isPrimary || e.button !== 0) return;
       cancel();
       const node = e.target as Element;
-      if (excludesTouchMenu(node)) return;
+      if (!canOpen(node)) return;
       const x = e.clientX, y = e.clientY;
       start.current = { pointer: e.pointerId, x, y };
       timer.current = setTimeout(() => {

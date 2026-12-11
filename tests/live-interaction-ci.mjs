@@ -8,6 +8,41 @@ export async function liveInteractionChecks(page) {
     x: parseFloat(el.style.left), y: parseFloat(el.style.top),
     w: parseFloat(el.style.width), h: parseFloat(el.style.height),
   }));
+  // The filmstrip intentionally allows long presses on thumbnail buttons,
+  // unlike teaching controls. Preserve that existing behavior.
+  const film = page.getByRole("navigation", {name:"Foliennavigation",exact:true});
+  const first = film.getByRole("button",{name:"Folie 1",exact:true});
+  const second = film.getByRole("button",{name:"Folie 2",exact:true});
+  await first.click();
+  const filmTouch = await page.context().newCDPSession(page);
+  async function tapThumbnail(thumb, hold = false) {
+    const b = await thumb.boundingBox();
+    assert.ok(b);
+    await filmTouch.send("Input.dispatchTouchEvent",{
+      type:"touchStart",touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2,id:5}],
+    });
+    try {
+      if (hold) {
+        const slideContext = page.getByRole("menu",{name:"Kontextmenü",exact:true});
+        await slideContext.locator(".slide-actions").waitFor({timeout:4000});
+      }
+    } finally {
+      await filmTouch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    }
+  }
+  try {
+    await tapThumbnail(first,true);
+    await page.keyboard.press("Escape");
+    await page.getByRole("menu",{name:"Kontextmenü",exact:true}).waitFor({state:"detached"});
+    // Let the intentional post-hold click suppression expire.
+    await page.waitForTimeout(1000);
+    await tapThumbnail(second);
+    await film.locator('[data-slide="1"][aria-current="page"]').waitFor();
+    await tapThumbnail(first);
+    await film.locator('[data-slide="0"][aria-current="page"]').waitFor();
+  } finally {
+    await filmTouch.detach();
+  }
   await page.getByRole("button", { name: "Live präsentieren", exact: true }).click();
   await page.locator(".studio.live").waitFor();
   await nav.getByTitle("Nächste Folie", { exact: true }).click();
