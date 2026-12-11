@@ -37,6 +37,8 @@ async function setup(repoArg) {
     const old = JSON.parse(await fs.readFile(configPath, "utf8"));
     if (old.repo !== repo) throw Error("Aktualisierungswerkzeug gehört bereits zu einem anderen Checkout.");
   }
+  const logs = join(support, "Protokolle");
+  await fs.mkdir(logs, { recursive: true, mode: 0o700 });
   const commands = [
     ["FolioTest aktualisieren.command", "test"],
     ["Folio aktualisieren.command", "release"],
@@ -55,7 +57,9 @@ async function setup(repoArg) {
   for (const [name, action] of commands) {
     const path = join(desktop, name);
     const script = "#!/bin/bash\n" + marker + "\nexport PATH=" + quote(dirname(process.execPath) + ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin") +
-      "\n" + quote(process.execPath) + " " + quote(join(support, "folio-updater.mjs")) + " " + action +
+      "\nlog=$(/usr/bin/mktemp " + quote(join(logs, action + "-XXXXXXXX")) +
+      ') || exit 1\nexec > >(/usr/bin/tee "$log") 2>&1\nprintf "Protokoll %s\\n" "$log"\n' +
+      quote(process.execPath) + " " + quote(join(support, "folio-updater.mjs")) + " " + action +
       '\nstatus=$?\nprintf "\\nBeenden mit Enter (Status %s).\\n" "$status"\nread -r _\nexit "$status"\n';
     await fs.writeFile(path, script, { mode: 0o700 });
     await fs.chmod(path, 0o700);
@@ -75,7 +79,7 @@ async function update(channel) {
     try {
       run("git", ["-C", repo, "fetch", "--no-tags", "origin", "refs/heads/" + c.ref + ":" + localRef]);
     } catch {
-      throw Error("Kein erreichbarer " + (channel === "release" ? "freigegebener" : "aktueller Test-") + "Stand. Keine App verändert.");
+      throw Error("Kein erreichbarer " + (channel === "release" ? "freigegebener " : "aktueller Test-") + "Stand. Keine App verändert.");
     }
     const sha = sourceCommit(git(repo, "rev-parse", "--verify", localRef + "^{commit}"));
     console.log("Kanal:", channel, "\nQuellcommit:", sha);

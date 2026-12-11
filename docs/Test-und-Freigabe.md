@@ -21,6 +21,7 @@ Der temporäre Zielpfad muss frei sein. Die Einrichtung legt zwei .command-Datei
 - Der normale Zielpfad und der Alias Folio – Entwicklung bleiben erhalten. Die bestehenden Produktivdaten werden vom Installer nicht geöffnet oder kopiert. Ein App-Update ist kein Material-Backup.
 - Vor einem Austausch reserviert der Updater Platz für das bisherige Bundle unter `release/Folio-Rueckfall`. Ein belegter Rückfallpfad bricht den Vorgang vor dem Austausch ab. Schlägt die Ablage oder die Veröffentlichung des Alias fehl, setzt der native Installer das bisherige Bundle zurück. Sie sind nur App-Sicherungen, keine Sicherungen der Materialbibliothek. Einen Rückwechsel erst nach Prüfung der Datenformatkompatibilität und separater Sicherung der Materialbibliothek vornehmen.
 - Ein abgebrochener Build hinterlässt gegebenenfalls einen Diagnoseordner. Bei einem harten Prozessabbruch kann update.lock zurückbleiben. Erst wenn sicher kein Update mehr läuft, darf der leere Sperrordner unter ~/Library/Application Support/Folio-Aktualisierung entfernt werden.
+- Jeder Doppelklick schreibt sein eigenes Protokoll unter `~/Library/Application Support/Folio-Aktualisierung/Protokolle`. Terminal zeigt den Pfad und am Ende den Status an.
 - Die Builds benötigen beim ersten Aufruf gegebenenfalls Internet für die gesperrten npm-Abhängigkeiten und Electron. Es wird keine Codex-Ausführung benötigt. Keine bestehenden node_modules werden gemeinsam benutzt. Lokale Arbeitsstände werden nicht zurückgesetzt.
 
 ## Native Abnahme
