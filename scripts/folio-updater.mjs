@@ -69,7 +69,7 @@ async function update(channel) {
   checkOrigin(git(repo, "remote", "get-url", "origin"));
   const lock = join(support, "update.lock");
   await fs.mkdir(lock);
-  let stage, worktree, installed = false;
+  let stage, worktree, backup, installed = false;
   try {
     const localRef = "refs/folio-updater/" + channel;
     try {
@@ -93,6 +93,21 @@ async function update(channel) {
     }
     const root = join(repo, "release");
     await fs.mkdir(root, { recursive: true });
+    if ((await fs.realpath(root)) !== root)
+      throw Error("Der Installationsordner ist ein symbolischer Link.");
+    if (await present(target)) {
+      const backups = join(root, "Folio-Rueckfall");
+      try {
+        await fs.mkdir(backups, { recursive: true });
+      } catch (e) {
+        if (["EEXIST", "ENOTDIR"].includes(e.code))
+          throw Error("Der Rückfallordner ist belegt: " + backups);
+        throw e;
+      }
+      if ((await fs.realpath(backups)) !== backups)
+        throw Error("Der Rückfallordner ist ein symbolischer Link.");
+      backup = await fs.mkdtemp(join(backups, c.name + "-"));
+    }
     stage = await fs.mkdtemp(join(root, ".folio-update-"));
     worktree = join(stage, "quelle");
     run("git", ["-C", repo, "worktree", "add", "--detach", worktree, sha]);
@@ -109,18 +124,12 @@ async function update(channel) {
     run(process.execPath, ["scripts/package-mac.mjs", ...(channel === "test" ? ["--test"] : [])], opts);
     const built = join(stage, "paket", c.name + "-darwin-arm64", c.name + ".app");
     verifyBundle(built, channel, sha);
-    const prior = await present(target);
-    run("/usr/bin/swift", [join(here, "install-channel.swift"), built, target, join(desktop, c.alias), c.id]);
+    run("/usr/bin/swift", [
+      join(here, "install-channel.swift"), built, target, join(desktop, c.alias),
+      c.id, sha, backup ?? "",
+    ]);
     installed = true;
-    // The old bundle is now at the build path after the native same-volume swap.
-    // Keep every previous bundle; never delete it during an update.
-    if (prior) {
-      const backups = join(root, "Folio-Rueckfall");
-      await fs.mkdir(backups, { recursive: true });
-      const backup = await fs.mkdtemp(join(backups, c.name + "-"));
-      await fs.rename(built, join(backup, c.name + ".app"));
-      console.log("Vorherige App gesichert:", backup);
-    }
+    if (backup) console.log("Vorherige App gesichert:", backup);
     console.log("Installation abgeschlossen:", sha, target);
   } finally {
     try {
@@ -130,7 +139,19 @@ async function update(channel) {
       if (stage && installed && !(await present(join(stage, "paket", c.name + "-darwin-arm64", c.name + ".app"))))
         await fs.rm(stage, { recursive: true, force: true });
       else if (stage) console.log("Zwischenstand erhalten:", stage);
-    } finally { await fs.rmdir(lock); }
+    } finally {
+      try {
+        if (!installed && backup) {
+          // A failed attempt can leave an empty reservation, or a bundle that
+          // was intentionally retained for recovery. Only remove the former.
+          await fs.rmdir(backup).catch((e) => {
+            if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(e.code)) throw e;
+          });
+        }
+      } finally {
+        await fs.rmdir(lock);
+      }
+    }
   }
 }
 try {
