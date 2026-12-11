@@ -1750,3 +1750,8 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 @media(max-width:700px){.material-results{grid-template-columns:1fr}.material-result-preview{height:32vh}}
 
 .statistics-choices{display:flex;flex-wrap:wrap;gap:8px 14px;padding:12px 0}.statistics-choices label{display:flex;align-items:center;gap:6px;max-width:100%;overflow-wrap:anywhere}.statistics-scroll{overflow:auto;max-height:42vh}.statistics-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.statistics-table th,.statistics-table td{border:1px solid var(--line);padding:7px;text-align:right}.statistics-table th:first-child,.statistics-table td:first-child{text-align:left}.statistics-table th{background:var(--soft)}
+
+/* Zoom affects only the view; ordinary slide coordinates and PDF stay intact. */
+.zoomed-board .canvas-measure{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:safe center;justify-items:safe center}
+.pan-shield{position:absolute;inset:0;z-index:2147483647;touch-action:none;cursor:grab;background:transparent}.pan-shield:active{cursor:grabbing}
+.live-view-menu{min-width:215px}.live-view-menu .zoom-row{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px}

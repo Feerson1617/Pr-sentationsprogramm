@@ -43,7 +43,8 @@ import {
   captureFormat,
   applyFormat,
 } from "./slide-transfer";
-import { slidePoint } from "./geometry";
+import { slidePoint, bounds } from "./geometry";
+import { coordinateBoard, timeBoard, relationBoard } from "./board-generators";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
 import { Pencil, MonitorOff } from "lucide-react";
@@ -177,6 +178,7 @@ export function App({ initial }: { initial: Workspace }) {
       navigate(next.index, next.step);
   }
   function toggleBoard() {
+    setPanning(false);
     st.clear();
     setMenu("");
     if (palette) {
@@ -264,6 +266,41 @@ export function App({ initial }: { initial: Workspace }) {
     [presenter, setPresenter] = useState<Window | null>(null),
     [busy, setBusy] = useState(""),
     [print, setPrint] = useState<{ doc: Doc; pages: number[] } | null>(null);
+  const [liveZoom,setLiveZoom]=useState(1),[panning,setPanning]=useState(false),[viewRevision,setViewRevision]=useState(0);
+  const canvasRegion=useRef<HTMLDivElement>(null);
+  const viewCenter=useRef<{x:number;y:number}|null>(null);
+  const panDrag=useRef<{id:number;x:number;y:number;left:number;top:number}|null>(null);
+  useLayoutEffect(()=>{
+    setLiveZoom(1);setPanning(false);viewCenter.current=null;panDrag.current=null;
+    const region=canvasRegion.current;if(region){region.scrollLeft=0;region.scrollTop=0;}
+  },[doc.id,s.id,!!live,st.session.current]);
+  useLayoutEffect(()=>{
+    const region=canvasRegion.current,target=viewCenter.current;
+    const paper=region?.querySelector(".paper");
+    if(!region||!paper||!target)return;
+    const r=region.getBoundingClientRect(),p=paper.getBoundingClientRect();
+    region.scrollLeft+=p.left+p.width*target.x-(r.left+r.width/2);
+    region.scrollTop+=p.top+p.height*target.y-(r.top+r.height/2);
+    viewCenter.current=null;
+  },[liveZoom,viewRevision]);
+  function zoomLive(next:number,center?:{x:number;y:number}){
+    const region=canvasRegion.current,paper=region?.querySelector(".paper");
+    if(!region||!paper)return;
+    const r=region.getBoundingClientRect(),p=paper.getBoundingClientRect();
+    viewCenter.current=center??{x:Math.max(0,Math.min(1,(r.left+r.width/2-p.left)/p.width)),y:Math.max(0,Math.min(1,(r.top+r.height/2-p.top)/p.height))};
+    const value=Math.min(4,Math.max(1,next));if(value===1){setPanning(false);viewCenter.current={x:.5,y:.5};}
+    setLiveZoom(value);setViewRevision(n=>n+1);
+  }
+  function focusSelection(){
+    const visible=st.stack.filter(i=>selected.includes(i.id)&&!concealed(i,new Set(st.uncovered))&&shownAt(i,step));
+    if(!visible.length)return;
+    const b=bounds(visible),k=Math.max(1,Math.min(4,doc.width/(Math.max(1,b.w)*1.15),doc.height/(Math.max(1,b.h)*1.15)));
+    zoomLive(k,{x:Math.max(0,Math.min(1,(b.x+b.w/2)/doc.width)),y:Math.max(0,Math.min(1,(b.y+b.h/2)/doc.height))});setMenu("");
+  }
+  function togglePan(){
+    if(liveZoom<=1)return;
+    setPanning(v=>!v);setPalette(false);setBoardTool("select");setMenu("");st.clear();panDrag.current=null;
+  }
   const [statsSource,setStatsSource]=useState<TableData|null>(null);
   const [resultFiles,setResultFiles]=useState<File[]|null>(null);
   const [clipSource,setClipSource]=useState<string|null>(null);
@@ -1314,7 +1351,7 @@ export function App({ initial }: { initial: Workspace }) {
     },
     snap,
   };
-  const scale = fitScale * (liveMode ? 1 : zoom);
+  const scale = fitScale * (liveMode ? liveZoom : zoom);
   const fileActions = (
     <>
       <button
@@ -1718,6 +1755,39 @@ export function App({ initial }: { initial: Workspace }) {
     }catch(e){report(e);}
   }
   const compareImages=st.stack.filter(obj=>selected.includes(obj.id)&&obj.kind==="image"&&obj.asset&&!obj.hidden&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step))));
+  async function insertBoardTemplate(){
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    try{
+      const answer=await ask("Tafelbausteine","Weiter",[{name:"kind",label:"Baustein",initial:"coordinates",options:[
+        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},
+      ]}]);
+      if(!answer)return;
+      let objects:Item[];
+      if(answer.kind==="coordinates"){
+        const v=await ask("Koordinatensystem","Einfügen",[
+          {name:"xmin",label:"X von",initial:"0"},{name:"xmax",label:"X bis",initial:"10"},
+          {name:"ymin",label:"Y von",initial:"0"},{name:"ymax",label:"Y bis",initial:"10"},
+          {name:"ticks",label:"Abschnitte je Achse",initial:"5"},{name:"x",label:"X-Achse / Einheit",initial:"x",optional:true},
+          {name:"y",label:"Y-Achse / Einheit",initial:"y",optional:true},
+        ]);if(!v)return;
+        const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
+        objects=coordinateBoard(doc,{xmin:num("xmin"),xmax:num("xmax"),ymin:num("ymin"),ymax:num("ymax"),ticks:num("ticks"),xLabel:v.x,yLabel:v.y});
+      }else if(answer.kind==="timeline"){
+        const v=await ask("Zeitstrahl","Einfügen",[
+          {name:"start",label:"Beginn",initial:"1900"},{name:"end",label:"Ende",initial:"2000"},
+          {name:"ticks",label:"Abschnitte",initial:"5"},{name:"label",label:"Achsenbeschriftung",initial:"Jahr",optional:true},
+        ]);if(!v)return;
+        const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
+        objects=timeBoard(doc,num("start"),num("end"),num("ticks"),v.label);
+      }else objects=relationBoard(doc);
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(...objects);
+      });
+      st.selectIds(objects.map(obj=>obj.id));
+    }catch(e){report(e);}
+  }
   const mediaInput = useRef<HTMLInputElement>(null);
   const mysteryInput = useRef<HTMLInputElement>(null);
   const worksheetInput = useRef<HTMLInputElement>(null);
@@ -1726,6 +1796,7 @@ export function App({ initial }: { initial: Workspace }) {
       <button className="tool" title="Schülerergebnisse zeigen" onClick={()=>openResults()}>
         <FileText/><span>Ergebnisse</span>
       </button>
+      <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
       <button
         className="tool"
         title="Text hinzufügen"
@@ -2123,7 +2194,8 @@ export function App({ initial }: { initial: Workspace }) {
         <div className="workrow">
           <main className="workspace">
             <div
-              className="canvas-region"
+              ref={canvasRegion}
+              className={"canvas-region"+(liveMode&&liveZoom>1?" zoomed-board":"")}
               onDragOver={(e) => {
                 if (
                   e.dataTransfer.types.includes("Files") ||
@@ -2314,6 +2386,22 @@ export function App({ initial }: { initial: Workspace }) {
                       operate={st.timer}
                     />
                   </div>
+                  {liveMode&&panning&&liveZoom>1&&<div className="pan-shield" aria-label="Ansicht verschieben"
+                    onPointerDown={e=>{
+                      const region=canvasRegion.current;
+                      if(!region||e.button!==0||panDrag.current||!e.isPrimary)return;
+                      e.preventDefault();e.stopPropagation();
+                      panDrag.current={id:e.pointerId,x:e.clientX,y:e.clientY,left:region.scrollLeft,top:region.scrollTop};
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={e=>{
+                      const g=panDrag.current,region=canvasRegion.current;
+                      if(!g||g.id!==e.pointerId||!region)return;
+                      region.scrollLeft=g.left+g.x-e.clientX;region.scrollTop=g.top+g.y-e.clientY;
+                    }}
+                    onPointerUp={e=>{if(panDrag.current?.id===e.pointerId)panDrag.current=null;}}
+                    onPointerCancel={e=>{if(panDrag.current?.id===e.pointerId)panDrag.current=null;}}
+                    onLostPointerCapture={e=>{if(panDrag.current?.id===e.pointerId)panDrag.current=null;}}/>}
                 </div>
               </div>
             </div>
@@ -2821,6 +2909,8 @@ export function App({ initial }: { initial: Workspace }) {
                 onDrop={e=>{e.preventDefault();e.stopPropagation();const files=Array.from(e.dataTransfer.files);if(files.length)openResults(files);}}>
                 <FileText/>
               </IconButton>
+              {liveZoom>1&&<><IconButton title="Ansicht verschieben" active={panning} onClick={togglePan}><Maximize2/></IconButton>
+                <IconButton title="Zur Gesamtansicht" onClick={()=>zoomLive(1)}><Minus/></IconButton></>}
               <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
                 <Pencil />
               </IconButton>
@@ -2846,6 +2936,16 @@ export function App({ initial }: { initial: Workspace }) {
               </IconButton>
               {tools && (
                 <>
+                  <div className="popup-host">
+                    <IconButton title="Tafelansicht" onClick={e=>pop("live-view",e.currentTarget)}><Maximize2/></IconButton>
+                    {menu==="live-view"&&menuAnchor.current&&<Floating anchor={menuAnchor.current} close={()=>setMenu("")} className="popup live-view-menu" label="Tafelansicht">
+                      <div className="zoom-row"><IconButton title="Ansicht verkleinern" disabled={liveZoom<=1} onClick={()=>zoomLive(liveZoom/1.5)}><Minus/></IconButton>
+                      <button title="Gesamtansicht" onClick={()=>zoomLive(1)}>{Math.round(liveZoom*100)} %</button>
+                      <IconButton title="Ansicht vergrößern" disabled={liveZoom>=4} onClick={()=>zoomLive(liveZoom*1.5)}><Plus/></IconButton></div>
+                      <button disabled={!selected.length} onClick={focusSelection}>Auswahl vergrößern</button>
+                      <button disabled={liveZoom<=1} onClick={togglePan}>{panning?"Objekte wieder bearbeiten":"Ansicht verschieben"}</button>
+                    </Floating>}
+                  </div>
                   <div className="popup-host">
                     <IconButton
                       title="Dateiausgabe"

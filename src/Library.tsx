@@ -391,9 +391,16 @@ export function Library({
         <button
           className="primary"
           onClick={async () => {
-            const n = await name("Neue Präsentation", "Neue Präsentation");
+            const result=await ask("Neue Präsentation","Speichern",[
+              {name:"name",label:"Name",initial:"Neue Präsentation"},
+              {name:"format",label:"Arbeitsfläche",initial:"standard",options:[
+                {value:"standard",label:"Präsentation (16:9)"},{value:"board",label:"Große Tafel (doppelte Breite und Höhe)"},
+              ]},
+            ]);
+            const n=result?.name.trim();
             if (n) {
               const d = blank(n);
+              if(result?.format==="board"){d.width=2560;d.height=1440;d.slides[0].name="Tafel";}
               insert(d);
               open(d.id);
             }
