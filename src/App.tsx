@@ -879,7 +879,7 @@ export function App({ initial }: { initial: Workspace }) {
             {value:"full",label:"Vollständig / Lösungsfassung"},
             {value:"student",label:"Schülerfassung (verdeckte Lösungen auslassen)"},
           ]},
-          ...(window.folioDesktop?.printLayers?[{name:"layout",label:"Seitenlayout",initial:"1",options:[
+          ...(window.folioDesktop?.renderPDF?[{name:"layout",label:"Seitenlayout",initial:"1",options:[
             {value:"1",label:"Eine Folie pro Seite"},
             {value:"2",label:"Handout – zwei Folien auf A4"},
             {value:"4",label:"Handout – vier Folien auf A4"},
@@ -932,11 +932,11 @@ export function App({ initial }: { initial: Workspace }) {
               (error instanceof Error ? " " + error.message : ""),
           );
         }
-        if(handout!==1)bytes=await imposeHandout(bytes??await api.printLayers(),handout,d.name);
+        if(handout!==1)bytes=await imposeHandout(bytes??await api.renderPDF(),handout,d.name);
         await api.savePDF(d.name, bytes);
       } else {
         await render(d, pages);
-        if (api) await api.savePDF(d.name,handout!==1?await imposeHandout(await api.printLayers(),handout,d.name):undefined);
+        if (api) await api.savePDF(d.name,handout!==1?await imposeHandout(await api.renderPDF(),handout,d.name):undefined);
         else window.print();
       }
     } catch (e) {

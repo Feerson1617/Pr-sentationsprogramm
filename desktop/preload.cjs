@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld("folioDesktop", {
   saveSCORM: (name, data) => ipcRenderer.invoke("save-scorm", name, data),
   savePDF: (name, bytes) => ipcRenderer.invoke("save-pdf", name, bytes),
   printLayers: () => ipcRenderer.invoke("print-layers"),
+  renderPDF: () => ipcRenderer.invoke("render-pdf"),
   open: (...args) => ipcRenderer.invoke("library-open", ...args),
   project: (id, key) => ipcRenderer.invoke("library-project", id, key),
   summary: (id) => ipcRenderer.invoke("library-summary", id),

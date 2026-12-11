@@ -156,3 +156,59 @@ export async function scormChecks(page,app){
     console.log("PASS: selbst exportiertes SCORM 1.2, lokaler LMS-Player, Foliennavigation, keine Persistenz, Initialize/Finish");
   }finally{if(server){server.closeAllConnections();await new Promise(ok=>server.close(ok));}await rm(root,{recursive:true,force:true});}
 }
+
+
+export async function boardAndPDFChecks(page,app){
+  const nav=page.locator(".live-navigation"),paper=page.locator(".canvas-region .paper");
+  const width=await paper.evaluate(el=>el.getBoundingClientRect().width);
+  const items=()=>paper.locator("[data-item]").evaluateAll(els=>els.map(e=>({id:e.getAttribute("data-item"),style:e.getAttribute("style")})));
+  const before=await items();
+  await nav.getByTitle("Tafelansicht",{exact:true}).click();
+  await page.getByTitle("Ansicht vergrößern",{exact:true}).click();
+  await page.locator(".canvas-region.zoomed-board").waitFor();
+  await page.waitForFunction(w=>document.querySelector(".canvas-region .paper").getBoundingClientRect().width>w*1.35,width);
+  await nav.getByTitle("Ansicht verschieben",{exact:true}).click();
+  await paper.locator(".pan-shield").waitFor();
+  await nav.getByTitle("Zur Gesamtansicht",{exact:true}).click();
+  await paper.locator(".pan-shield").waitFor({state:"detached"});
+  await page.waitForFunction(w=>Math.abs(document.querySelector(".canvas-region .paper").getBoundingClientRect().width-w)<1,width);
+  assert.deepEqual(await items(),before);
+  await page.getByTitle("Tafelbausteine einfügen",{exact:true}).click();
+  await page.getByRole("dialog",{name:"Tafelbausteine",exact:true}).getByRole("button",{name:"Weiter",exact:true}).click();
+  await page.getByRole("dialog",{name:"Koordinatensystem",exact:true}).getByRole("button",{name:"Einfügen",exact:true}).click();
+  await page.waitForFunction(n=>document.querySelectorAll(".canvas-region .paper [data-item]").length===n+28,before.length);
+  await nav.getByTitle("Rückgängig",{exact:true}).click();
+  await page.waitForFunction(n=>document.querySelectorAll(".canvas-region .paper [data-item]").length===n,before.length);
+  console.log("PASS: Tafelansicht, Pan-Modus, Gesamtansicht und Koordinatenbaustein mit Undo");
+
+  const {mkdtemp,readFile,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {PDFDocument}=await import("pdf-lib");
+  const root=await mkdtemp(join(tmpdir(),"folio-handout-ci-")),file=join(root,"handout.pdf");
+  try{
+    await app.evaluate(({dialog},path)=>{globalThis.folioOriginalSaveDialog=dialog.showSaveDialog;dialog.showSaveDialog=async()=>({canceled:false,filePath:path});},file);
+    try{
+      await nav.getByTitle("Dateiausgabe",{exact:true}).click();
+      await page.getByRole("button",{name:"PDF exportieren",exact:true}).click();
+      const dlg=page.getByRole("dialog",{name:"Als PDF exportieren",exact:true});
+      await dlg.getByLabel("Folien (leer für alle)",{exact:true}).fill("1-3");
+      await dlg.getByLabel("Fassung",{exact:true}).selectOption("student");
+      await dlg.getByLabel("Seitenlayout",{exact:true}).selectOption("2");
+      await dlg.getByRole("button",{name:"Exportieren",exact:true}).click();
+      let bytes;
+      for(let i=0;i<200;i++){
+        try{bytes=await readFile(file);if(bytes.length)break;}catch(e){if(e.code!=="ENOENT")throw e;}
+        await new Promise(resolve=>setTimeout(resolve,150));
+      }
+      assert.ok(bytes?.length,"Handout muss tatsächlich gespeichert worden sein");
+      const pdf=await PDFDocument.load(bytes);
+      assert.equal(pdf.getPageCount(),2);
+      for(const p of pdf.getPages()){
+        const {width:w,height:h}=p.getSize();
+        assert.ok(Math.abs(w-595.28)<2&&Math.abs(h-841.89)<2,"Handout muss A4-Hochformat sein");
+      }
+    }finally{await app.evaluate(({dialog})=>{dialog.showSaveDialog=globalThis.folioOriginalSaveDialog;delete globalThis.folioOriginalSaveDialog;});}
+  }finally{await rm(root,{recursive:true,force:true});}
+  console.log("PASS: tatsächlicher PDF-Handout-Export der Schülerfassung");
+}

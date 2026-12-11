@@ -239,6 +239,7 @@ if (!app.requestSingleInstanceLock()) {
       preferCSSPageSize: true,
       displayHeaderFooter: false,
     };
+    handle("render-pdf", () => main.webContents.printToPDF(printOptions));
     handle("print-layers", async () => {
       const color = main.getBackgroundColor();
       main.setBackgroundColor("#00000000");

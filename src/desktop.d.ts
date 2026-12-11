@@ -42,6 +42,7 @@ declare global {
       saveSCORM?(name: string, data: string): Promise<void>;
       savePDF(name: string, bytes?: Uint8Array): Promise<boolean>;
       printLayers(): Promise<Uint8Array>;
+      renderPDF(): Promise<Uint8Array>;
       project(id: string, key?: string): Promise<Entry>;
       summary(id: string): Promise<Entry>;
       open(lazy?: boolean): Promise<{
