@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { type Item, type Slide, fonts, type Shape } from "./model";
 import { IconButton } from "./ui";
+import { normalizeTimerName, timerNameLimit, timerColors } from "./timer-caption";
 const colors = ["#ffffff", "#f7f2e7", "#d6dcd3", "#597d64", "#30382f"];
 const colorNames = ["Weiß", "Elfenbein", "Graugrün", "Salbei", "Anthrazit"];
 export const shapeNames: Record<Shape, string> = {
@@ -74,8 +75,10 @@ function Swatches({
   value,
   set,
   palette = colors,
+  labels,
 }: {
   palette?: string[];
+  labels?: Readonly<Record<string,string>>;
   value: string;
   set: (v: string) => void;
 }) {
@@ -86,8 +89,8 @@ function Swatches({
         <button
           key={c}
           data-chosen-color={c}
-          title={colorNames[colors.indexOf(c)] ?? c}
-          aria-label={"Farbe " + (colorNames[colors.indexOf(c)] ?? c)}
+          title={labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c}
+          aria-label={"Farbe " + (labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c)}
           className={value === c ? "picked" : ""}
           style={{
             background: c,
@@ -746,6 +749,28 @@ export function Inspector({
                     appControls
                   ) : it.kind === "timer" ? (
                     <>
+                      <label className="field">
+                        Timername
+                        <input
+                          key={it.id+":"+(it.timerName??"")}
+                          aria-label="Timername"
+                          placeholder="z. B. Gruppe 1"
+                          maxLength={timerNameLimit}
+                          defaultValue={it.timerName??""}
+                          onBlur={(e)=>{
+                            const name=normalizeTimerName(e.currentTarget.value);
+                            e.currentTarget.value=name;
+                            if(name!==(it.timerName??""))patch({timerName:name||undefined});
+                          }}
+                          onKeyDown={(e)=>{
+                            if(e.key==="Escape"){
+                              e.stopPropagation();
+                              e.currentTarget.value=it.timerName??"";
+                              e.currentTarget.blur();
+                            }else if(e.key==="Enter")e.currentTarget.blur();
+                          }}
+                        />
+                      </label>
                       <NumberField
                         label="Dauer (Sekunden)"
                         value={it.seconds ?? 300}
@@ -755,11 +780,15 @@ export function Inspector({
                           patch({ seconds: Math.round(seconds) })
                         }
                       />
-                      <Swatches
-                        palette={design?.palette}
-                        value={it.color}
-                        set={(color) => patch({ color })}
-                      />
+                      <div className="field">
+                        <span>Timerfarbe</span>
+                        <Swatches
+                          palette={Object.keys(timerColors)}
+                          labels={timerColors}
+                          value={it.color}
+                          set={(color) => patch({ color })}
+                        />
+                      </div>
                       <label className="toggle">
                         Auf allen Folien
                         <input

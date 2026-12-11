@@ -98,7 +98,7 @@ export function FormDialog({
           <label className="field" key={f.name}>
             {f.label}
             {f.options ? (
-              <select name={f.name} defaultValue={f.initial}>
+              <select name={f.name} aria-label={f.label} defaultValue={f.initial}>
                 {f.options.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
@@ -108,6 +108,7 @@ export function FormDialog({
             ) : (
               <input
                 name={f.name}
+                aria-label={f.label}
                 required={!f.optional}
                 defaultValue={f.initial}
                 autoFocus

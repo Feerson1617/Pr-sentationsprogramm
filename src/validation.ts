@@ -7,6 +7,7 @@ import { validTable } from "./table";
 import { fitContentFrame, validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
+import { validTimerName } from "./timer-caption";
 export const cleanHTML = (html: string) =>
   DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
@@ -212,6 +213,8 @@ export function readDoc(value: unknown): Doc {
         it.cover === undefined || typeof it.cover === "boolean",
         "Ungültige Abdeckung.",
       );
+      check(it.timerName === undefined || (it.kind === "timer" && validTimerName(it.timerName)),
+        "Ungültiger Timername.");
       if (it.labelHeight !== undefined)
         check(
           isLine(it) && inRange(it.labelHeight, 1, 1e6),

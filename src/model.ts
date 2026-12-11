@@ -65,6 +65,7 @@ export interface Item {
   cropX?: number;
   cropY?: number;
   seconds?: number;
+  timerName?: string;
   global?: boolean;
   sound?: boolean;
   connection?: Connector;
