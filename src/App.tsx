@@ -124,6 +124,7 @@ import {
 } from "./file-import";
 import { printReady, openPDF } from "./pdf";
 import { worksheetImageResources, worksheetPDFResources } from "./worksheet-import";
+import { wordResources } from "./word-import";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -679,7 +680,11 @@ export function App({ initial }: { initial: Workspace }) {
         if(session!==st.session.current)throw Error("Arbeitsblattimport abgebrochen: Sitzung gewechselt.");
       };
       let result: Awaited<ReturnType<typeof worksheetImageResources>> | null=null;
-      if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
+      if(/\.docx$/i.test(file.name)){
+        if(!(await ask("Word-Inhalte übernehmen","Importieren",[],
+          "Absätze, Tabellenwerte und unterstützte Bilder werden als editierbare Bausteine übernommen, nicht das ursprüngliche Seitenlayout. Für Layouttreue PDF verwenden.")))return;
+        check();result=await wordResources(file,doc,check);
+      }else if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
         const pdf=await openPDF(file);
         try{
           const answer=await ask("Arbeitsblatt zerlegen","Importieren",[
@@ -1791,7 +1796,7 @@ export function App({ initial }: { initial: Workspace }) {
         <FileText />
         <span>Bausteine</span>
       </button>
-      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf"}
+      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf,.docx"}
         onChange={e=>{
           const file=e.target.files?.[0];e.target.value="";
           if(file)void importWorksheet(file);
