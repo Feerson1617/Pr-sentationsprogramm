@@ -398,6 +398,7 @@ export function SlideSurface({
     grip?: Grip;
     pointer: number;
     start: { x: number; y: number };
+    started: boolean;
   } | null>(null);
   const [preview, setPreview] = useState<Changes>(new Map());
   const [guides, setGuides] = useState<Guides>({});
@@ -434,6 +435,7 @@ export function SlideSurface({
     endX: number;
     endY: number;
     add: boolean;
+    pointer: number;
   } | null>(null);
   const rect = marquee
     ? {
@@ -520,8 +522,19 @@ export function SlideSurface({
       document.removeEventListener("visibilitychange", blur);
     };
   }, [doc.id, slide.id, !!edit, !!boardInput, step]);
+  // Only one pointer owns a geometry gesture. A second finger or a
+  // cancelled unrelated pointer must not commit or discard that gesture.
+  function canStart(e: React.PointerEvent) {
+    return e.button === 0 &&
+      (e.pointerType !== "touch" || e.isPrimary) &&
+      !drag.current && !turning.current && !endpoint.current && !marquee;
+  }
+  function ownsPointer(id: number) {
+    return drag.current?.pointer === id || turning.current?.pointer === id ||
+      endpoint.current?.pointer === id || marquee?.pointer === id;
+  }
   function down(e: React.PointerEvent, it: Item, grip?: Grip) {
-    if (!edit || edit.editing === it.id || e.button !== 0 || drag.current)
+    if (!edit || edit.editing === it.id || !canStart(e))
       return;
     e.stopPropagation();
     const multi = !grip && (e.shiftKey || e.ctrlKey || e.metaKey);
@@ -539,7 +552,7 @@ export function SlideSurface({
       (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { parts, grip, pointer: e.pointerId, start: point(e) };
+    drag.current = { parts, grip, pointer: e.pointerId, start: point(e), started: false };
   }
   function calculate(e: React.PointerEvent) {
     const gesture = drag.current;
@@ -548,6 +561,13 @@ export function SlideSurface({
       p = point(e),
       delta = { x: p.x - start.x, y: p.y - start.y };
     const scale = board.current.getBoundingClientRect().width / doc.width;
+    // Touch panels sometimes report a mouse pointer. Ignore a tiny live-mode
+    // wobble instead of moving a selected object or adding an undo entry.
+    if (!gesture.started) {
+      const threshold = quickControls ? (e.pointerType === "mouse" ? 3 : 6) : 0;
+      if (Math.hypot(delta.x, delta.y) * scale <= threshold) return;
+      gesture.started = true;
+    }
     const snap =
       edit?.snap && !e.altKey && Math.hypot(delta.x, delta.y) * scale > 3;
     const ids = new Set(parts.map((i) => i.id));
@@ -664,6 +684,7 @@ export function SlideSurface({
       return;
     }
     if (marquee) {
+      if (marquee.pointer !== e.pointerId) return;
       const p = point(e);
       setMarquee({ ...marquee, endX: p.x, endY: p.y });
       return;
@@ -697,6 +718,7 @@ export function SlideSurface({
       return;
     }
     if (rect && marquee && edit) {
+      if (marquee.pointer !== e.pointerId) return;
       if (rect.w + rect.h > 2)
         edit.selectMany(
           items
@@ -732,6 +754,7 @@ export function SlideSurface({
     <div
       {...touchMenu}
       onPointerDownCapture={(e) => {
+        if (e.pointerType === "touch" && !e.isPrimary) return;
         if (
           e.button === 0 &&
           e.ctrlKey &&
@@ -772,7 +795,7 @@ export function SlideSurface({
       onPointerDown={(e) => {
         if (
           !edit ||
-          e.button !== 0 ||
+          !canStart(e) ||
           !(
             e.target === e.currentTarget ||
             (e.target as Element).classList.contains("slide-backdrop")
@@ -785,7 +808,7 @@ export function SlideSurface({
         if (!add) edit.clear();
         const pt = point(e);
         e.currentTarget.setPointerCapture(e.pointerId);
-        setMarquee({ ...pt, endX: pt.x, endY: pt.y, add });
+        setMarquee({ ...pt, endX: pt.x, endY: pt.y, add, pointer: e.pointerId });
       }}
       onClickCapture={(e) => {
         if (performance.now() < suppressed.current || e.ctrlKey) {
@@ -801,14 +824,11 @@ export function SlideSurface({
       }}
       onPointerMove={motion}
       onPointerUp={finish}
-      onPointerCancel={cancel}
+      onPointerCancel={(e) => {
+        if (ownsPointer(e.pointerId)) cancel();
+      }}
       onLostPointerCapture={(e) => {
-        if (
-          drag.current?.pointer === e.pointerId ||
-          endpoint.current?.pointer === e.pointerId ||
-          turning.current?.pointer === e.pointerId
-        )
-          cancel();
+        if (ownsPointer(e.pointerId)) cancel();
       }}
     >
       {slide.bgAsset && (
@@ -1173,7 +1193,7 @@ export function SlideSurface({
                 aria-label="Auswahl drehen"
                 title="Ziehen zum Drehen · Alt ohne Einrasten"
                 onPointerDown={(e) => {
-                  if (e.button !== 0) return;
+                  if (!canStart(e)) return;
                   e.stopPropagation();
                   e.preventDefault();
                   e.currentTarget.focus({ preventScroll: true });
@@ -1227,7 +1247,7 @@ export function SlideSurface({
                       "% - 10 * var(--screen-pixel,1px))",
                   }}
                   onPointerDown={(e) => {
-                    if (e.button !== 0) return;
+                    if (!canStart(e)) return;
                     e.stopPropagation();
                     e.preventDefault();
                     e.currentTarget.setPointerCapture(e.pointerId);

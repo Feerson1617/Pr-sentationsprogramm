@@ -31,11 +31,46 @@ export async function liveInteractionChecks(page) {
   await page.mouse.up();
   const moved = await geometry(object);
   assert.ok(moved.x > initial.x + 5, "Direct drag without opening the sidebar");
+  // Exercise native Chromium touch input in the actual packaged app, not
+  // synthetic DOM pointer events. A tap and a cancelled drag must not mutate
+  // the saved object geometry.
+  const touch = await page.context().newCDPSession(page);
+  async function touchDrag(dx, dy, cancel = false) {
+    const b = await object.boundingBox();
+    assert.ok(b);
+    const x = b.x + b.width * .45, y = b.y + b.height * .45;
+    await touch.send("Input.dispatchTouchEvent", {
+      type:"touchStart", touchPoints:[{x,y,id:7}],
+    });
+    for (let n=1;n<=4;n++) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type:"touchMove", touchPoints:[{x:x+dx*n/4,y:y+dy*n/4,id:7}],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", {
+      type:cancel ? "touchCancel" : "touchEnd", touchPoints:[],
+    });
+  }
+  try {
+    await touchDrag(2, 1);
+    assert.deepEqual(await geometry(object), moved, "Touch tap must not nudge an object");
+    await touchDrag(-27, 0);
+    const touchMoved = await geometry(object);
+    assert.ok(touchMoved.x < moved.x - 5, "Direct touch drag must move the object");
+    await touchDrag(30, 8, true);
+    assert.deepEqual(await geometry(object), touchMoved, "Cancelled touch drag must restore geometry");
+  } finally {
+    await touch.detach();
+  }
   const grip = await frame.locator('[data-grip="se"]').boundingBox();
   assert.ok(grip);
-  await page.mouse.move(grip.x + grip.width/2, grip.y + grip.height/2);
+  assert.ok(grip.width > 24 && grip.height > 24, "Live grip target must extend beyond the visual marker");
+  const inset = Math.min(14, grip.width/2-2, grip.height/2-2);
+  const x = grip.x + grip.width/2 - inset, y = grip.y + grip.height/2 - inset;
+  assert.equal(await page.evaluate(({x,y}) => document.elementFromPoint(x,y)?.closest("[data-grip]")?.getAttribute("data-grip"), {x,y}), "se", "Off-centre point must hit the resize grip even with mouse input");
+  await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(grip.x + grip.width/2 - 35, grip.y + grip.height/2 - 35, {steps: 8});
+  await page.mouse.move(x - 35, y - 35, {steps: 8});
   await page.mouse.up();
   const resized = await geometry(object);
   assert.ok(resized.w < moved.w - 5, "Direct resize without opening the sidebar");
@@ -65,5 +100,5 @@ export async function liveInteractionChecks(page) {
   await timer.getByTitle("Pausieren",{exact:true}).waitFor();
   await timer.getByTitle("Pausieren",{exact:true}).click();
   assert.deepEqual(await geometry(timer),timerBefore);
-  console.log("Live ohne Seitenleiste: Auswahl, Verschieben, Skalieren, Objekt-Plus, Fixieren/Entsperren, Löschen, Undo und Timerbedienung PASS");
+  console.log("Live ohne Seitenleiste: Auswahl, Maus/Touch-Verschieben, Touch-Abbruch, große Skaliergriffe, Objekt-Plus, Fixieren/Entsperren, Löschen, Undo und Timerbedienung PASS");
 }
