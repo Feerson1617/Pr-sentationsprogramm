@@ -131,6 +131,7 @@ import { ClipMaterial } from "./ClipMaterial";
 import { adoptMaterial, type MaterialPage } from "./material-layout";
 import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
+import { studentPDF, imposeHandout } from "./pdf-editions";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -815,6 +816,15 @@ export function App({ initial }: { initial: Workspace }) {
             optional: true,
             initial,
           },
+          {name:"edition",label:"Fassung",initial:"full",options:[
+            {value:"full",label:"Vollständig / Lösungsfassung"},
+            {value:"student",label:"Schülerfassung (verdeckte Lösungen auslassen)"},
+          ]},
+          ...(window.folioDesktop?.printLayers?[{name:"layout",label:"Seitenlayout",initial:"1",options:[
+            {value:"1",label:"Eine Folie pro Seite"},
+            {value:"2",label:"Handout – zwei Folien auf A4"},
+            {value:"4",label:"Handout – vier Folien auf A4"},
+          ]}]:[]),
         ],
         [
           d.name + " · " + d.slides.length + " Folien",
@@ -823,6 +833,9 @@ export function App({ initial }: { initial: Workspace }) {
       );
       if (!r) return;
       const pages = slideNumbers(r.pages, d.slides.length);
+      const handout=r.layout==="2"?2:r.layout==="4"?4:1;
+      if(r.edition==="student")d=studentPDF(d);
+      if(handout!==1)d={...d,name:d.name+" – Handout"};
       async function render(document: Doc, indices: number[]) {
         flushSync(() => setPrint({ doc: document, pages: indices }));
         await new Promise<void>((resolve) =>
@@ -860,10 +873,11 @@ export function App({ initial }: { initial: Workspace }) {
               (error instanceof Error ? " " + error.message : ""),
           );
         }
+        if(handout!==1)bytes=await imposeHandout(bytes??await api.printLayers(),handout,d.name);
         await api.savePDF(d.name, bytes);
       } else {
         await render(d, pages);
-        if (api) await api.savePDF(d.name);
+        if (api) await api.savePDF(d.name,handout!==1?await imposeHandout(await api.printLayers(),handout,d.name):undefined);
         else window.print();
       }
     } catch (e) {
