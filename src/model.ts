@@ -1,4 +1,5 @@
 import { emptyChart, remapChart, type Chart } from "./chart";
+import { stackItems } from "./layers";
 import { fitContentFrame } from "./geometry";
 import { remapEnds, syncLines, type Connector } from "./connectors";
 import { makeTable, type TableData } from "./table";
@@ -301,10 +302,18 @@ export function liveChanges(w:Workspace):{changed:boolean;slides:number;details:
   const original=w.entries.find(e=>e.doc.id===w.live!.doc.id);
   if(!original||original.deferred)return {changed:true,slides:0,details:"Unterrichtsfassung prüfen"};
   const doc=persistableLiveDoc(w.live.doc),before=original.doc;
-  const previous = new Map(before.slides.map(s => [s.id, s]));
+  // Layer order is a presentation property, not the physical representation
+  // of the array. Compare effective stacking, including inherited elements.
+  const canonicalSlide=(document:Doc,sl:Slide)=>{
+    const {order:ignored,items,...rest}=sl;
+    const stack=stackItems(document,sl).map(it=>it.id);
+    // Local item ordering is redundant once the effective stack is known.
+    return {...rest,items:[...items].sort((a,b)=>a.id.localeCompare(b.id)),stack};
+  };
+  const previous = new Map(before.slides.map(s => [s.id, canonicalSlide(before,s)]));
   let changedSlides = 0;
   for (const [index, slide] of doc.slides.entries()) {
-    if (before.slides[index]?.id !== slide.id || JSON.stringify(previous.get(slide.id)) !== JSON.stringify(slide))
+    if (before.slides[index]?.id !== slide.id || JSON.stringify(previous.get(slide.id)) !== JSON.stringify(canonicalSlide(doc,slide)))
       changedSlides++;
     previous.delete(slide.id);
   }

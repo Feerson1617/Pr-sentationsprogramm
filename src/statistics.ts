@@ -1,4 +1,4 @@
-import {numberValue,formatNumber,identify} from "./chart";
+import {numberValue,formatNumber,identify,numericCellText} from "./chart";
 import type {Doc,Item} from "./model";
 import {makeTable} from "./table";
 import type {TableData} from "./table";
@@ -8,7 +8,7 @@ export function measurementStats(values:string[]):MeasurementStats{
   const missing=values.filter(v=>!v.trim()).length,invalid=values.length-n-missing;
   if(!n)return {n,missing,invalid,min:null,max:null,mean:null,change:null,first:null,last:null};
   const scale=Math.max(...numbers.map(Math.abs),Number.MIN_VALUE);
-  const mean=scale*(numbers.reduce((sum,v)=>sum+v/scale,0)/n);
+  const mean=scale*(numbers.reduce((sum,v)=>sum+v/scale/n,0));
   const first=numbers[0],last=numbers[n-1];
   const change=n>=2&&first>0?100*(last/first-1):NaN;
   return {n,missing,invalid,min:Math.min(...numbers),max:Math.max(...numbers),mean:Number.isFinite(mean)?mean:null,change:Number.isFinite(change)?change:null,first,last};
@@ -20,7 +20,8 @@ export function tableStatistics(table:TableData,header:boolean){
   }));
 }
 const fmt=(n:number|null)=>n===null?"—":formatNumber(n);
-const fmtChange=(n:number|null)=>n===null?"n. b.":formatNumber(n);
+const stored=(n:number|null)=>n===null?"—":numericCellText(n);
+const fmtChange=(n:number|null)=>n===null?"n. b.":numericCellText(n);
 const headings=["Messreihe","n","Minimum","Maximum","Mittelwert","Start → Ende (%)","Leer / ungültig"];
 export function changeExplanation(s:MeasurementStats):string{
   if(s.n<2)return "Nicht berechenbar: weniger als zwei gültige Werte.";
@@ -31,7 +32,7 @@ export function changeExplanation(s:MeasurementStats):string{
 export function statisticsRows(table:TableData,header:boolean,cols:readonly number[]):string[][]{
   const rows=tableStatistics(table,header).filter(row=>cols.includes(row.c));
   return [headings,
-    ...rows.map(row=>[row.name,String(row.n),fmt(row.min),fmt(row.max),fmt(row.mean),fmtChange(row.change),row.missing+" / "+row.invalid])];
+    ...rows.map(row=>[row.name,String(row.n),stored(row.min),stored(row.max),stored(row.mean),fmtChange(row.change),row.missing+" / "+row.invalid])];
 }
 
 /** Optional, backwards-compatible link from a result table to its raw table.
@@ -66,7 +67,7 @@ function linkedRows(binding:StatisticsSource,source?:Item):string[][]{
     if(c<0)return unavailable("Messreihe entfernt");
     const stats=measurementStats(t.cells.filter((_,r)=>r!==header).map(row=>row[c]?.text??""));
     const name=header>=0?t.cells[header][c].text.trim():"";
-    return [name||"Spalte "+(c+1),String(stats.n),fmt(stats.min),fmt(stats.max),fmt(stats.mean),fmtChange(stats.change),stats.missing+" / "+stats.invalid];
+    return [name||"Spalte "+(c+1),String(stats.n),stored(stats.min),stored(stats.max),stored(stats.mean),fmtChange(stats.change),stats.missing+" / "+stats.invalid];
   })];
 }
 function setStatisticsRows(it:Item,rows:string[][]){

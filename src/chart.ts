@@ -19,6 +19,7 @@ export interface Chart {
   type: ChartType;
   data: string[][];
   source?: Binding;
+  sourceMissing?: true;
   numeric: boolean;
   xScale?: "auto" | "category" | "numeric";
   unitGroup?: string;
@@ -64,13 +65,27 @@ export function bind(
   refresh(chart, t);
   return chart;
 }
+/** Stored statistics and other generated numbers use an unambiguous German
+ * decimal representation, never locale thousands grouping or rounded labels. */
+export function numericCellText(value:number):string {
+  if(!Number.isFinite(value))throw Error("Ungültiger Zahlenwert.");
+  return String(value===0?0:value).replace(".",",");
+}
+function missingSource(chart:Chart){
+  // No stale measurements or source headings survive a lost binding.
+  const n=Math.max(2,Math.min(64,(chart.source?.series.length??1)+1));
+  chart.data=[Array(n).fill(""),Array(n).fill("")];
+  chart.sourceMissing=true;
+  delete chart.visibleSeries;
+  delete chart.unitGroup;
+}
 function refresh(chart: Chart, t?: TableData) {
   const b = chart.source;
   if (!b) return;
   const x = t?.colIds?.indexOf(b.x) ?? -1,
     series = b.series.filter((id) => t?.colIds?.includes(id));
   if (!t?.rowIds || x < 0 || !series.length) {
-    delete chart.source;
+    missingSource(chart);
     return;
   }
   const cols = [x, ...series.map((id) => t.colIds!.indexOf(id))],
@@ -79,8 +94,8 @@ function refresh(chart: Chart, t?: TableData) {
   if (b.header && header < 0) delete b.header;
   if (b.rows) {
     const keep = b.rows.filter((id) => t.rowIds!.includes(id));
-    if (chart.data.length > 1 && !keep.some((id) => id !== b.header)) {
-      delete chart.source;
+    if (!keep.some((id) => id !== b.header)) {
+      missingSource(chart);
       return;
     }
     b.rows = keep;
@@ -102,6 +117,7 @@ function refresh(chart: Chart, t?: TableData) {
     chart.visibleSeries = surviving.length ? surviving : undefined;
   }
   chart.data = [labels, ...data];
+  delete chart.sourceMissing;
   if (chart.colors && series.length !== b.series.length)
     chart.colors = series.map((id) => chartColor(chart, b.series.indexOf(id)));
   b.series = series;
@@ -119,7 +135,11 @@ export function remapChart(it: Item, ids: Map<string, string>, keep = false) {
   if (!b) return;
   const id = ids.get(b.table);
   if (id) b.table = id;
-  else if (!keep) delete it.chart!.source;
+  else if (!keep) {
+    missingSource(it.chart!);
+    // Never accidentally bind to a different document's same-named ID.
+    delete it.chart!.source;
+  }
 }
 export function emptyChart(type: ChartType): Chart {
   return {
@@ -173,6 +193,7 @@ export function validChart(c?: Chart) {
         c.visibleSeries.some(
           (k) => !Number.isInteger(k) || k < 0 || k >= n - 1,
         ))) ||
+    (c.sourceMissing !== undefined && c.sourceMissing !== true) ||
     (c.legend !== undefined && typeof c.legend !== "boolean") ||
     (c.trend !== undefined && typeof c.trend !== "boolean") ||
     (c.colors !== undefined &&
@@ -524,6 +545,7 @@ export function chartLayout(c: Chart, w: number, h = 0) {
     return x===null||y===null?[]:[{x,y}];
   }))) : selection.indices.map(()=>null);
   const status = [
+    c.sourceMissing ? "Quelldaten fehlen · Datenzuordnung prüfen" : "",
     selection.summary,
     c.trend && numeric ? (trends.some(Boolean)?"Lineare Trendlinie (gestrichelt)":"Trendlinie: keine geeigneten Werte") : "",
     excluded.length

@@ -39,6 +39,7 @@ export type UnitOptions={target:string;choices:string[];canSet:boolean};
 /** Derived output is not raw measurement input; it is recomputed by syncStatistics. */
 export function measurementSourceProblem(doc:Doc,it:Item):string{
   if(!it.chart||it.locked||!validChart(it.chart))return "Das Diagramm kann nicht bearbeitet werden.";
+  if(it.chart.sourceMissing)return "Quelldaten fehlen. Bitte Datenzuordnung prüfen oder ein neues Diagramm erstellen.";
   const b=it.chart.source;
   if(!b)return "";
   const source=doc.slides.flatMap(s=>s.items).find(i=>i.id===b.table);

@@ -77,24 +77,25 @@ test("Vollständige Reihe wächst. Teilbereich folgt der ursprünglichen Messzei
   assert.deepEqual(a.chart.data[1], ["12", "33"]);
   assert.ok(validChart(a.chart) && validTable(t.table));
 });
-test("Gelöschte Quelle behält letzten Datenstand; Undo-Snapshot ist unabhängig", () => {
+test("Gelöschte Quelle entfernt alte Daten; Undo-Snapshot ist unabhängig", () => {
   const { t, d, a } = setup(),
     old = structuredClone(d),
     before = structuredClone(a.chart.data);
   d.slides[0].items.shift();
   syncCharts(d);
-  assert.deepEqual(a.chart.data, before);
-  assert.equal(a.chart.source, undefined);
+  assert.ok(a.chart.sourceMissing);
+  assert.ok(a.chart.data.flat().every(v=>v===""));
+  assert.equal(a.chart.source!.table,t.id);
+  assert.deepEqual(old.slides[0].items[1].chart!.data,before);
   assert.equal(old.slides[0].items[1].chart!.source!.table, t.id);
 });
 test("Gemeinsame Kopie, isoliertes Diagramm und Vorlagentransfer", () => {
   const { d, t, a } = setup();
   const pair = copyItems([t, a], 0, new Set(), false);
   assert.equal(pair[1].chart!.source!.table, pair[0].id);
-  assert.deepEqual(
-    copyItems([a], 0, new Set(), false)[0].chart!.data,
-    a.chart.data,
-  );
+  const isolated=copyItems([a],0,new Set(),false)[0].chart!;
+  assert.ok(isolated.sourceMissing);
+  assert.ok(isolated.data.flat().every(v=>v===""));
   assert.equal(copyItems([a], 0, new Set(), false)[0].chart!.source, undefined);
   const other = blank();
   insertSlides(other, makeTemplate(d, d.slides[0].id, "Messung", "Physik"), 1);

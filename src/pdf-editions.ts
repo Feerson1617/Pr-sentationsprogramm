@@ -6,6 +6,11 @@ import {PDFDocument,rgb} from "pdf-lib";
 export function studentPDF(doc:Doc):Doc{
   const blocked=new Set(doc.slides.flatMap(s=>s.items.filter(it=>it.cover||it.hidden).map(it=>it.id)));
   const all=doc.slides.flatMap(s=>s.items);
+  const known=new Set(all.map(it=>it.id));
+  for(const it of all){
+    const source=it.chart?.source?.table??it.statisticsSource?.table;
+    if((source&&!known.has(source))||it.chart?.sourceMissing)blocked.add(it.id);
+  }
   let changed=true;
   while(changed){
     changed=false;

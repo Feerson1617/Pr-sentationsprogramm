@@ -1,5 +1,5 @@
 import { PersonalColors } from "./personal-colors";
-import { concealed, shownAt } from "./cover";
+import { concealed, shownAt, hiddenDataSources, inheritedProtection } from "./cover";
 import {
   PictureShelf,
   Palette,
@@ -1856,6 +1856,17 @@ export function App({ initial }: { initial: Workspace }) {
       setMapping({ type, rows, cols, fixed, initial: guess.mapping });
     else insertChart(type, guess.mapping, rows, fixed);
   }
+  async function detachChart(id:string){
+    const obj=st.stack.find(i=>i.id===id);
+    if(!obj?.chart?.source||obj.chart.sourceMissing||obj.locked)return;
+    if(liveMode&&hiddenDataSources(doc,s,new Set(st.uncovered),step).has(id))return;
+    const check=importGuard();
+    try{
+      if(!(await ask("Diagramm entkoppeln?","Momentaufnahme erstellen",[],
+        "Die aktuellen Werte bleiben erhalten, aktualisieren sich aber nicht mehr. Verdeckungen der Quelle bleiben geschützt.")))return;
+      check();patchChart(id,{source:undefined});setPanel(null);setContext(null);
+    }catch(e){reportImport(e);}
+  }
   function patchChart(id: string, patch: Partial<Chart>) {
     st.change((d) => {
       const items = d.slides.flatMap((s) => s.items),
@@ -1865,7 +1876,11 @@ export function App({ initial }: { initial: Workspace }) {
         b = c.source,
         source = b && items.find((i) => i.id === b.table),
         t = source?.table;
-      if (patch.data && (source?.locked || source?.statisticsSource)) return;
+      if (patch.data && (c.sourceMissing || (b&&!source) || source?.locked || source?.statisticsSource)) return;
+      if(b&&Object.hasOwn(patch,"source")&&patch.source===undefined){
+        if(c.sourceMissing||(liveMode&&hiddenDataSources(d,d.slides[index],new Set(st.uncovered),step).has(id)))return;
+        Object.assign(obj,inheritedProtection(d,obj));
+      }
       if (patch.data && b && t?.rowIds && t.colIds) {
         const ids = [b.x, ...b.series],
           rs = t.rowIds.filter(
@@ -2394,6 +2409,7 @@ export function App({ initial }: { initial: Workspace }) {
           field={panel?.field}
           palette={doc.design?.palette}
           update={(p) => patchChart(editingChart.id, p)}
+          detach={()=>void detachChart(editingChart.id)}
           close={() => setPanel(null)}
           report={report}
         />
@@ -3091,7 +3107,7 @@ export function App({ initial }: { initial: Workspace }) {
                         {it.chart.source && (
                           <button
                             onClick={() => {
-                              patchChart(it.id, { source: undefined });
+                              void detachChart(it.id);
                               setContext(null);
                             }}
                           >

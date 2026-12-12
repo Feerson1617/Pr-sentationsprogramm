@@ -212,6 +212,7 @@ export function ChartPanel({
   palette,
   sourceLocked,
   remap,
+  detach,
 }: {
   c: Chart;
   anchor: Anchor;
@@ -222,6 +223,7 @@ export function ChartPanel({
   palette?: string[];
   sourceLocked?: boolean;
   remap?: () => void;
+  detach?:()=>void;
 }) {
   const grid = useRef<HTMLDivElement>(null),
     count = c.data[0].length,
@@ -285,6 +287,7 @@ export function ChartPanel({
           ))}
         </select>
       </label>
+      {c.sourceMissing&&<p role="status">Quelldaten fehlen. Keine veralteten Werte verfügbar.</p>}
       {linked && remap && (
         <button onClick={remap}>Datenzuordnung ändern</button>
       )}
@@ -373,7 +376,7 @@ export function ChartPanel({
                       <input
                         data-rc={r + "-" + k}
                         maxLength={16384}
-                        readOnly={sourceLocked}
+                        readOnly={sourceLocked||c.sourceMissing}
                         aria-invalid={invalid}
                         title={
                           invalid
@@ -399,7 +402,7 @@ export function ChartPanel({
                         onChange={(e) => write(r, k, [[e.target.value]])}
                         onPaste={(e) => {
                           e.preventDefault();
-                          if (sourceLocked) return;
+                          if (sourceLocked||c.sourceMissing) return;
                           try {
                             write(
                               r,
@@ -562,8 +565,8 @@ export function ChartPanel({
           />
         ))}
       </div>
-      {linked && (
-        <button onClick={() => update({ source: undefined })}>
+      {linked && !c.sourceMissing && detach && (
+        <button onClick={detach}>
           <Unlink /> Verbindung lösen
         </button>
       )}

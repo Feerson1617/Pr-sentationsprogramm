@@ -338,7 +338,7 @@ export async function readDrop(
               "Zugehörigen Projektordner übernehmen?",
               "Ordner wählen",
               [],
-              file.name + " verweist auf lokale Dateien.",
+              (projected?"HTML-Datei":file.name) + " verweist auf lokale Dateien.",
             ))
           )
             return null;
@@ -362,18 +362,18 @@ export async function readDrop(
                         build.pages[0],
                       options: build.pages.map((value) => ({
                         value,
-                        label: value,
+                        label: projected?"Startseite "+(build.pages.indexOf(value)+1):value,
                       })),
                     },
                   ],
-                  build.name,
+                  projected?"Lokale Anwendung":build.name,
                 )
               )?.entry;
         if (!entry) return null;
         selections.push({ token: build.token, entry });
         result.items.push(
           item("app", {
-            app: { id: uid(), rev: build.rev, name: build.name, entry },
+            app: { id: uid(), rev: build.rev, name: projected?"Lokale Anwendung":build.name, entry },
             w: doc.width * 0.55,
             h: doc.height * 0.55,
           }),

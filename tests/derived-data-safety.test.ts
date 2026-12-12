@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {blank,item,copyItems,liveChanges,startLive,type Workspace,slide} from "../src/model";
+import {bind,numberValue,numericCellText,syncCharts,validChart} from "../src/chart";
+import {makeTable} from "../src/table";
+import {bindStatistics,statisticsRows,syncStatistics} from "../src/statistics";
+import {studentPDF} from "../src/pdf-editions";
+import {hiddenDataSources,inheritedProtection} from "../src/cover";
+import {captureSlides,selectionProject} from "../src/slide-transfer";
+import {setLayer} from "../src/layers";
+test("Generated statistics survive the exact numerical round trip",()=>{
+  const table=makeTable(3,1);
+  table.cells[0][0].text="Masse (mg)";table.cells[1][0].text="2000";table.cells[2][0].text="4000";
+  const values=statisticsRows(table,true,[0]);
+  assert.equal(numberValue(values[1][4]),3000);
+  assert.equal(numberValue(numericCellText(1234.5)),1234.5);
+  for(const n of [1e-12,1e308,-1234.5,0,Math.PI])assert.equal(numberValue(numericCellText(n)),n);
+});
+test("Missing chart source never leaves numerical values in copies or pupil exports; restoring the source recovers data",()=>{
+  const doc=blank(),raw=item("table",{table:makeTable(3,2),cover:true});
+  [["Zeit","Masse"],["0","2000"],["5","4000"]].forEach((row,r)=>row.forEach((v,c)=>raw.table!.cells[r][c].text=v));
+  const graph=item("chart",{chart:bind(raw,"line",0,[1],0,undefined,true)});
+  const second=slide();doc.slides.push(second);doc.slides[0].items=[raw];second.items=[graph];
+  assert.deepEqual(inheritedProtection(doc,graph),{cover:true});
+  const partial=selectionProject(captureSlides(doc,[second.id]));
+  assert.ok(partial.slides[0].items[0].chart!.data.flat().every(v=>!v));
+  assert.equal(studentPDF(partial).slides[0].items.length,0);
+  assert.equal(hiddenDataSources(doc,second,new Set()).has(graph.id),true);
+  assert.ok(copyItems([graph],0,new Set(),false)[0].chart!.sourceMissing);
+  doc.slides[0].items=[];syncCharts(doc);
+  assert.ok(graph.chart!.sourceMissing);assert.ok(validChart(graph.chart));
+  assert.equal(studentPDF(doc).slides[1].items.length,0);
+  assert.ok(hiddenDataSources(doc,second,new Set()).has(graph.id));
+  doc.slides[0].items=[raw];syncCharts(doc);assert.equal(graph.chart!.sourceMissing,undefined);
+  assert.equal(graph.chart!.data[2][1],"4000");
+});
+test("Temporary layering does not trigger a save prompt but a real reordering does",()=>{
+  const doc=blank(),a=item("shape"),b=item("shape");doc.slides[0].items=[a,b];
+  const w:Workspace={version:1,entries:[{doc,folder:"",favorite:false,touched:0}],folders:[],active:doc.id,live:null};
+  const live=startLive(w,0),d=live.live!.doc,s=d.slides[0],temp=item("timer",{temporary:true});
+  s.items.push(temp);setLayer(d,s,new Set([temp.id]),"back");assert.equal(liveChanges(live).changed,false);
+  setLayer(d,s,new Set([b.id]),"back");assert.equal(liveChanges(live).changed,true);
+});

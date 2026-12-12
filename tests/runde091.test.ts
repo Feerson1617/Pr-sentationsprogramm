@@ -211,8 +211,10 @@ test("Kopfzeile, Datenreihe, letzte Bereichszeile und X-Spalte werden über stab
       assert.deepEqual(c.data[0], ["Zeit", "Eigener Name (g)"]);
       assert.equal(c.source!.series.length, 1);
     } else {
-      assert.equal(c.source, undefined);
-      assert.deepEqual(c.data, copy);
+      assert.ok(c.sourceMissing);
+      assert.ok(c.source);
+      assert.ok(c.data.flat().every(v=>v===""));
+      assert.notDeepEqual(c.data,copy);
     }
   }
 });

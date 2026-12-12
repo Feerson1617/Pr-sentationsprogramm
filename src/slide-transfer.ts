@@ -169,6 +169,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
   }
   target.slides.splice(at, 0, ...copies);
   syncStatistics(target);
+  syncCharts(target);
   syncLines(target);
   return copies.map((sl) => sl.id);
 }
