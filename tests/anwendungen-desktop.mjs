@@ -1,3 +1,4 @@
+import {clickInsertTool} from "./insert-tool.mjs";
 import { placeSelected, objectMenu } from "./direct-object.mjs";
 import { framePress } from "./frame-input.mjs";
 import { createHash } from "node:crypto";
@@ -63,7 +64,7 @@ try {
       dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
     }, resolve(path));
   }
-  await p.getByTitle("Anwendung einfügen").click();
+  await clickInsertTool(p.getByTitle("Anwendung einfügen"));
   async function add(path, button, name) {
     await choose(path);
     await p.getByRole("button", { name: button, exact: true }).click();
@@ -89,7 +90,7 @@ try {
   await p.getByRole("button", { name: "Live präsentieren" }).click();
   await p.getByTitle("Werkzeuge einblenden").click();
   async function insert(name, scope) {
-    await p.getByTitle("Anwendung einfügen").click();
+    await clickInsertTool(p.getByTitle("Anwendung einfügen"));
     await p.getByLabel("Einfügen", { exact: true }).selectOption(scope);
     await p.getByRole("button", { name, exact: true }).click();
     await p.locator("iframe[title='" + name + "']").waitFor();

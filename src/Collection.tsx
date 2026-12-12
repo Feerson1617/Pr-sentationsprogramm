@@ -238,7 +238,7 @@ export function PictureShelf({
         }}
       >
         <Images />
-        <span>Zugefügte Bilder</span>
+        <span>Sammlung</span>
       </button>
       {anchor && (
         <Floating

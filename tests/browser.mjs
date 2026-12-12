@@ -1,3 +1,4 @@
+import {clickInsertTool} from "./insert-tool.mjs";
 import { placeSelected, objectMenu } from "./direct-object.mjs";
 import { record } from "./record.mjs";
 import assert from "node:assert/strict";
@@ -279,7 +280,7 @@ try {
   await waitMode("editor");
   assert.equal(await page.locator(".thumb").count(), 7);
   console.log("PASS Alle drei Abschlussentscheidungen");
-  await click("PDF importieren");
+  await clickInsertTool(page.getByTitle("PDF importieren",{exact:true}));
   await page
     .locator('input[accept="application/pdf,.pdf"]')
     .setInputFiles(evidence + "/Beispiel-Licht-und-Schatten.pdf");

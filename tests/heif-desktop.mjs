@@ -1,3 +1,4 @@
+import {clickInsertTool} from "./insert-tool.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -163,7 +164,7 @@ try {
     console.log(
       "Echte macOS-Zwischenablage mit HEIC-Bilddaten und zwei kopierten Dateireferenzen.",
     );
-    await p.getByTitle("Zugefügte Bilder", { exact: true }).click();
+    await clickInsertTool(p.getByTitle("Zugefügte Bilder", { exact: true }));
     const shelf = p.locator(".picture-shelf");
     await chooser("Bilder zur Sammlung hinzufügen", [shot, heif]);
     await p.waitForFunction(
@@ -175,7 +176,7 @@ try {
       { polling: 300 },
     );
     await p.keyboard.press("Escape");
-    await p.getByTitle("Zugefügte Bilder", { exact: true }).click();
+    await clickInsertTool(p.getByTitle("Zugefügte Bilder", { exact: true }));
     await shelf.getByTitle("Screenshot.HeIC", { exact: true }).waitFor();
     await shelf.getByTitle("Quer.HeIf", { exact: true }).waitFor();
     const collection = await p.evaluate(() =>

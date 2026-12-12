@@ -1,3 +1,4 @@
+import {clickInsertTool} from "./insert-tool.mjs";
 import { _electron } from "playwright-core";
 import { recordWindow } from "./record-window.mjs";
 import { mkdtemp, mkdir, writeFile, rm, readFile } from "node:fs/promises";
@@ -151,7 +152,7 @@ try {
   assert.equal(await p.getByLabel("Zielfolie").count(), 0);
   assert.equal(await p.getByLabel("Deckkraft", { exact: true }).count(), 0);
   await p.locator(".paper").click({ position: { x: 4, y: 5 } });
-  await shelf().click();
+  await clickInsertTool(shelf());
   await p
     .locator(".picture-shelf input[type=file]")
     .setInputFiles([
@@ -185,7 +186,7 @@ try {
     "Originalgröße und Zuschnitt in Quelle und Rahmen, Freilegen, proportionale Ecke, Undo.",
   );
   await p.locator(".paper").click({ position: { x: 5, y: 5 } });
-  await shelf().click();
+  await clickInsertTool(shelf());
   assert.equal(
     await grid().locator("button").first().getAttribute("title"),
     "Boden.svg",
@@ -240,7 +241,7 @@ try {
   const stored = await col();
   assert.deepEqual(stored.colors, ["#588fb1", "#ab4235"]);
   assert.equal(stored.images[0].name, "Blattsymbol");
-  await shelf().click();
+  await clickInsertTool(shelf());
   await grid().getByTitle("Boden.svg").click({ button: "right" });
   await p.getByText("Aus Sammlung entfernen", { exact: true }).click();
   await p.waitForFunction(

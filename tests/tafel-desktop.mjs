@@ -1,3 +1,4 @@
+import {clickInsertTool} from "./insert-tool.mjs";
 import { placeSelected, gesture, objectMenu } from "./direct-object.mjs";
 import { _electron } from "playwright-core";
 import { PDFDocument, rgb } from "pdf-lib";
@@ -128,7 +129,7 @@ try {
   await click("Rechteck");
   await p.getByLabel("Zu Beginn verdeckt").check();
   await place(78, 406, 698, 88);
-  await click("Tafelwerkzeuge öffnen");
+  await clickInsertTool(title("Tafelwerkzeuge öffnen"));
   await drag([0.07, 0.75], [0.4, 0.75]);
   assert.equal(await ink.count(), 1);
   await click("Auswählen");

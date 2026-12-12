@@ -32,7 +32,7 @@ export function Floating({
           ? document.activeElement
           : null;
     function place() {
-      if (element && !element.isConnected) {
+      if (element && (!element.isConnected||!element.getClientRects().length)) {
         finish.current();
         return;
       }

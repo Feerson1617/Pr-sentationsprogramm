@@ -1599,9 +1599,9 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .cover-mark{position:absolute;top:3px;left:3px;width:calc(16 * var(--screen-pixel,1px));height:calc(16 * var(--screen-pixel,1px));background:#f9f8ef;color:#304e3c;padding:1px;border-radius:3px;pointer-events:none}
 .inspector .teaching-fields,.inspector .appearance-row{border:0;padding:0;margin:0 0 .45rem;min-width:0}
 .inspector .appearance-row{display:flex;align-items:end;gap:.45rem}.appearance-row .field{flex:1;min-width:0}
-.inspector.has-selection .insert-tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:2px 0 6px}
-.inspector.has-selection .insert-tools .tool{width:100%;min-width:0;min-height:28px;padding:3px;display:grid;place-items:center}
-.inspector.has-selection .insert-tools .tool span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.inspector.has-selection .live-primary-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0}
+.inspector.has-selection .live-primary-tools .tool{width:100%;min-width:0;min-height:36px;padding:3px}
+
 .inspector.has-selection .field{margin:2px 0;min-width:0}
 .inspector.has-selection :is(.field input,.field select){min-width:0;max-width:100%}
 .inspector.has-selection .panel-title,.inspector.has-selection .selection-title{margin:0 0 4px}
@@ -1611,8 +1611,8 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .context-menu{overflow-y:auto;max-height:calc(100vh - 10px)}
 .selection-commands{display:grid}
 
-.inspector.has-selection .insert-tools{padding-bottom:3px}
-.inspector.has-selection .insert-tools .tool{height:28px}
+
+.inspector.has-selection .live-primary-tools .tool{height:37px}
 .inspector.has-selection .selection-title{padding:4px 12px}
 .inspector.has-selection .teaching-fields,.inspector.has-selection .appearance-row{padding:0 12px}
 .inspector.has-selection .grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1844,3 +1844,20 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .material-format-notice{margin:0;padding:7px 9px;border-left:3px solid #a47730;background:var(--soft);font-size:12px;line-height:1.35;color:var(--ink)}
 
 .statistics-explanation{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}.statistics-explanation summary{cursor:pointer}.statistics-explanation p{margin:6px 0 0}
+
+/* Same grouped insert surface in both modes. Keep the editor's frequent
+   actions readable; secondary controls collapse above object properties. */
+.unified-insert .insert-tools{padding:0;gap:5px}
+.unified-insert .tool{height:auto;min-height:45px;padding:5px 3px;text-wrap:balance;overflow-wrap:anywhere}
+.unified-insert .tool span{line-height:1.15}
+.editor-extra-insert{border:1px solid var(--line);border-radius:7px;min-width:0}
+.editor-extra-insert>summary,.material-formats>summary{cursor:pointer;padding:7px 8px;font-size:12px;font-weight:600;min-height:30px}
+.editor-extra-content{display:grid;gap:5px;padding:0 6px 6px}
+.material-formats{margin:0 5px 5px;border-top:1px solid var(--line)}
+.material-formats>.insert-tools{padding:4px 0!important}
+.unified-insert.compact-insert .live-primary-tools .tool{font-size:10px}
+.unified-insert .time-split{display:grid;grid-template-columns:minmax(0,1fr) 24px;gap:2px}
+.unified-insert .time-split:not(:has(.time-more)){grid-template-columns:1fr}
+.unified-insert .time-split:has(.time-more)>.tool{padding-right:3px}
+.unified-insert .time-more{position:static;width:24px;min-width:24px;border:1px solid var(--line);border-radius:6px;min-height:100%}
+@media (pointer:coarse){.unified-insert .time-split:has(.time-more){grid-column:span 2;grid-template-columns:minmax(0,1fr) 44px}.unified-insert .time-more{width:44px;min-width:44px;min-height:44px}.editor-extra-insert>summary,.material-formats>summary,.unified-insert .tool{min-height:44px}}

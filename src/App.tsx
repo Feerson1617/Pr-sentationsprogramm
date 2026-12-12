@@ -2073,13 +2073,22 @@ export function App({ initial }: { initial: Workspace }) {
   const mediaInput = useRef<HTMLInputElement>(null);
   const mysteryInput = useRef<HTMLInputElement>(null);
   const worksheetInput = useRef<HTMLInputElement>(null);
+  const materialInput=useRef<HTMLInputElement>(null);
+  async function insertMaterialFiles(files:File[]){
+    if(!files.length)return;
+    if(files.length===1){
+      const file=files[0];
+      if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){await importPDF(file);return;}
+      if(/\.(docx|pptx)$/i.test(file.name)){await importWorksheet(file);return;}
+      if(/\.goodnotes$/i.test(file.name)){report("Goodnotes bitte als PDF exportieren. Ganze Ordner können als PDF-ZIP eingefügt werden.");return;}
+    }
+    await dropFiles(files.map(file=>({file})),{x:doc.width*.16,y:doc.height*.2});
+  }
   const insert_results=(<>      <button className="tool" title="Schülerergebnisse zeigen" onClick={()=>openResults()}>
-        <FileText/><span>Ergebnisse</span>
+        <FileText/><span>Zeigen / vergleichen</span>
       </button>
 </>);
   const insert_board=(<>      <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
-</>);
-  const insert_widgets=(<>      {window.folioDesktop?.apps?.builtin&&<button className="tool" title="Unterrichtswerkzeuge einfügen" onClick={()=>void insertTeachingWidget()}><Timer/><span>Werkzeuge</span></button>}
 </>);
   const insert_qr=(<>      {window.folioDesktop?.generateQR&&<button className="tool" title="QR-Code einfügen" onClick={()=>void insertQR()}><span aria-hidden="true" style={{fontWeight:700,fontSize:13}}>QR</span><span>QR-Code</span></button>}
 </>);
@@ -2280,9 +2289,31 @@ export function App({ initial }: { initial: Workspace }) {
         <span>PDF</span>
       </button>
 </>);
-  const toolBar=(<div className="insert-tools" role="toolbar" aria-label="Element einfügen">{insert_results}{insert_board}{insert_widgets}{insert_qr}{insert_text}{insert_shape}{insert_image}{insert_shelf}{insert_timer}{insert_draw}{insert_table}{insert_chart}{insert_media}{insert_camera}{insert_app}{insert_mystery}{insert_worksheet}{insert_pdf}</div>);
-  const liveToolBar=(
-    <div className="live-tool-groups" role="toolbar" aria-label="Element einfügen">
+  // Both modes use exactly the same controls and terminology. In the
+  // editor the selected object's properties take priority over rare inserts.
+  const compactInsert=!liveMode&&!!it;
+  const moreInsert=(
+    <>
+      <details className="live-tool-group" data-insert-group="materials">
+        <summary>Materialien</summary>
+        <div className="insert-tools">
+          <button type="button" className="tool" title="Datei einfügen" onClick={()=>materialInput.current?.click()}><FilePlus2/><span>Datei einfügen</span></button>
+          {!liveMode&&insert_results}
+          {insert_worksheet}{insert_shelf}
+        </div>
+        <details className="material-formats" data-insert-group="formats">
+          <summary>PDF und MysteryBoard</summary>
+          <div className="insert-tools">{insert_pdf}{insert_mystery}</div>
+        </details>
+      </details>
+      <details className="live-tool-group" data-insert-group="board"><summary>Tafelbausteine</summary><div className="insert-tools">{insert_board}{!liveMode&&insert_draw}</div></details>
+      {!pilotMode()&&<details className="live-tool-group" data-insert-group="media"><summary>Kamera und Medien</summary><div className="insert-tools">{insert_camera}{insert_media}</div></details>}
+      {window.folioDesktop?.apps?.builtin&&<details className="live-tool-group" data-insert-group="class"><summary>Klassenorganisation</summary><div className="insert-tools"><button className="tool" title="Sozialform einfügen" onClick={()=>void insertTeachingWidget("sozialform")}><Type/><span>Sozialform</span></button><button className="tool" title="Namens- und Gruppenauswahl einfügen" onClick={()=>void insertTeachingWidget("gruppen")}><Shapes/><span>Gruppen</span></button></div></details>}
+      {(window.folioDesktop?.apps||window.folioDesktop?.generateQR)&&<div className="insert-tools">{insert_app}{insert_qr}</div>}
+    </>
+  );
+  const toolBar=(
+    <div className={"live-tool-groups unified-insert"+(compactInsert?" compact-insert":"")} role="toolbar" aria-label="Element einfügen">
       <div className="insert-tools live-primary-tools">
         {insert_text}{insert_shape}{insert_image}{insert_table}{insert_chart}
         <div className="time-split">
@@ -2294,11 +2325,7 @@ export function App({ initial }: { initial: Workspace }) {
           </Floating>}
         </div>
       </div>
-      <details className="live-tool-group" data-insert-group="materials"><summary>Materialien</summary><div className="insert-tools">{insert_shelf}{insert_pdf}{insert_worksheet}{insert_mystery}</div></details>
-      <details className="live-tool-group" data-insert-group="board"><summary>Tafelbausteine</summary><div className="insert-tools">{insert_board}</div></details>
-      <details className="live-tool-group" data-insert-group="media"><summary>Kamera und Medien</summary><div className="insert-tools">{insert_camera}{insert_media}</div></details>
-      {window.folioDesktop?.apps?.builtin&&<details className="live-tool-group" data-insert-group="class"><summary>Klassenorganisation</summary><div className="insert-tools"><button className="tool" title="Sozialform einfügen" onClick={()=>void insertTeachingWidget("sozialform")}><Type/><span>Sozialform</span></button><button className="tool" title="Namens- und Gruppenauswahl einfügen" onClick={()=>void insertTeachingWidget("gruppen")}><Shapes/><span>Gruppen</span></button></div></details>}
-      <div className="insert-tools">{insert_app}{insert_qr}</div>
+      {compactInsert?<details key={it.id} className="editor-extra-insert" data-insert-group="extra"><summary>Weitere Werkzeuge</summary><div className="editor-extra-content">{moreInsert}</div></details>:moreInsert}
     </div>
   );
   return (
@@ -2743,7 +2770,7 @@ export function App({ initial }: { initial: Workspace }) {
           {liveMode&&tools&&(
             <aside className="live-insert-panel" aria-label="Einfügen">
               <div className="panel-title"><span>Einfügen</span><IconButton title="Einfügepalette schließen" onClick={reveal}><PanelRightClose/></IconButton></div>
-              {liveToolBar}
+              {toolBar}
             </aside>
           )}
           {showProps && (
@@ -3380,6 +3407,9 @@ export function App({ initial }: { initial: Workspace }) {
             e.target.value = "";
           }}
         />
+        <input hidden ref={materialInput} type="file" multiple aria-label="Materialdateien einfügen"
+          accept={imageAccept+",.pdf,application/pdf,.docx,.pptx,.mysteryboard,.zip,.goodnotes,"+mediaAccept}
+          onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value="";void insertMaterialFiles(files);}}/>
         {library && !liveMode && (
           <Library
             location={libraryLocation}

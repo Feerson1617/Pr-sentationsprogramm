@@ -1,3 +1,4 @@
+import {clickInsertTool} from "./insert-tool.mjs";
 import { _electron } from "playwright-core";
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -57,7 +58,7 @@ try {
   const cmd = process.platform === "darwin" ? "Meta" : "Control";
   await button("Live präsentieren").click();
   await p.getByTitle("Werkzeuge einblenden").click();
-  await p.getByTitle("Dokumentenkamera hinzufügen").click();
+  await clickInsertTool(p.getByTitle("Dokumentenkamera hinzufügen"));
   await paper.click({ position: { x: 12, y: 12 } });
   await p.keyboard.press(cmd + "+a");
   for (const dir of ["nw", "n", "ne", "e", "se", "s", "sw", "w"]) {
