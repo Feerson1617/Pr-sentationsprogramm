@@ -3142,6 +3142,8 @@ export function App({ initial }: { initial: Workspace }) {
                               ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
                               : {
                                   shape: "Form",
+                                  valueSquare: "Wertequadrat",
+                                  valueLegend: "Wertequadrat-Legende",
                                   ink: "Zeichnung",
                                   chart: "Diagramm",
                                   table: "Tabelle",
