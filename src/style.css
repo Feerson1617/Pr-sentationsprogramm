@@ -426,7 +426,7 @@ h3 {
 select,
 textarea,
 .search,
-.modal input:not([type="file"]) {
+.modal input:not([type="file"], [type="checkbox"]) {
   border: 1px solid var(--line);
   background: var(--panel);
   border-radius: 6px;

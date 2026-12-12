@@ -613,7 +613,11 @@ async function preparedPhases() {
   await form.getByLabel("Sozialform Phase 2",{exact:true}).selectOption("Plenum");
   await btn("Phase 3 entfernen",form).click();
   await form.getByLabel("Eigene Phasenfarbe",{exact:true}).fill("#245bb0");
-  await form.getByLabel("Signalton am Phasenende").check();
+  const sound=form.getByLabel("Signalton am Phasenende");
+  await sound.check();
+  const track=await sound.boundingBox();
+  assert.ok(track && track.width>=24 && track.width<=40 && track.height<track.width,
+    "Der Signalschalter behält im Planungsdialog die kompakte Schalterform.");
   assert.match(await form.innerText(),/11 min/);
   await shot("Arbeitsphasen-Vorbereitung");
   await btn("Plan übernehmen",form).click();
