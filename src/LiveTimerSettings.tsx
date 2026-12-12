@@ -1,0 +1,21 @@
+import {useState} from "react";
+import {Check} from "lucide-react";
+import {normalizeTimerName,timerColors,timerNameLimit} from "./timer-caption";
+import {Modal} from "./ui";
+import type {Item} from "./model";
+
+export function LiveTimerSettings({it,close,save}:{it:Item;close:()=>void;save:(p:Partial<Item>)=>void}){
+  const [name,setName]=useState(it.timerName??""),[color,setColor]=useState(it.color),[sound,setSound]=useState(!!it.sound);
+  return <Modal title="Timer einstellen" close={close}>
+    <form className="live-timer-settings" onSubmit={e=>{e.preventDefault();save({timerName:normalizeTimerName(name)||undefined,color,sound});}}>
+      <label className="field">Timername<input aria-label="Timername" value={name} onChange={e=>setName(e.target.value)} maxLength={timerNameLimit} placeholder="z. B. Gruppe 1"/></label>
+      <div className="field"><span>Timerfarbe</span><div className="timer-live-colors">
+        {Object.entries(timerColors).map(([v,n])=><button type="button" key={v} title={n} aria-label={"Farbe "+n} aria-pressed={color===v}
+          style={{background:v,color:"white"}} onClick={()=>setColor(v)}>{color===v&&<Check/>}</button>)}
+        <label className="timer-custom-color" title="Eigene Farbe"><input type="color" aria-label="Eigene Timerfarbe" value={/^#[0-9a-f]{6}$/i.test(color)?color:"#ae532f"} onChange={e=>setColor(e.target.value)}/></label>
+      </div></div>
+      <label className="toggle">Signalton<input type="checkbox" checked={sound} onChange={e=>setSound(e.target.checked)}/></label>
+      <footer><button type="button" onClick={close}>Abbrechen</button><button className="primary">Übernehmen</button></footer>
+    </form>
+  </Modal>;
+}
