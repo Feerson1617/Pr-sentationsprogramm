@@ -1,6 +1,8 @@
 import {item,uid,type Doc,type Item} from "./model";
 import {formatNumber} from "./chart";
 import {escapeMaterialText} from "./mystery-import";
+import {world,isLine} from "./connectors";
+import {outerBox} from "./geometry";
 type Range={xmin:number;xmax:number;ymin:number;ymax:number;ticks:number;xLabel:string;yLabel:string};
 type Pt={x:number;y:number};
 function validRange(a:number,b:number,ticks:number,reverse=false){
@@ -54,9 +56,9 @@ export function timeBoard(doc:Doc,start:number,end:number,ticks:number,axisLabel
   return objects;
 }
 export function relationBoard(doc:Doc):Item[]{
-  const k=size(doc),w=doc.width*.23,h=doc.height*.20,y=doc.height*.37;
+  const k=size(doc),w=doc.width*.20,h=doc.height*.20,y=doc.height*.37;
   const cards=["Ursache","Wirkung","Weitere Folge"].map((name,i)=>item("shape",{
-    shape:"round",x:doc.width*(.08+i*.305),y,w,h,html:name,align:"center",
+    shape:"round",relationNode:true,x:doc.width*(.06+i*.34),y,w,h,html:name,align:"center",
     color:"#25372b",fill:"#e5ede6",stroke:"#527862",strokeWidth:2*k,size:28*k,
   }));
   const edges=cards.slice(0,-1).map((a,i)=>{
@@ -66,4 +68,52 @@ export function relationBoard(doc:Doc):Item[]{
     return arrow;
   });
   return [...edges,...cards];
+}
+
+
+/** Old generated diagrams and ordinary connected rectangular cards are also extendable.
+ * Axes, standalone shapes, images and unrelated widgets do not gain another button. */
+export function relationCard(card:Item,items:readonly Item[]){
+  return card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden&&
+    (!!card.relationNode||((card.shape==="round"||card.shape==="rect")&&items.some(edge=>
+      isLine(edge)&&edge.connection?.head!=="none"&&edge.connection?.ends.some(e=>e.target===card.id))));
+}
+type Direction=[number,number];
+const directions:Direction[]=[[1,0],[0,1],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+function edgeAnchor(card:Item,point:Pt):Pt{
+  const c=world(card,{x:.5,y:.5}),a=-card.rotation*Math.PI/180;
+  const dx=point.x-c.x,dy=point.y-c.y;
+  const x=(dx*Math.cos(a)-dy*Math.sin(a))/card.w,y=(dx*Math.sin(a)+dy*Math.cos(a))/card.h;
+  const factor=.5/Math.max(Math.abs(x),Math.abs(y),1e-8);
+  return {x:.5+x*factor,y:.5+y*factor};
+}
+export function extendRelation(doc:Doc,items:readonly Item[],source:Item):Item[]{
+  if(!relationCard(source,items))throw Error("Diese Karte kann nicht erweitert werden.");
+  const k=size(doc),a=outerBox(source),cx=a.x+a.w/2,cy=a.y+a.h/2;
+  const margin=12*k,gap=78*k;
+  const occupied=items.filter(i=>!isLine(i)).map(outerBox);
+  const clear=(box:{x:number;y:number;w:number;h:number})=>
+    box.x>=margin&&box.y>=margin&&box.x+box.w<=doc.width-margin&&box.y+box.h<=doc.height-margin&&
+    occupied.every(b=>box.x>=b.x+b.w+margin||box.x+box.w+margin<=b.x||
+      box.y>=b.y+b.h+margin||box.y+box.h+margin<=b.y);
+  for(const factor of [1,.82,.65]){
+    const w=Math.min(source.w,doc.width*.26)*factor,h=Math.min(source.h,doc.height*.24)*factor;
+    if(w<80*k||h<46*k)continue;
+    for(const [dx,dy] of directions){
+      const x=cx-w/2+dx*(a.w/2+w/2+gap),y=cy-h/2+dy*(a.h/2+h/2+gap);
+      const box={x,y,w,h};if(!clear(box))continue;
+      const next=item("shape",{...box,shape:source.shape==="rect"?"rect":"round",
+        relationNode:true,html:"Neue Karte",fill:source.fill,stroke:source.stroke??source.color,
+        strokeWidth:source.strokeWidth,color:source.color,font:source.font,
+        size:Math.min(source.size??28*k,h*.29),weight:source.weight,align:"center",verticalAlign:"middle"});
+      const startAnchor=edgeAnchor(source,world(next,{x:.5,y:.5})),
+        endAnchor=edgeAnchor(next,world(source,{x:.5,y:.5}));
+      const arrow=line(world(source,startAnchor),world(next,endAnchor),source.stroke??"#527862",2.8*k,undefined,"end");
+      arrow.connection!.ends[0]={...arrow.connection!.ends[0],target:source.id,anchor:startAnchor};
+      arrow.connection!.ends[1]={...arrow.connection!.ends[1],target:next.id,anchor:endAnchor};
+      // Local child of a global source is allowed. Never make new cards global implicitly.
+      return [arrow,next];
+    }
+  }
+  throw Error("Kein freier Platz für eine weitere Karte. Karten verschieben oder verkleinern.");
 }

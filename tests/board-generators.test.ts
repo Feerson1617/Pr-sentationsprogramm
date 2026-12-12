@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blank} from "../src/model";
-import {coordinateBoard,timeBoard,relationBoard} from "../src/board-generators";
+import {coordinateBoard,timeBoard,relationBoard,extendRelation,relationCard} from "../src/board-generators";
 import {validGeometry} from "../src/geometry";
 import {validConnection} from "../src/connectors";
 test("Coordinate grid is scaled, grouped and finite; invalid ranges are rejected",()=>{
@@ -24,4 +24,21 @@ test("Relations remain individually editable with native bound connectors",()=>{
   assert.equal(arrows[0].connection!.ends[0].target,cards[0].id);
   assert.equal(arrows[0].connection!.ends[1].target,cards[1].id);
   assert.ok(cards.every(i=>!i.group));
+});
+
+test("Any relation card can grow multiple independent bound branches without moving existing cards",()=>{
+  const d=blank(),items=relationBoard(d),first=items.find(i=>i.relationNode)!;
+  const before=JSON.stringify(items);
+  const [a,b]=extendRelation(d,items,first);
+  assert.equal(JSON.stringify(items),before);
+  assert.equal(a.connection!.ends[0].target,first.id);
+  assert.equal(a.connection!.ends[1].target,b.id);
+  assert.ok(b.relationNode&&validConnection(a.connection!)&&validGeometry(b));
+  const [c,e]=extendRelation(d,[...items,a,b],first);
+  assert.notDeepEqual([b.x,b.y],[e.x,e.y]);
+  assert.equal(c.connection!.ends[0].target,first.id);
+  assert.equal(c.connection!.ends[1].target,e.id);
+  for(const card of [b,e])assert.ok(card.x>=0&&card.y>=0&&card.x+card.w<=d.width&&card.y+card.h<=d.height);
+  const old={...first,relationNode:undefined};
+  assert.ok(relationCard(old,items));assert.equal(relationCard({...old,locked:true},items),false);
 });

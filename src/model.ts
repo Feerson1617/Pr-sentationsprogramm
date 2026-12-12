@@ -60,6 +60,7 @@ export interface Item {
   pdfPage?: number;
   fit?: "contain" | "cover" | "fill";
   labelHeight?: number;
+  relationNode?: boolean;
   cropRect?: import("./image-crop").CropRect;
   cropZoom?: number;
   cropX?: number;
