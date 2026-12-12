@@ -85,7 +85,7 @@ function edgeAnchor(card:Item,point:Pt):Pt{
   const dx=point.x-c.x,dy=point.y-c.y;
   const x=(dx*Math.cos(a)-dy*Math.sin(a))/card.w,y=(dx*Math.sin(a)+dy*Math.cos(a))/card.h;
   const factor=.5/Math.max(Math.abs(x),Math.abs(y),1e-8);
-  return {x:.5+x*factor,y:.5+y*factor};
+  return {x:Math.min(1,Math.max(0,.5+x*factor)),y:Math.min(1,Math.max(0,.5+y*factor))};
 }
 export function extendRelation(doc:Doc,items:readonly Item[],source:Item):Item[]{
   if(!relationCard(source,items))throw Error("Diese Karte kann nicht erweitert werden.");

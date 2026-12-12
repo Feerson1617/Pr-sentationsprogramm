@@ -10,7 +10,7 @@ function Wheel({label,values,index,change,unit=false}:{label:string;values:strin
   latest.current={index,values,change};
   const move=(d:number)=>{
     const v=latest.current;
-    const i=(v.index+d+v.values.length)%v.values.length;
+    const i=((v.index+d)%v.values.length+v.values.length)%v.values.length;
     latest.current={...v,index:i};v.change(i);
   };
   useEffect(()=>{
@@ -56,6 +56,9 @@ function ReadingWheels({label,number,setNumber,negative,setNegative,precision,se
         change={i=>setUnit(choices[i])} unit/>
     </div>
     <div className="wheel-caption"><span>{valueOf(number,negative,precision)} {unit}</span>
+      <label>Einheit <select aria-label={label+" Einheit direkt wählen"} value={unit} onChange={e=>setUnit(e.target.value)}>
+        {choices.map(u=><option key={u} value={u}>{u||"ohne Einheit"}</option>)}
+      </select></label>
       <label>Nachkommastellen <select aria-label={label+" Nachkommastellen"} value={precision} onChange={e=>setPrecision(Number(e.target.value))}>
         <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
       </select></label>

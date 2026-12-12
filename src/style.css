@@ -1810,3 +1810,5 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .wheel-caption>span{font-size:17px;font-weight:600}
 .measurement-summary{padding:8px 10px;background:var(--soft);border-radius:8px}
 .live-measurements p[role="status"]{font-size:13px;margin:0;color:var(--ink)}
+
+.wheel-caption select{max-width:130px;min-height:32px}

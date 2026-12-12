@@ -215,7 +215,7 @@ export function readDoc(value: unknown): Doc {
       );
       check(it.timerName === undefined || (it.kind === "timer" && validTimerName(it.timerName)),
         "Ungültiger Timername.");
-      check(it.relationNode===undefined||(typeof it.relationNode==="boolean"&&it.kind==="shape"&&!isLine(it)),
+      check(it.relationNode===undefined||(typeof it.relationNode==="boolean"&&it.kind==="shape"),
         "Ungültige Wirkungsgefüge-Karte.");
       if (it.labelHeight !== undefined)
         check(
