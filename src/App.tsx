@@ -54,6 +54,7 @@ import {LiveTimerSettings} from "./LiveTimerSettings";
 import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
 import {widgetScope,widgetScopes} from "./widget-scope";
+import {isLine} from "./connectors";
 import {EyeOff} from "lucide-react";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
@@ -98,6 +99,10 @@ import {
   ArrowRight,
   Download,
   FileText,
+  FilePlus2,
+  Move,
+  ZoomIn,
+  Minimize2,
 } from "lucide-react";
 import {
   type Doc,
@@ -1949,15 +1954,17 @@ export function App({ initial }: { initial: Workspace }) {
   const mediaInput = useRef<HTMLInputElement>(null);
   const mysteryInput = useRef<HTMLInputElement>(null);
   const worksheetInput = useRef<HTMLInputElement>(null);
-  const toolBar = (
-    <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
-      <button className="tool" title="Schülerergebnisse zeigen" onClick={()=>openResults()}>
+  const insert_results=(<>      <button className="tool" title="Schülerergebnisse zeigen" onClick={()=>openResults()}>
         <FileText/><span>Ergebnisse</span>
       </button>
-      <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
-      {window.folioDesktop?.apps?.builtin&&<button className="tool" title="Unterrichtswerkzeuge einfügen" onClick={()=>void insertTeachingWidget()}><Timer/><span>Werkzeuge</span></button>}
-      {window.folioDesktop?.generateQR&&<button className="tool" title="QR-Code einfügen" onClick={()=>void insertQR()}><span aria-hidden="true" style={{fontWeight:700,fontSize:13}}>QR</span><span>QR-Code</span></button>}
-      <button
+</>);
+  const insert_board=(<>      <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
+</>);
+  const insert_widgets=(<>      {window.folioDesktop?.apps?.builtin&&<button className="tool" title="Unterrichtswerkzeuge einfügen" onClick={()=>void insertTeachingWidget()}><Timer/><span>Werkzeuge</span></button>}
+</>);
+  const insert_qr=(<>      {window.folioDesktop?.generateQR&&<button className="tool" title="QR-Code einfügen" onClick={()=>void insertQR()}><span aria-hidden="true" style={{fontWeight:700,fontSize:13}}>QR</span><span>QR-Code</span></button>}
+</>);
+  const insert_text=(<>      <button
         className="tool"
         title="Text hinzufügen"
         onClick={() => add("text")}
@@ -1965,7 +1972,8 @@ export function App({ initial }: { initial: Workspace }) {
         <Type />
         <span>Text</span>
       </button>
-      <div className="popup-host">
+</>);
+  const insert_shape=(<>      <div className="popup-host">
         <button
           className="tool"
           title="Form hinzufügen"
@@ -2000,7 +2008,8 @@ export function App({ initial }: { initial: Workspace }) {
           </Floating>
         )}
       </div>
-      <button
+</>);
+  const insert_image=(<>      <button
         className="tool"
         title="Bild importieren"
         onClick={() => images.current?.click()}
@@ -2008,7 +2017,8 @@ export function App({ initial }: { initial: Workspace }) {
         <ImageIcon />
         <span>Bild</span>
       </button>
-      {!pilotMode() && (
+</>);
+  const insert_shelf=(<>      {!pilotMode() && (
         <PictureShelf
           doc={doc}
           store={collection}
@@ -2016,7 +2026,8 @@ export function App({ initial }: { initial: Workspace }) {
           report={report}
         />
       )}
-      <button
+</>);
+  const insert_timer=(<>      <button
         className="tool"
         title="Countdown hinzufügen"
         onClick={() => add("timer")}
@@ -2024,7 +2035,8 @@ export function App({ initial }: { initial: Workspace }) {
         <Timer />
         <span>Timer</span>
       </button>
-      <button
+</>);
+  const insert_draw=(<>      <button
         className="tool"
         title="Tafelwerkzeuge öffnen"
         aria-pressed={palette}
@@ -2033,7 +2045,8 @@ export function App({ initial }: { initial: Workspace }) {
         <Pencil />
         <span>Zeichnen</span>
       </button>
-      <button
+</>);
+  const insert_table=(<>      <button
         className="tool"
         title="Tabelle hinzufügen"
         aria-description="Standardtabelle mit drei Zeilen und Spalten. Rechtsklick für andere Startmaße."
@@ -2046,7 +2059,8 @@ export function App({ initial }: { initial: Workspace }) {
         <Table2 />
         <span>Tabelle</span>
       </button>
-      <button
+</>);
+  const insert_chart=(<>      <button
         className="tool"
         title="Diagramm hinzufügen"
         onClick={(e) => {
@@ -2057,7 +2071,8 @@ export function App({ initial }: { initial: Workspace }) {
         <ChartLine />
         <span>Diagramm</span>
       </button>
-      {window.folioDesktop?.apps && (
+</>);
+  const insert_media=(<>      {window.folioDesktop?.apps && (
         <>
           <button
             className="tool"
@@ -2088,7 +2103,8 @@ export function App({ initial }: { initial: Workspace }) {
           />
         </>
       )}
-      {!pilotMode() && (
+</>);
+  const insert_camera=(<>      {!pilotMode() && (
         <button
           className="tool"
           title="Dokumentenkamera hinzufügen"
@@ -2099,7 +2115,8 @@ export function App({ initial }: { initial: Workspace }) {
         </button>
       )}
 
-      {window.folioDesktop?.apps && (
+</>);
+  const insert_app=(<>      {window.folioDesktop?.apps && (
         <button
           className="tool"
           title="Anwendung einfügen"
@@ -2109,7 +2126,8 @@ export function App({ initial }: { initial: Workspace }) {
           <span>Anwendung</span>
         </button>
       )}
-      <button
+</>);
+  const insert_mystery=(<>      <button
         className="tool"
         title="MysteryBoard importieren"
         onClick={() => mysteryInput.current?.click()}
@@ -2123,7 +2141,8 @@ export function App({ initial }: { initial: Workspace }) {
           const file=e.target.files?.[0];e.target.value="";
           if(file)void dropFiles([{file}],{x:doc.width*.16,y:doc.height*.2});
         }}/>
-      <button className="tool" title="Arbeitsblatt zerlegen" onClick={()=>worksheetInput.current?.click()}>
+</>);
+  const insert_worksheet=(<>      <button className="tool" title="Arbeitsblatt zerlegen" onClick={()=>worksheetInput.current?.click()}>
         <FileText />
         <span>Bausteine</span>
       </button>
@@ -2132,7 +2151,8 @@ export function App({ initial }: { initial: Workspace }) {
           const file=e.target.files?.[0];e.target.value="";
           if(file)void importWorksheet(file);
         }}/>
-      <button
+</>);
+  const insert_pdf=(<>      <button
         className="tool"
         title="PDF importieren"
         onClick={() => pdfFile.current?.click()}
@@ -2140,6 +2160,26 @@ export function App({ initial }: { initial: Workspace }) {
         <FileText />
         <span>PDF</span>
       </button>
+</>);
+  const toolBar=(<div className="insert-tools" role="toolbar" aria-label="Element einfügen">{insert_results}{insert_board}{insert_widgets}{insert_qr}{insert_text}{insert_shape}{insert_image}{insert_shelf}{insert_timer}{insert_draw}{insert_table}{insert_chart}{insert_media}{insert_camera}{insert_app}{insert_mystery}{insert_worksheet}{insert_pdf}</div>);
+  const liveToolBar=(
+    <div className="live-tool-groups" role="toolbar" aria-label="Element einfügen">
+      <div className="insert-tools live-primary-tools">
+        {insert_text}{insert_shape}{insert_image}{insert_table}{insert_chart}
+        <div className="time-split">
+          {insert_timer}
+          {window.folioDesktop?.apps?.builtin&&<button type="button" className="time-more" title="Weitere Zeitwerkzeuge" aria-label="Weitere Zeitwerkzeuge" onClick={e=>pop("time-tools",e.currentTarget)}><ChevronRight/></button>}
+          {menu==="time-tools"&&menuAnchor.current&&<Floating anchor={menuAnchor.current} close={()=>setMenu("")} label="Zeitwerkzeuge" className="popup">
+            <button onClick={()=>{setMenu("");void insertTeachingWidget("stoppuhr");}}>Stoppuhr</button>
+            <button onClick={()=>{setMenu("");void insertTeachingWidget("arbeitsphasen");}}>Arbeitsphasen</button>
+          </Floating>}
+        </div>
+      </div>
+      <details className="live-tool-group" data-insert-group="materials"><summary>Materialien</summary><div className="insert-tools">{insert_shelf}{insert_pdf}{insert_worksheet}{insert_mystery}</div></details>
+      <details className="live-tool-group" data-insert-group="board"><summary>Tafelbausteine</summary><div className="insert-tools">{insert_board}</div></details>
+      <details className="live-tool-group" data-insert-group="media"><summary>Kamera und Medien</summary><div className="insert-tools">{insert_camera}{insert_media}</div></details>
+      {window.folioDesktop?.apps?.builtin&&<details className="live-tool-group" data-insert-group="class"><summary>Klassenorganisation</summary><div className="insert-tools"><button className="tool" title="Sozialform einfügen" onClick={()=>void insertTeachingWidget("sozialform")}><Type/><span>Sozialform</span></button><button className="tool" title="Namens- und Gruppenauswahl einfügen" onClick={()=>void insertTeachingWidget("gruppen")}><Shapes/><span>Gruppen</span></button></div></details>}
+      <div className="insert-tools">{insert_app}{insert_qr}</div>
     </div>
   );
   return (
@@ -2584,7 +2624,7 @@ export function App({ initial }: { initial: Workspace }) {
           {liveMode&&tools&&(
             <aside className="live-insert-panel" aria-label="Einfügen">
               <div className="panel-title"><span>Einfügen</span><IconButton title="Einfügepalette schließen" onClick={reveal}><PanelRightClose/></IconButton></div>
-              {toolBar}
+              {liveToolBar}
             </aside>
           )}
           {showProps && (
@@ -2751,6 +2791,12 @@ export function App({ initial }: { initial: Workspace }) {
                   <button className="quick-props" disabled={it.locked} onClick={()=>{setTimerSettingsId(it.id);setContext(null);}}>
                     <Timer aria-hidden/>Timer einstellen
                   </button>
+                ):selected.length===1&&isLine(it)&&!it.locked?(
+                  <button className="quick-props" onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}><Type aria-hidden/>Pfeilbeschriftung bearbeiten</button>
+                ):selected.length===1&&it.kind==="image"?(
+                  <button className="quick-props" onClick={clipSelected}><ImageIcon aria-hidden/>Ausschnitt / Text erkennen</button>
+                ):selected.length===1&&it.kind==="table"&&it.table?(
+                  <button className="quick-props" onClick={()=>{setContext(null);setStatsSource(structuredClone(it.table!));}}><Table2 aria-hidden/>Messwerte auswerten</button>
                 ):selected.length===1&&it.chart?(
                   <button className="quick-props" disabled={it.locked} onClick={()=>openMeasurements(it.id)}>
                     <ChartLine aria-hidden/>Messwert hinzufügen
@@ -2841,6 +2887,7 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{st.patch({temporary:!it.temporary});setContext(null);}}>{it.temporary?"Dauerhaft übernehmen":"Nur diese Stunde"}</button>
                       <button onClick={()=>{st.patch({global:!it.global});setContext(null);}}>{it.global?"Nur auf der Ursprungsfolie":"Auf allen Folien"}</button>
                     </details>}
+                    {selected.length===1&&isLine(it)&&!it.locked&&<button onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}>Pfeilbeschriftung bearbeiten</button>}
                     {liveMode&&selected.length===1&&(it.kind==="app"||it.kind==="video")&&<>
                       <button onClick={()=>{setMaxApp(maxApp===it.id?"":it.id);setContext(null);}}>{maxApp===it.id?"Größe wiederherstellen":"Maximieren"}</button>
                       {it.kind==="app"&&<button onClick={()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));setContext(null);}}>Neu starten · Freigaben widerrufen</button>}
@@ -3099,8 +3146,8 @@ export function App({ initial }: { initial: Workspace }) {
                 onDrop={e=>{e.preventDefault();e.stopPropagation();const files=Array.from(e.dataTransfer.files);if(files.length)openResults(files);}}>
                 <FileText/>
               </IconButton>
-              {liveZoom>1&&<><IconButton title="Ansicht verschieben" aria-pressed={panning} active={panning} onClick={togglePan}><Maximize2/></IconButton>
-                <IconButton title="Zur Gesamtansicht" onClick={()=>zoomLive(1)}><Minus/></IconButton></>}
+              {liveZoom>1&&<><IconButton title="Ansicht verschieben" aria-pressed={panning} active={panning} onClick={togglePan}><Move/></IconButton>
+                <IconButton title="Zur Gesamtansicht" onClick={()=>zoomLive(1)}><Minimize2/></IconButton></>}
               <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
                 <Pencil />
               </IconButton>
@@ -3127,7 +3174,7 @@ export function App({ initial }: { initial: Workspace }) {
               {tools && (
                 <>
                   <div className="popup-host">
-                    <IconButton title="Tafelansicht" onClick={e=>pop("live-view",e.currentTarget)}><Maximize2/></IconButton>
+                    <IconButton title="Tafelansicht" onClick={e=>pop("live-view",e.currentTarget)}><ZoomIn/></IconButton>
                     {menu==="live-view"&&menuAnchor.current&&<Floating anchor={menuAnchor.current} close={()=>setMenu("")} className="popup live-view-menu" label="Tafelansicht">
                       <div className="zoom-row"><IconButton title="Ansicht verkleinern" disabled={liveZoom<=1} onClick={()=>zoomLive(liveZoom/1.5)}><Minus/></IconButton>
                       <button title="Gesamtansicht" onClick={()=>zoomLive(1)}>{Math.round(liveZoom*100)} %</button>
@@ -3155,7 +3202,7 @@ export function App({ initial }: { initial: Workspace }) {
                     )}
                   </div>
                   <IconButton title="Neue Folie" onClick={() => st.newSlide()}>
-                    <Plus />
+                    <FilePlus2 />
                   </IconButton>
                   <IconButton
                     title="Referentenansicht öffnen"

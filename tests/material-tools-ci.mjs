@@ -54,8 +54,9 @@ export async function materialToolsChecks(page){
 export async function teachingWidgetChecks(page){
   const paper=page.locator(".paper");
   const count=await paper.locator("[data-item]").count();
-  await page.getByTitle("Unterrichtswerkzeuge einfügen",{exact:true}).click();
-  const dialog=page.getByRole("dialog",{name:"Unterrichtswerkzeuge",exact:true});
+  await page.getByTitle("Weitere Zeitwerkzeuge",{exact:true}).click();
+  await page.getByRole("button",{name:"Stoppuhr",exact:true}).click();
+  const dialog=page.getByRole("dialog",{name:"Stoppuhr",exact:true});
   await dialog.getByRole("button",{name:"Einfügen",exact:true}).click();
   await paper.locator('iframe[title="Stoppuhr"]').waitFor({timeout:30000});
   const iframe=paper.locator('iframe[title="Stoppuhr"]');
@@ -231,6 +232,8 @@ export async function boardAndPDFChecks(page,app){
   await paper.locator(".pan-shield").waitFor({state:"detached"});
   await page.waitForFunction(w=>Math.abs(document.querySelector(".canvas-region .paper").getBoundingClientRect().width-w)<1,width);
   assert.deepEqual(await items(),before);
+  const group=page.locator('.live-tool-group[data-insert-group="board"]');
+  if(await group.getAttribute("open")===null)await group.locator("summary").click();
   await page.getByTitle("Tafelbausteine einfügen",{exact:true}).click();
   await page.getByRole("dialog",{name:"Tafelbausteine",exact:true}).getByRole("button",{name:"Weiter",exact:true}).click();
   await page.getByRole("dialog",{name:"Koordinatensystem",exact:true}).getByRole("button",{name:"Einfügen",exact:true}).click();

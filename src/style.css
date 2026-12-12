@@ -1818,3 +1818,16 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .measurement-entry-heading strong{flex:1;min-width:100px}
 .measurement-entry-heading button{font-size:12px;min-height:32px;padding:4px 8px}
 .reading-wheels input{width:100%;font-size:22px;font-variant-numeric:tabular-nums}
+
+/* Live insert tools: frequent actions stay directly accessible, related imports are grouped. */
+.live-tool-groups{display:grid;gap:6px;padding:0 9px 10px}
+.live-insert-panel .live-tool-groups .insert-tools{padding:0;gap:5px}
+.live-tool-group{border:1px solid var(--line);border-radius:7px;min-width:0}
+.live-tool-group summary{padding:8px;cursor:pointer;font-size:12px;font-weight:600;min-height:34px}
+.live-tool-group[open]>.insert-tools{padding:5px!important}
+.time-split{position:relative;min-width:0}
+.time-split:has(.time-more)>.tool{padding-right:17px}
+.time-more{position:absolute;right:1px;top:1px;bottom:1px;width:20px;padding:0;background:var(--soft);border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0}
+.time-more svg{width:13px;height:13px}
+.live-insert-panel{max-height:min(65dvh,calc(100% - 65px))}
+@media (pointer:coarse){.live-tool-group summary{min-height:44px}.time-more{min-width:27px}.time-split:has(.time-more)>.tool{padding-right:25px}}
