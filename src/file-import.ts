@@ -64,6 +64,7 @@ export async function pdfResources(
   doc: Doc,
   ask: Ask,
   dropped: boolean,
+  displayName=file.name,
 ): Promise<ImportResult | null> {
   const pdf = await openPDF(file);
   try {
@@ -92,14 +93,14 @@ export async function pdfResources(
                 ],
               },
             ],
-            file.name + " · " + pdf.numPages + " Seiten",
+            displayName + " · " + pdf.numPages + " Seiten",
           );
     if(answer?.as==="tiles"||answer?.as==="text")
-      return await worksheetPDFResources(pdf,file.name,answer.pages,doc,answer.as);
+      return await worksheetPDFResources(pdf,displayName,answer.pages,doc,answer.as);
     return answer
       ? await importPages(
           pdf,
-          file.name,
+          displayName,
           answer.pages,
           doc,
           answer.as === "items",
@@ -219,6 +220,7 @@ export async function readDrop(
   ask: Ask,
   pos: { x: number; y: number },
   check = () => {},
+  projected = false,
 ) {
   const result: ImportResult = { media: {}, items: [], slides: [] },
     api = window.folioDesktop?.apps;
@@ -308,6 +310,7 @@ export async function readDrop(
           { ...doc, media: { ...doc.media, ...result.media } },
           ask,
           true,
+          projected?"PDF-Dokument":file.name,
         );
         if (!chunk) return null;
         Object.assign(result.media, chunk.media);

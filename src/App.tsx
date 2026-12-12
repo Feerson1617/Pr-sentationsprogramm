@@ -28,7 +28,7 @@ import { projectionHints } from "./projection-hints";
 import {QualityReview} from "./QualityReview";
 import type {QualityFinding,QualityReview as Review} from "./quality-findings";
 import {stackItems} from "./layers";
-import { sealExportImages } from "./export-images";
+import { sealExportImages, visibleImageData, needsSealedImage } from "./export-images";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -884,7 +884,7 @@ export function App({ initial }: { initial: Workspace }) {
   async function importPDF(file: File) {
     try {
       const check = importGuard();
-      const result = await pdfResources(file, doc, ask, false);
+      const result = await pdfResources(file, doc, ask, false, liveMode?"PDF-Dokument":file.name);
       check();
       if (!result) return;
       st.change((d) => {
@@ -950,7 +950,7 @@ export function App({ initial }: { initial: Workspace }) {
   ) {
     try {
       const check = importGuard();
-      const result = await readDrop(files, doc, ask, position, check);
+      const result = await readDrop(files, doc, ask, position, check, liveMode);
       check();
       if (!result) return;
       st.change((d) => {
@@ -1953,16 +1953,46 @@ export function App({ initial }: { initial: Workspace }) {
       openResults([new File([blob],"Standbild.png",{type:"image/png"})]);
     }catch(error){report(error);}finally{if(canvas){canvas.width=0;canvas.height=0;}}
   }
-  function clipSelected(){
+  const imageAction=useRef(0);
+  useLayoutEffect(()=>{imageAction.current++;},[doc.id,s.id,st.session.current,step]);
+  function currentImage(source:Item,check:()=>void){
+    check();
+    const current=activeView.current;
+    const candidate=current.stack.find(obj=>obj.id===source.id);
+    // Reject a modified/removed/covered source, rather than reopening an old view.
+    if(!candidate||JSON.stringify(candidate)!==JSON.stringify(source)||candidate.hidden||
+      (current.live&&(concealed(candidate,new Set(current.uncovered))||!shownAt(candidate,current.step))))
+      throw new DOMException("Bildansicht beendet.","AbortError");
+  }
+  async function clipSelected(original=false){
     if(!it||it.hidden||(liveMode&&(concealed(it,new Set(st.uncovered))||!shownAt(it,step))))return;
+    if(original&&(liveMode||it.kind!=="image"||!it.asset))return;
+    const source=structuredClone(it),check=importGuard(),ticket=++imageAction.current;
+    setContext(null);
     try{
-      const src=it.kind==="image"&&it.asset?doc.media[it.asset]:
-        it.kind==="camera"?(()=>{const canvas=frozenSelection(it.id);try{return canvas.toDataURL("image/png");}finally{canvas.width=0;canvas.height=0;}})():undefined;
+      if(original&&!(await ask("Originalbild öffnen?","Original anzeigen",[],
+        "Auch bisher abgeschnittene Bildbereiche werden sichtbar. Nur in der Vorbereitung verwenden.")))return;
+      currentImage(source,check);
+      const src=source.kind==="image"&&source.asset
+        ? (original?doc.media[source.asset]:await visibleImageData(source,doc.media[source.asset]))
+        :source.kind==="camera"?(()=>{const canvas=frozenSelection(source.id);try{return canvas.toDataURL("image/png");}finally{canvas.width=0;canvas.height=0;}})():undefined;
       if(!src)throw Error("Bitte zuerst ein Bild wählen oder die Dokumentenkamera einfrieren.");
-      setContext(null);setClipSource(src);
-    }catch(e){report(e);}
+      currentImage(source,check);
+      if(ticket===imageAction.current)setClipSource(src);
+    }catch(error){reportImport(error,"Sichtbarer Bildbereich nicht verfügbar. Bitte Bild prüfen oder Dokumentenkamera einfrieren.");}
   }
   const compareImages=st.stack.filter(obj=>selected.includes(obj.id)&&obj.kind==="image"&&obj.asset&&!obj.hidden&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step))));
+  async function compareSelected(){
+    if(compareImages.length!==2)return;
+    const [first,second]=compareImages.map(obj=>structuredClone(obj));
+    const check=importGuard(),ticket=++imageAction.current;
+    setContext(null);
+    try{
+      const data=await Promise.all([first,second].map(obj=>visibleImageData(obj,doc.media[obj.asset!])));
+      [first,second].forEach(obj=>currentImage(obj,check));
+      if(ticket===imageAction.current)setCompareSources([data[0],data[1]]);
+    }catch(error){reportImport(error,"Sichtbare Bildbereiche konnten nicht verglichen werden.");}
+  }
   async function insertQR(){
     const api=window.folioDesktop;
     if(!api?.generateQR)return;
@@ -2886,7 +2916,7 @@ export function App({ initial }: { initial: Workspace }) {
                 ):selected.length===1&&it.kind==="camera"&&stills.has(it.id)?(
                   <button className="quick-props" onClick={()=>void compareCamera(it.id)}><Camera aria-hidden/>Standbild vergleichen</button>
                 ):selected.length===1&&it.kind==="image"?(
-                  <button className="quick-props" onClick={clipSelected}><ImageIcon aria-hidden/>Ausschnitt / Text erkennen</button>
+                  <button className="quick-props" onClick={()=>void clipSelected()}><ImageIcon aria-hidden/>Ausschnitt / Text erkennen</button>
                 ):selected.length===1&&it.kind==="table"&&it.table&&!it.statisticsSource?(
                   <button className="quick-props" onClick={()=>openStatistics(it)}><Table2 aria-hidden/>Messwerte auswerten</button>
                 ):selected.length===1&&it.chart?(
@@ -2965,10 +2995,11 @@ export function App({ initial }: { initial: Workspace }) {
                 {it && (
                   <>
                     {selected.length===1&&(it.kind==="image"||it.kind==="camera")&&
-                      <button onClick={clipSelected}>Ausschnitt / Text erkennen</button>}
+                      <button onClick={()=>void clipSelected()}>Ausschnitt / Text erkennen</button>}
+                    {!liveMode&&selected.length===1&&it.kind==="image"&&needsSealedImage(it)&&<button onClick={()=>void clipSelected(true)}>Originalbild bewusst öffnen …</button>}
                     {selected.length===1&&it.kind==="camera"&&stills.has(it.id)&&<button onClick={()=>void compareCamera(it.id)}>Standbild im Materialvergleich zeigen</button>}
                     {selected.length===2&&compareImages.length===2&&
-                      <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
+                      <button onClick={()=>void compareSelected()}>Bildvergleich öffnen</button>}
                     {it.kind==="table"&&it.table&&!it.statisticsSource&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
                       <button onClick={()=>openStatistics(it)}>Messwerte auswerten</button>}
                     {selected.length===1&&it.statisticsSource&&!it.locked&&<button onClick={()=>{st.patch({statisticsSource:undefined});setContext(null);}}>Auswertung entkoppeln (Momentaufnahme)</button>}

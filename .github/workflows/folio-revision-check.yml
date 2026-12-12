@@ -1,7 +1,7 @@
 name: Folio Revision – reine Quellprüfung
 on:
   push:
-    branches: [revision/folio-konsolidierung-chatgpt]
+    branches: [revision/folio-konsolidierung-chatgpt, revision/folio-feinschliff-chatgpt]
 permissions:
   contents: read
 concurrency:

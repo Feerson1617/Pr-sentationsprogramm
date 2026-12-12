@@ -31,3 +31,11 @@ test("Explicit material adoption copies visible page only; no full original PDF 
   assert.deepEqual(target.media,{});
   assert.equal(rasterPage({doc:d,slide:d.slides[0]}),d.media.img);
 });
+
+test("The synchronous material raster path never returns an uncropped original",()=>{
+  const d=blank(),image=item("image",{asset:"img",cropRect:{x:.3,y:.1,w:.4,h:.5}});
+  d.media.img="private outside crop";d.slides[0].items=[image];
+  assert.equal(rasterPage({doc:d,slide:d.slides[0]}),undefined);
+  delete image.cropRect;image.cropZoom=2;
+  assert.equal(rasterPage({doc:d,slide:d.slides[0]}),undefined);
+});

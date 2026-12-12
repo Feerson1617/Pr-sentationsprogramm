@@ -3,9 +3,10 @@ import {Modal} from "./ui";
 import {FittedSlide} from "./SlideView";
 import {imageAccept} from "./file-import";
 import {readMaterial} from "./material-results";
-import {rasterPage,type MaterialPage} from "./material-layout";
+import {rasterPageItem,visibleRasterPage,type MaterialPage} from "./material-layout";
+import {materialPreviewNotice} from "./material-preview";
 import type {Doc} from "./model";
-type Result={doc:Doc;page:number;label:number};
+type Result={doc:Doc;page:number;label:number;notice:string};
 const accepted=imageAccept+",.pdf,application/pdf,.docx,.pptx,.mysteryboard";
 
 export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
@@ -13,12 +14,13 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   clip:(src:string)=>void;compare:(sources:[string,string])=>void;
 }){
   const [results,setResults]=useState<Result[]>([]),[focus,setFocus]=useState<string|null>(null);
-  const [status,setStatus]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [status,setStatus]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[preparing,setPreparing]=useState(false);
+  const prepareTicket=useRef(0);
   const input=useRef<HTMLInputElement>(null),alive=useRef(true),epoch=useRef(0),working=useRef(false);
   const current=useRef<Result[]>([]),counter=useRef(0);
   function update(next:Result[]){current.current=next;setResults(next);}
   async function load(files:File[]){
-    if(!files.length||working.current)return;
+    if(!files.length||working.current||preparing)return;
     const remaining=4-current.current.length;
     if(remaining<=0){setError("Maximal vier Ergebnisse gleichzeitig. Entferne zuerst ein Ergebnis.");return;}
     const batch=files.slice(0,remaining),ticket=++epoch.current;
@@ -31,7 +33,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
           const doc=await readMaterial(file,check);check();
           const memory=[...current.current.map(r=>r.doc),doc].reduce((n,d)=>n+Object.values(d.media).reduce((sum,s)=>sum+s.length,0),0);
           if(memory>130_000_000)throw Error("Vorschauen benötigen zu viel Arbeitsspeicher. Bitte ein Ergebnis entfernen.");
-          update([...current.current,{doc,page:0,label:++counter.current}]);
+          update([...current.current,{doc,page:0,label:++counter.current,notice:materialPreviewNotice(file)}]);
         }catch{
           check();
           // Parser/OS messages can contain student names, paths or source text.
@@ -49,8 +51,18 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   },[]);
   const visible=focus?results.filter(r=>r.doc.id===focus):results;
   const pages=visible.map(r=>({doc:r.doc,slide:r.doc.slides[r.page]}));
-  const sources=pages.map(rasterPage);
-  const canCompare=sources.length===2&&!!sources[0]&&!!sources[1];
+  const canCompare=pages.length===2&&pages.every(page=>!!rasterPageItem(page));
+  const workingView=busy||preparing;
+  async function prepareView(selected:MaterialPage[],mode:"clip"|"compare"){
+    const ticket=++prepareTicket.current;
+    setPreparing(true);setError("");
+    try{
+      const sources=await Promise.all(selected.map(visibleRasterPage));
+      if(!alive.current||ticket!==prepareTicket.current||!selected.every(page=>current.current.some(r=>r.doc===page.doc&&r.doc.slides[r.page]===page.slide)))return;
+      if(mode==="clip")clip(sources[0]);else compare([sources[0],sources[1]]);
+    }catch{if(alive.current&&ticket===prepareTicket.current)setError("Sichtbarer Bildbereich konnte nicht geöffnet werden. Original bleibt unverändert.");}
+    finally{if(alive.current&&ticket===prepareTicket.current)setPreparing(false);}
+  }
   function step(id:string,delta:number){
     update(current.current.map(r=>r.doc.id===id?{...r,page:Math.min(r.doc.slides.length-1,Math.max(0,r.page+delta))}:r));
   }
@@ -60,30 +72,31 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
     }}>
       <p className="material-hint">Nur im Arbeitsspeicher. Dateien und Dateinamen werden nicht in die Bibliothek geschrieben. Namen im Bild oder Text bleiben sichtbar.</p>
       <div className="material-toolbar">
-        <button type="button" disabled={busy||results.length>=4} onClick={()=>input.current?.click()}>Dateien zeigen</button>
+        <button type="button" disabled={workingView||results.length>=4} onClick={()=>input.current?.click()}>Dateien zeigen</button>
         <input hidden ref={input} type="file" multiple accept={accepted} aria-label="Schülerdateien" onChange={e=>{
           const files=Array.from(e.target.files??[]);e.target.value="";void load(files);
         }}/>
-        {focus&&<button type="button" onClick={()=>setFocus(null)}>Alle Ergebnisse</button>}
-        {canCompare&&<button type="button" onClick={()=>compare([sources[0]!,sources[1]!])}>Bildvergleich</button>}
-        <button type="button" className="primary" disabled={!pages.length||busy} onClick={()=>adopt(pages)}>Auf aktuelle Folie übernehmen</button>
+        {focus&&<button type="button" disabled={workingView} onClick={()=>setFocus(null)}>Alle Ergebnisse</button>}
+        {canCompare&&<button type="button" disabled={workingView} onClick={()=>void prepareView(pages,"compare")}>Bildvergleich</button>}
+        <button type="button" className="primary" disabled={!pages.length||workingView} onClick={()=>adopt(pages)}>Auf aktuelle Folie übernehmen</button>
       </div>
       {!results.length&&!busy&&<div className="material-empty">Bis zu vier Dateien hier ablegen oder über „Dateien zeigen“ öffnen.</div>}
-      {status&&<p role="status">{status}</p>}{error&&<p role="alert">{error}</p>}
+      {(status||preparing)&&<p role="status">{preparing?"Sichtbarer Bildbereich wird vorbereitet …":status}</p>}{error&&<p role="alert">{error}</p>}
       <div className={"material-results"+(visible.length===1?" one":"")} data-count={visible.length}>
         {visible.map(r=>{
-          const page={doc:r.doc,slide:r.doc.slides[r.page]},src=rasterPage(page);
+          const page={doc:r.doc,slide:r.doc.slides[r.page]},image=rasterPageItem(page);
           return <section key={r.doc.id} data-material-result={r.label} className="material-result">
             <header><strong>Ergebnis {r.label}</strong><span>{r.page+1} / {r.doc.slides.length}</span></header>
+            {r.notice&&<p className="material-format-notice" role="note">{r.notice}</p>}
             <div className="material-result-preview"><FittedSlide doc={r.doc} slide={page.slide}/></div>
             <div className="material-toolbar">
               {r.doc.slides.length>1&&<>
-                <button type="button" aria-label={"Vorherige Seite Ergebnis "+r.label} disabled={!r.page} onClick={()=>step(r.doc.id,-1)}>‹</button>
-                <button type="button" aria-label={"Nächste Seite Ergebnis "+r.label} disabled={r.page===r.doc.slides.length-1} onClick={()=>step(r.doc.id,1)}>›</button>
+                <button type="button" aria-label={"Vorherige Seite Ergebnis "+r.label} disabled={workingView||!r.page} onClick={()=>step(r.doc.id,-1)}>‹</button>
+                <button type="button" aria-label={"Nächste Seite Ergebnis "+r.label} disabled={workingView||r.page===r.doc.slides.length-1} onClick={()=>step(r.doc.id,1)}>›</button>
               </>}
-              {results.length>1&&!focus&&<button type="button" onClick={()=>setFocus(r.doc.id)}>Vergrößern</button>}
-              {src&&<button type="button" onClick={()=>clip(src)}>Ausschnitt</button>}
-              <button type="button" disabled={busy} onClick={()=>{update(current.current.filter(x=>x.doc.id!==r.doc.id));if(focus===r.doc.id)setFocus(null);}}>Entfernen</button>
+              {results.length>1&&!focus&&<button type="button" disabled={workingView} onClick={()=>setFocus(r.doc.id)}>Vergrößern</button>}
+              {image&&<button type="button" disabled={workingView} onClick={()=>void prepareView([page],"clip")}>Ausschnitt</button>}
+              <button type="button" disabled={workingView} onClick={()=>{update(current.current.filter(x=>x.doc.id!==r.doc.id));if(focus===r.doc.id)setFocus(null);}}>Entfernen</button>
             </div>
           </section>;
         })}
@@ -94,7 +107,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
 export function ImageCompare({sources,close}:{sources:[string,string];close:()=>void}){
   const [value,setValue]=useState(50);
   return <Modal title="Bildvergleich" close={close} wide>
-    <p>Originalbilder überlagern und mit dem Regler vergleichen. Die Bilder werden eingepasst, nicht automatisch registriert.</p>
+    <p>Die sichtbaren Bildfassungen überlagern und mit dem Regler vergleichen. Bereits ausgeblendete Bildbereiche bleiben verborgen. Die Bilder werden eingepasst, nicht automatisch registriert.</p>
     <div className="image-compare">
       <img src={sources[0]} alt="Erstes Bild" draggable={false}/>
       <img src={sources[1]} alt="Zweites Bild" draggable={false} style={{clipPath:"inset(0 "+(100-value)+"% 0 0)"}}/>

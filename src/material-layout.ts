@@ -1,5 +1,6 @@
 import { copyItems, documentIds, reserveId, type Doc, type Item, type Slide } from "./model";
 import { bounds, scaled, fitRatio, fitsMinimum, type Box } from "./geometry";
+import {needsSealedImage,visibleImageData} from "./export-images";
 
 export type MaterialPage = { doc: Doc; slide: Slide };
 export type Fraction = { x:number; y:number; w:number; h:number };
@@ -64,8 +65,18 @@ export function adoptMaterial(pages:MaterialPage[],target:Doc):{items:Item[];med
   return {items,media};
 }
 
-export function rasterPage(page:MaterialPage):string|undefined{
+export function rasterPageItem(page:MaterialPage):Item|undefined{
   const items=page.slide.items.filter(it=>!it.hidden);
-  return items.length===1&&items[0].kind==="image"&&items[0].asset
-    ? page.doc.media[items[0].asset]:undefined;
+  return items.length===1&&items[0].kind==="image"&&items[0].asset&&page.doc.media[items[0].asset]
+    ? items[0]:undefined;
+}
+/** Legacy synchronous helper is intentionally safe only for whole images. */
+export function rasterPage(page:MaterialPage):string|undefined{
+  const image=rasterPageItem(page);
+  return image&&!needsSealedImage(image)?page.doc.media[image.asset!]:undefined;
+}
+export async function visibleRasterPage(page:MaterialPage):Promise<string>{
+  const image=rasterPageItem(page);
+  if(!image)throw Error("Keine einzelne Bildseite verfügbar.");
+  return visibleImageData(image,page.doc.media[image.asset!]);
 }

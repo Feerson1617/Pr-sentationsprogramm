@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blank,item} from "../src/model";
-import {exportCropPlan,isolatedCrop,needsSealedImage,sealExportImages} from "../src/export-images";
+import {exportCropPlan,isolatedCrop,needsSealedImage,sealExportImages,visibleImageData} from "../src/export-images";
 test("Sealed crop contains only visible source coordinates; outside-source margins remain transparent",()=>{
   const image=item("image",{w:400,h:400,cropRect:{x:.5,y:0,w:.5,h:1}});
   assert.equal(needsSealedImage(image),true);
@@ -38,6 +38,10 @@ test("Portable export replaces cropped source, removes unused original and prese
     assert.deepEqual(draws[0],[0,0,800,800]);
     assert.equal(closed,1);
     assert.equal(JSON.stringify(d),before);
+    assert.equal(await visibleImageData(it,d.media.original),"data:image/png;base64,cropped");
+    assert.deepEqual(bitmaps.at(-1),[100,0,100,100]);
+    assert.equal(await visibleImageData(item("image"),"data:image/png;base64,whole"),"data:image/png;base64,whole");
+    await assert.rejects(visibleImageData({...it,cropRect:{x:.0005,y:.0005,w:.001,h:.001}},d.media.original),/zu klein/);
   }finally{
     if(oldImage)Object.defineProperty(globalThis,"Image",oldImage);else Reflect.deleteProperty(globalThis,"Image");
     if(oldDocument)Object.defineProperty(globalThis,"document",oldDocument);else Reflect.deleteProperty(globalThis,"document");

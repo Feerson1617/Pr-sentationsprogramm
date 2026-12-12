@@ -34,6 +34,29 @@ export function isolatedCrop(draw:NonNullable<ReturnType<typeof exportCropPlan>[
   };
 }
 
+/** Shared pixel-level view for learner export, material comparison and OCR.
+ * It never falls back to the full source if a requested crop fails. */
+export async function visibleImageData(source:Item,src:string):Promise<string>{
+  if(source.kind!=="image"||!src)throw Error("Bildquelle fehlt.");
+  if(!needsSealedImage(source))return src;
+  const image=new Image();image.src=src;await image.decode();
+  if(image.naturalWidth*image.naturalHeight>80_000_000)throw Error("Bildausschnitt ist zu groß.");
+  const plan=exportCropPlan(source,image.naturalWidth,image.naturalHeight);
+  const canvas=document.createElement("canvas");canvas.width=plan.w;canvas.height=plan.h;
+  try{
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Bildausschnitt konnte nicht gesichert werden.");
+    if(plan.draw){
+      const crop=isolatedCrop(plan.draw);
+      const bitmap=await createImageBitmap(image,...crop.source);
+      try{ctx.drawImage(bitmap,...crop.destination);}
+      finally{bitmap.close();}
+    }
+    const data=canvas.toDataURL("image/png");
+    if(!data.startsWith("data:image/png;base64,"))throw Error("Bildausschnitt konnte nicht erstellt werden.");
+    return data;
+  }finally{canvas.width=0;canvas.height=0;}
+}
+
 /** Only for a portable learner export, not the editable original. */
 export async function sealExportImages(doc:Doc):Promise<Doc>{
   const used=documentIds(doc),media={...doc.media},slides:Doc["slides"]=[];
@@ -43,25 +66,12 @@ export async function sealExportImages(doc:Doc):Promise<Doc>{
       if(!needsSealedImage(source)){items.push(source);continue;}
       const src=source.asset&&doc.media[source.asset];
       if(!src)throw Error("Bildausschnitt: Bildquelle fehlt.");
-      const image=new Image();image.src=src;await image.decode();
-      if(image.naturalWidth*image.naturalHeight>80_000_000)throw Error("Bildausschnitt zu groß für sicheren Schülerexport.");
-      const plan=exportCropPlan(source,image.naturalWidth,image.naturalHeight);
-      const canvas=document.createElement("canvas");canvas.width=plan.w;canvas.height=plan.h;
-      try{
-        const ctx=canvas.getContext("2d");if(!ctx)throw Error("Bildausschnitt konnte nicht gesichert werden.");
-        if(plan.draw){
-          const crop=isolatedCrop(plan.draw);
-          const bitmap=await createImageBitmap(image,...crop.source);
-          try{ctx.drawImage(bitmap,...crop.destination);}
-          finally{bitmap.close();}
-        }
-        const asset=reserveId(used),data=canvas.toDataURL("image/png");
-        if(!data.startsWith("data:image/png;base64,"))throw Error("Bildausschnitt konnte nicht exportiert werden.");
-        media[asset]=data;
-        const copy={...source,asset,fit:"fill" as const};
-        delete copy.cropRect;delete copy.cropZoom;delete copy.cropX;delete copy.cropY;delete copy.pdfAsset;delete copy.pdfPage;
-        items.push(copy);
-      }finally{canvas.width=0;canvas.height=0;}
+      const data=await visibleImageData(source,src);
+      const asset=reserveId(used);
+      media[asset]=data;
+      const copy={...source,asset,fit:"fill" as const};
+      delete copy.cropRect;delete copy.cropZoom;delete copy.cropX;delete copy.cropY;delete copy.pdfAsset;delete copy.pdfPage;
+      items.push(copy);
     }
     slides.push({...s,items});
   }

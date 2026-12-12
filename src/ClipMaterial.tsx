@@ -40,7 +40,7 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
     finally{if(alive.current){working.current=false;setBusy(false);}}
   }
   return <Modal title="Ausschnitt und Texterkennung" close={close} wide>
-    <p>Ziehe einen Rahmen über das Original. Nur der markierte Ausschnitt wird als neues Bild übernommen; die Quelle bleibt unverändert. Große Ausschnitte werden auf höchstens 4096 Pixel Kantenlänge begrenzt.</p>
+    <p>Markiere einen Ausschnitt der angezeigten Bildfassung. Nur dieser Bereich wird als Bild oder erkannter Text übernommen; die Quelle bleibt unverändert. Große Ausschnitte werden auf höchstens 4096 Pixel Kantenlänge begrenzt.</p>
     <div className="clip-stage"><div className="clip-surface"
       onPointerDown={e=>{
         if(!loaded||busy||e.button!==0||drag.current||!e.isPrimary)return;
@@ -55,7 +55,7 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
       onPointerCancel={e=>{if(drag.current?.id===e.pointerId){setRect(drag.current.previous);drag.current=null;}}}
       onLostPointerCapture={e=>{if(drag.current?.id===e.pointerId){setRect(drag.current.previous);drag.current=null;}}}
     >
-      <img ref={image} src={src} alt="Original zur Auswahl" draggable={false} onLoad={()=>setLoaded(true)} onError={()=>setError("Bild konnte nicht geöffnet werden.")}/>
+      <img ref={image} src={src} alt="Bildfassung zur Auswahl" draggable={false} onLoad={()=>setLoaded(true)} onError={()=>setError("Bild konnte nicht geöffnet werden.")}/>
       {loaded&&<div className="clip-selection" style={{left:rect.x*100+"%",top:rect.y*100+"%",width:rect.w*100+"%",height:rect.h*100+"%"}}/>}
     </div></div>
     <div className="material-toolbar">
