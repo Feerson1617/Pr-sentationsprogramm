@@ -1831,3 +1831,5 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .time-more svg{width:13px;height:13px}
 .live-insert-panel{max-height:min(65dvh,calc(100% - 65px))}
 @media (pointer:coarse){.live-tool-group summary{min-height:44px}.time-more{min-width:27px}.time-split:has(.time-more)>.tool{padding-right:25px}}
+
+.board-palette button.board-more-colors{font-size:20px;letter-spacing:1px}

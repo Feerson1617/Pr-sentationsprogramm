@@ -71,12 +71,16 @@ export function relationBoard(doc:Doc):Item[]{
 }
 
 
-/** Old generated diagrams and ordinary connected rectangular cards are also extendable.
- * Axes, standalone shapes, images and unrelated widgets do not gain another button. */
+function eligibleShape(card:Item){
+  return card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden&&!card.group;
+}
+/** Only linked cards receive a persistent plus; ordinary labelled shapes get it on selection. */
 export function relationCard(card:Item,items:readonly Item[]){
-  return card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden&&
-    (!!card.relationNode||((card.shape==="round"||card.shape==="rect")&&items.some(edge=>
-      isLine(edge)&&edge.connection?.head!=="none"&&edge.connection?.ends.some(e=>e.target===card.id))));
+  return eligibleShape(card)&&(!!card.relationNode||items.some(edge=>
+    isLine(edge)&&edge.connection?.head!=="none"&&edge.connection?.ends.some(e=>e.target===card.id)));
+}
+export function canStartRelation(card:Item,items:readonly Item[]){
+  return eligibleShape(card)&&(relationCard(card,items)||!!card.html?.replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").trim());
 }
 type Direction=[number,number];
 const directions:Direction[]=[[1,0],[0,1],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
@@ -88,7 +92,7 @@ function edgeAnchor(card:Item,point:Pt):Pt{
   return {x:Math.min(1,Math.max(0,.5+x*factor)),y:Math.min(1,Math.max(0,.5+y*factor))};
 }
 export function extendRelation(doc:Doc,items:readonly Item[],source:Item):Item[]{
-  if(!relationCard(source,items))throw Error("Diese Karte kann nicht erweitert werden.");
+  if(!canStartRelation(source,items))throw Error("Diese Karte kann nicht erweitert werden.");
   const k=size(doc),a=outerBox(source),cx=a.x+a.w/2,cy=a.y+a.h/2;
   const margin=12*k,gap=78*k;
   const occupied=items.filter(i=>!isLine(i)).map(outerBox);
@@ -116,4 +120,35 @@ export function extendRelation(doc:Doc,items:readonly Item[],source:Item):Item[]
     }
   }
   throw Error("Kein freier Platz für eine weitere Karte. Karten verschieben oder verkleinern.");
+}
+
+/** Connect two existing visible cards. The cards themselves are never mutated.
+ * Reverse edges get a separate lane so reciprocal relations remain readable. */
+export function connectRelation(doc:Doc,items:readonly Item[],source:Item,target:Item):Item{
+  if(source.id===target.id||!canStartRelation(source,items)||!canStartRelation(target,items)||
+      !items.some(i=>i.id===source.id)||!items.some(i=>i.id===target.id))
+    throw Error("Bitte zwei unterschiedliche, bearbeitbare Karten auswählen.");
+  function has(from:string,to:string){
+    return items.some(edge=>{
+      const c=edge.connection;
+      if(!isLine(edge)||!c)return false;
+      const [a,b]=c.ends;
+      return ((c.head==="end"||c.head==="both")&&a.target===from&&b.target===to)||
+        ((c.head==="start"||c.head==="both")&&b.target===from&&a.target===to);
+    });
+  }
+  if(has(source.id,target.id))throw Error("Diese gerichtete Verbindung ist bereits vorhanden.");
+  const a=edgeAnchor(source,world(target,{x:.5,y:.5})),b=edgeAnchor(target,world(source,{x:.5,y:.5}));
+  if(has(target.id,source.id)){
+    for(const anchor of [a,b]){
+      if(anchor.x<.001||anchor.x>.999)anchor.y=Math.min(.85,anchor.y+.18);
+      else anchor.x=Math.min(.85,anchor.x+.18);
+    }
+  }
+  const p=world(source,a),q=world(target,b),k=size(doc);
+  if(Math.hypot(p.x-q.x,p.y-q.y)<8*k)throw Error("Karten zuerst etwas auseinanderziehen.");
+  const arrow=line(p,q,source.stroke??"#527862",2.8*k,undefined,"end");
+  arrow.connection!.ends[0]={...arrow.connection!.ends[0],target:source.id,anchor:a};
+  arrow.connection!.ends[1]={...arrow.connection!.ends[1],target:target.id,anchor:b};
+  return arrow;
 }

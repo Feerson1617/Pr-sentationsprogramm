@@ -49,7 +49,7 @@ import {
   applyFormat,
 } from "./slide-transfer";
 import { slidePoint, bounds } from "./geometry";
-import { coordinateBoard, timeBoard, relationBoard, extendRelation, relationCard } from "./board-generators";
+import { coordinateBoard, timeBoard, relationBoard, extendRelation, canStartRelation, connectRelation } from "./board-generators";
 import {LiveTimerSettings} from "./LiveTimerSettings";
 import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
@@ -145,6 +145,7 @@ import { wordResources } from "./word-import";
 import { importPowerPoint } from "./pptx-import";
 import { MaterialWorkbench, ImageCompare } from "./MaterialWorkbench";
 import { ClipMaterial } from "./ClipMaterial";
+import { renderCrop } from "./camera/capture";
 import { adoptMaterial, type MaterialPage } from "./material-layout";
 import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
@@ -1586,6 +1587,26 @@ export function App({ initial }: { initial: Workspace }) {
     if(!result)throw Error("Messwert wurde nicht übernommen.");
     return result;
   }
+  async function connectExisting(id:string){
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    const allowed=(obj:Item)=>canStartRelation(obj,st.stack)&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step)));
+    const targets=st.stack.filter(obj=>obj.id!==id&&allowed(obj));
+    setContext(null);
+    if(!targets.length){report("Keine weitere geeignete Karte auf dieser Folie.");return;}
+    try{
+      const answer=await ask("Karten verbinden","Pfeil einfügen",[{name:"target",label:"Zielkarte",initial:targets[0].id,options:targets.map((obj,i)=>({value:obj.id,label:(i+1)+" · "+(obj.html?.replace(/<[^>]*>/g," ").trim().slice(0,80)||"Karte")}))}],"Die vorhandenen Karten bleiben unverändert.");
+      if(!answer||ticket!==st.session.current)return;
+      let added:string|undefined;
+      st.change(d=>{
+        const slide=d.slides.find(sl=>sl.id===slideId);
+        if(!slide||d.id!==docId)throw Error("Zielfolie nicht mehr verfügbar.");
+        const stack=stackItems(d,slide),source=stack.find(obj=>obj.id===id),target=stack.find(obj=>obj.id===answer.target);
+        if(!source||!target||!allowed(source)||!allowed(target))throw Error("Karten nicht mehr verfügbar.");
+        const edge=connectRelation(d,stack,source,target);slide.items.unshift(edge);added=edge.id;
+      });
+      if(added)st.selectIds([added]);
+    }catch(error){report(error);}
+  }
   function addRelationCard(id:string){
     try{
       let added:string|undefined;
@@ -1593,7 +1614,7 @@ export function App({ initial }: { initial: Workspace }) {
         const target=d.slides.find(sl=>sl.id===s.id);
         if(!target)throw Error("Zielfolie nicht mehr verfügbar.");
         const stack=stackItems(d,target),source=stack.find(i=>i.id===id);
-        if(!source||!relationCard(source,stack)||(liveMode&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step))))
+        if(!source||!canStartRelation(source,stack)||(liveMode&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step))))
           throw Error("Diese Karte kann nicht erweitert werden.");
         const pair=extendRelation(d,stack,source);
         target.items.push(...pair);added=pair[1].id;
@@ -1865,11 +1886,30 @@ export function App({ initial }: { initial: Workspace }) {
       report(e);
     }
   }
+  function frozenSelection(id:string){
+    const still=stills.get(id);
+    if(!still)throw Error("Bitte die Dokumentenkamera zuerst einfrieren.");
+    const canvas=document.createElement("canvas");
+    renderCrop(canvas,still.frame,still.zoom,still.angle,still.x,still.y);
+    return canvas;
+  }
+  async function compareCamera(id:string){
+    const ticket=st.session.current,slideId=s.id;
+    let canvas:HTMLCanvasElement|undefined;
+    try{
+      const source=st.stack.find(obj=>obj.id===id&&obj.kind==="camera");
+      if(!source||source.hidden||(liveMode&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step))))return;
+      canvas=frozenSelection(id);
+      const blob=await new Promise<Blob>((resolve,reject)=>canvas!.toBlob(b=>b?resolve(b):reject(Error("Standbild nicht verfügbar.")),"image/png"));
+      if(ticket!==st.session.current||!st.stack.some(obj=>obj.id===id)||s.id!==slideId)return;
+      openResults([new File([blob],"Standbild.png",{type:"image/png"})]);
+    }catch(error){report(error);}finally{if(canvas){canvas.width=0;canvas.height=0;}}
+  }
   function clipSelected(){
     if(!it||it.hidden||(liveMode&&(concealed(it,new Set(st.uncovered))||!shownAt(it,step))))return;
     try{
       const src=it.kind==="image"&&it.asset?doc.media[it.asset]:
-        it.kind==="camera"?stills.get(it.id)?.frame.toDataURL("image/png"):undefined;
+        it.kind==="camera"?(()=>{const canvas=frozenSelection(it.id);try{return canvas.toDataURL("image/png");}finally{canvas.width=0;canvas.height=0;}})():undefined;
       if(!src)throw Error("Bitte zuerst ein Bild wählen oder die Dokumentenkamera einfrieren.");
       setContext(null);setClipSource(src);
     }catch(e){report(e);}
@@ -2756,6 +2796,7 @@ export function App({ initial }: { initial: Workspace }) {
               if (t === "select") setPalette(false);
             }}
             color={inkColor}
+            designColors={doc.design?.palette}
             weight={weight}
             setColor={(c, completed) => {
               setInkColors((prev) => ({ ...prev, [inkKind]: c }));
@@ -2793,6 +2834,8 @@ export function App({ initial }: { initial: Workspace }) {
                   </button>
                 ):selected.length===1&&isLine(it)&&!it.locked?(
                   <button className="quick-props" onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}><Type aria-hidden/>Pfeilbeschriftung bearbeiten</button>
+                ):selected.length===1&&it.kind==="camera"&&stills.has(it.id)?(
+                  <button className="quick-props" onClick={()=>void compareCamera(it.id)}><Camera aria-hidden/>Standbild vergleichen</button>
                 ):selected.length===1&&it.kind==="image"?(
                   <button className="quick-props" onClick={clipSelected}><ImageIcon aria-hidden/>Ausschnitt / Text erkennen</button>
                 ):selected.length===1&&it.kind==="table"&&it.table?(
@@ -2874,6 +2917,7 @@ export function App({ initial }: { initial: Workspace }) {
                   <>
                     {selected.length===1&&(it.kind==="image"||it.kind==="camera")&&
                       <button onClick={clipSelected}>Ausschnitt / Text erkennen</button>}
+                    {selected.length===1&&it.kind==="camera"&&stills.has(it.id)&&<button onClick={()=>void compareCamera(it.id)}>Standbild im Materialvergleich zeigen</button>}
                     {selected.length===2&&compareImages.length===2&&
                       <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
                     {it.kind==="table"&&it.table&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
@@ -2887,6 +2931,10 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{st.patch({temporary:!it.temporary});setContext(null);}}>{it.temporary?"Dauerhaft übernehmen":"Nur diese Stunde"}</button>
                       <button onClick={()=>{st.patch({global:!it.global});setContext(null);}}>{it.global?"Nur auf der Ursprungsfolie":"Auf allen Folien"}</button>
                     </details>}
+                    {selected.length===1&&canStartRelation(it,st.stack)&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&<>
+                      <button onClick={()=>addRelationCard(it.id)}>Neue Karte mit Pfeil</button>
+                      <button onClick={()=>void connectExisting(it.id)}>Mit bestehender Karte verbinden</button>
+                    </>}
                     {selected.length===1&&isLine(it)&&!it.locked&&<button onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}>Pfeilbeschriftung bearbeiten</button>}
                     {liveMode&&selected.length===1&&(it.kind==="app"||it.kind==="video")&&<>
                       <button onClick={()=>{setMaxApp(maxApp===it.id?"":it.id);setContext(null);}}>{maxApp===it.id?"Größe wiederherstellen":"Maximieren"}</button>

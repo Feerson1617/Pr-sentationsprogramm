@@ -5,7 +5,7 @@ import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
 import { captionClipped } from "./text-fit";
 import { labelBox, lineLabelPlacement } from "./shape-label";
-import { relationCard } from "./board-generators";
+import { relationCard,canStartRelation } from "./board-generators";
 import {
   connector,
   isLine,
@@ -1152,7 +1152,7 @@ export function SlideSurface({
             </div>
           );
         })}
-      {extendRelationNode&&edit&&!boardInput&&paint.filter(visible).filter(obj=>relationCard(obj,items)).map(obj=>{
+      {extendRelationNode&&edit&&!boardInput&&paint.filter(visible).filter(obj=>relationCard(obj,items)||(edit.selected.length===1&&edit.selected.includes(obj.id)&&canStartRelation(obj,items))).map(obj=>{
         const box=outerBox(drawn.get(obj.id)!);
         return <button key={"relation-"+obj.id} type="button" className="relation-extend"
           data-relation-for={obj.id}

@@ -38,7 +38,19 @@ export async function liveTeachingChecks(page,evidence){
   assert.equal(await plus.count(),4);
   // Real editable connector caption must sit centered on its drawn polyline.
   const arrow=paper.locator("[data-line]").first();
-  await arrow.locator("polyline").first().dblclick();
+  // A horizontal SVG polyline has a zero-height DOM bounding box; Playwright's
+  // locator click incorrectly treats it as invisible. Use the actual painted
+  // path midpoint and require real hit-testing + a trusted double click.
+  const point=await arrow.evaluate(el=>{
+    const line=el.querySelector("polyline");
+    const p=line.getPointAtLength(line.getTotalLength()/2).matrixTransform(line.getScreenCTM());
+    const hit=document.elementFromPoint(p.x,p.y);
+    el.addEventListener("dblclick",e=>{if(e.isTrusted)el.setAttribute("data-ci-dblclick","true");},{once:true});
+    return {x:p.x,y:p.y,hit:!!hit&&el.contains(hit)};
+  });
+  assert.ok(point.hit,"Pfeil ist am sichtbaren Mittelpunkt nicht bedienbar");
+  await page.mouse.dblclick(point.x,point.y);
+  await arrow.locator('xpath=self::*[@data-ci-dblclick="true"]').waitFor({timeout:3000});
   const label=paper.getByRole("textbox",{name:"Formbeschriftung",exact:true});
   await label.fill("verstärkt");
   await page.keyboard.press("Escape");

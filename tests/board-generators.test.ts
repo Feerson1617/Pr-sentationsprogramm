@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {blank} from "../src/model";
-import {coordinateBoard,timeBoard,relationBoard,extendRelation,relationCard} from "../src/board-generators";
+import {blank,item} from "../src/model";
+import {coordinateBoard,timeBoard,relationBoard,extendRelation,relationCard,canStartRelation,connectRelation} from "../src/board-generators";
 import {validGeometry} from "../src/geometry";
 import {validConnection} from "../src/connectors";
 test("Coordinate grid is scaled, grouped and finite; invalid ranges are rejected",()=>{
@@ -41,4 +41,23 @@ test("Any relation card can grow multiple independent bound branches without mov
   for(const card of [b,e])assert.ok(card.x>=0&&card.y>=0&&card.x+card.w<=d.width&&card.y+card.h<=d.height);
   const old={...first,relationNode:undefined};
   assert.ok(relationCard(old,items));assert.equal(relationCard({...old,locked:true},items),false);
+});
+
+test("Ordinary labelled forms can become a connected diagram; directed feedback preserves both cards",()=>{
+  const d=blank(),a=item("shape",{html:"A",x:60,y:70,w:180,h:80}),b=item("shape",{html:"B",x:450,y:70,w:180,h:80});
+  assert.equal(relationCard(a,[a,b]),false);
+  assert.equal(canStartRelation(a,[a,b]),true);
+  assert.equal(canStartRelation({...a,html:"<p>&nbsp;</p>"},[a,b]),false);
+  const old=JSON.stringify([a,b]);
+  const edge=connectRelation(d,[a,b],a,b);
+  assert.deepEqual(edge.connection!.ends.map(e=>e.target),[a.id,b.id]);
+  assert.ok(relationCard(a,[a,b,edge])&&validConnection(edge.connection!));
+  const reverse=connectRelation(d,[a,b,edge],b,a);
+  assert.deepEqual(reverse.connection!.ends.map(e=>e.target),[b.id,a.id]);
+  assert.notDeepEqual(reverse.connection!.ends[0].anchor,edge.connection!.ends[1].anchor);
+  assert.equal(JSON.stringify([a,b]),old);
+  assert.throws(()=>connectRelation(d,[a,b,edge],a,b),/bereits vorhanden/);
+  assert.throws(()=>connectRelation(d,[a,b],a,a),/unterschiedliche/);
+  assert.throws(()=>connectRelation(d,[a,b],a,{...b,locked:true}),/bearbeitbare/);
+  assert.ok(extendRelation(d,[a,b],a)[1].relationNode);
 });

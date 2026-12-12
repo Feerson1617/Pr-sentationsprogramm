@@ -8,6 +8,9 @@ import {
   Redo2,
 } from "lucide-react";
 import { IconButton } from "./ui";
+import {useContext,useState} from "react";
+import {PersonalColors} from "./personal-colors";
+import {designDefaults} from "./design";
 import type { BoardTool } from "./board";
 const tools = [
   ["select", "Auswählen", MousePointer2],
@@ -33,6 +36,7 @@ export function BoardPalette({
   undo,
   hasUndo,
   hasRedo,
+  designColors=designDefaults.palette,
 }: {
   tool: BoardTool;
   choose: (t: BoardTool) => void;
@@ -43,7 +47,10 @@ export function BoardPalette({
   undo: (redo?: boolean) => void;
   hasUndo: boolean;
   hasRedo: boolean;
+  designColors?:string[];
 }) {
+  const personal=useContext(PersonalColors),[more,setMore]=useState(false);
+  const extra=[...new Set([...personal.slice(0,3),...designColors])].filter(c=>/^#[0-9a-f]{6}$/i.test(c)&&!colors.some(([,v])=>v===c)).slice(0,11);
   return (
     <div className="board-palette" role="toolbar" aria-label="Tafelwerkzeuge">
       <div>
@@ -96,6 +103,7 @@ export function BoardPalette({
             value={color}
             onChange={(e) => setColor(e.target.value)}
           />
+          {extra.length>0&&<button type="button" className="board-more-colors" title="Präsentationsfarben und persönliche Farben" aria-expanded={more} onClick={()=>setMore(v=>!v)}>···</button>}
           {[1, 2, 3].map((n) => (
             <button
               key={n}
@@ -109,6 +117,7 @@ export function BoardPalette({
           ))}
         </div>
       )}
+      {more&&(tool==="pen"||tool==="marker")&&<div>{extra.map(value=><button type="button" key={value} title={"Stiftfarbe "+value} aria-label={"Stiftfarbe "+value} aria-pressed={color===value} className="ink-swatch" onClick={()=>setColor(value,true)}><span style={{background:value}}/></button>)}</div>}
     </div>
   );
 }
