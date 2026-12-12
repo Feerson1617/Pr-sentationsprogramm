@@ -27,3 +27,7 @@ Live-Modus: keine Eigenschaften-Seitenleiste, Einfügen bleibt Einfügen. Timern
 ## Konsolidierungsrevision (12.12.2026)
 
 Der neue vom Nutzer ausdrücklich beauftragte begrenzte Revisionsumfang ist auf `revision/folio-konsolidierung-chatgpt` umgesetzt bzw. zur nativen Fertigstellung vorbereitet. Die verbindliche Übergabe samt offenen Aufgaben und Prüfbedingungen steht in [docs/Revision-Konsolidierung.md](docs/Revision-Konsolidierung.md). Die Freigabe-, Datenschutz-, Datenbestands- und SCORM-Regeln oben gelten unverändert; die ältere Beschränkung auf eine einzige neue Timerbeschriftung gehört zum vorherigen Qualitätsauftrag. Keine zusätzlichen Funktionen außerhalb der Konsolidierung.
+
+## Zweiter Feinschliff (12.12.2026)
+
+Der vom Nutzer beauftragte Feinschliff A–F liegt auf `revision/folio-feinschliff-chatgpt` und baut auf 119db317 auf. Verbindliche Übergabe: [docs/Revision-Feinschliff.md](docs/Revision-Feinschliff.md). Native Fertigstellung und Abnahme bleiben erforderlich. Die reguläre Freigabe, alte Entwicklungsstände, persönliche Daten sowie alle obigen Sicherheits-, Usability- und SCORM-Regeln bleiben geschützt. Keine Veröffentlichung oder Zusammenführung ohne gesonderte Zustimmung.
