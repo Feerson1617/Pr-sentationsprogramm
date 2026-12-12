@@ -1954,7 +1954,7 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .value-legend{display:flex;flex-direction:column}
 .value-legend-head{flex:none}
 .value-legend-rows{min-height:0;overflow:auto;overscroll-behavior:contain}
-.value-legend-dot,.value-legend-more{width:calc(26 * var(--screen-pixel,1px));height:calc(26 * var(--screen-pixel,1px));flex:none}
+.value-legend-dot,.value-legend-more{width:max(28px,calc(26 * var(--screen-pixel,1px)));height:max(28px,calc(26 * var(--screen-pixel,1px)));flex:none}
 .value-legend-dot,.value-legend-more{display:flex;align-items:center;justify-content:center}
 .value-legend-dot{border:0;background:transparent}
 .value-legend-dot span{display:grid;place-items:center;width:78%;height:78%;background:var(--group-color);border:1px solid #526257;border-radius:50%}

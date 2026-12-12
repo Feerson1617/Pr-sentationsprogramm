@@ -90,3 +90,19 @@ test("Axis selection uses actual nearest axis, including points near the origin 
   assert.deepEqual(pickValueAxis(w,h,{x:g.cx,y:g.cy},hit,"x"),{axis:"x",value:0});
   assert.equal(pickValueAxis(w,h,{x:g.cx+100,y:g.cy+100},hit),undefined);
 });
+test("Numbered controls clear the true contours of twelve identical or nearly coincident groups",()=>{
+  for(const [w,h,diameter] of [[953.6,669.6,62.5],[953.6,669.6,32],[760,610,44]]){
+    for(const delta of [0,.02]){
+      let plan=emptyValueSquare();
+      for(let n=0;n<12;n++)plan=changeValueSquare(plan,{type:"add",x:.61,y:.66-(n===11?delta:0)});
+      const points=valueControlPositions(w,h,plan.positions,diameter);
+      for(const point of points.values())for(const p of plan.positions){
+        const q=valueGeometry(w,h,p);
+        const dx=Math.max(q.cx-point.x,0,point.x-q.x);
+        const dy=Math.max(q.y-point.y,0,point.y-q.cy);
+        const distance=Math.min(Math.hypot(dx,point.y-q.y),Math.hypot(dy,point.x-q.x));
+        assert.ok(distance>=diameter*.41+Math.min(w,h)*.0085,JSON.stringify({w,h,diameter,point,distance}));
+      }
+    }
+  }
+});

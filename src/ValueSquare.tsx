@@ -34,6 +34,9 @@ type AxisPick={axis:ValueCoordinate;value:number};
 type Correction={id:number;axis:ValueCoordinate};
 export function ValueSquareArt({it,plan,active,interactive=false,pending,correction,axisTap,keyboard,keyboardMove,plusPoints,axisHit=0}:{it:Item;plan:ValueData;active?:number;interactive?:boolean;pending?:AxisPick;correction?:Correction;axisTap?:(axis:ValueCoordinate,value:number)=>void;keyboard?:{x:number;y:number};keyboardMove?:(axis:ValueCoordinate,delta:number)=>void;axisHit?:number;plusPoints?:Map<number,{x:number;y:number}>}){
   const token=useId().replace(/[^a-zA-Z0-9_-]/g,""),svg=useRef<SVGSVGElement>(null);
+  // Chromium truncates click coordinates to whole CSS pixels. Keep the
+  // associated pointer sample, but commit only on a completed click.
+  const release=useRef<{x:number;y:number}|null>(null);
   const {w,h}=it,g=valueLayout(w,h),{f,boxes}=labels(w,h),stroke=Math.max(2,Math.min(w,h)*.0085),r=stroke*1.15;
   const markerPoints=useMemo(()=>plusPoints??valueControlPositions(w,h,plan.positions,stroke*5),[plusPoints,w,h,plan.positions,stroke]);
   const ordered=[...plan.positions].sort((a,b)=>Number(a.id===active)-Number(b.id===active));
@@ -48,9 +51,12 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
   const emphasis=(members:ValuePosition[],fade=.38)=>active!==undefined&&!members.some(p=>p.id===active)?fade:1;
   const membersText=(members:ValuePosition[])=>members.map(p=>p.id).join(" ");
   const at=(e:React.MouseEvent<SVGRectElement>,axis:ValueCoordinate)=>{
+    const sample=release.current;release.current=null;
     if(!interactive||!axisTap||e.ctrlKey||e.button!==0)return;
     const transform=svg.current?.getScreenCTM();if(!transform)return;
-    const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(transform.inverse());
+    const point=sample&&e.detail>0&&Math.abs(sample.x-e.clientX)<1&&Math.abs(sample.y-e.clientY)<1
+      ?sample:{x:e.clientX,y:e.clientY};
+    const pt=new DOMPoint(point.x,point.y).matrixTransform(transform.inverse());
     const scale=Math.max(.05,Math.hypot(transform.a,transform.b));
     const pick=pickValueAxis(w,h,pt,hit,correction?.axis??(pending?.axis==="x"?"y":pending?.axis==="y"?"x":axis),.75/scale);
     if(pick)axisTap(pick.axis,pick.value);
@@ -116,7 +122,9 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
       return <rect key={axis} data-value-axis={axis} role="button" tabIndex={0} aria-label={(axis==="x"?"X":"Y")+"-Achse · Punkt setzen"} className="value-axis-hit"
         x={axis==="x"?g.left-hit/2:g.cx-hit/2} y={axis==="x"?g.cy-hit/2:g.top-hit/2}
         width={axis==="x"?g.span*2+hit:hit} height={axis==="x"?hit:g.span*2+hit}
-        fill="transparent" onPointerDown={stop} onDoubleClick={stop} onClick={e=>{stop(e);at(e,axis);}}
+        fill="transparent" onPointerDown={e=>{release.current=null;stop(e);}}
+        onPointerUp={e=>{if(e.isPrimary&&e.button===0)release.current={x:e.clientX,y:e.clientY};}}
+        onDoubleClick={stop} onClick={e=>{stop(e);at(e,axis);}}
         onKeyDown={e=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter"," "].includes(e.key)){e.preventDefault();stop(e);if(e.key==="Enter"||e.key===" ")axisTap?.(axis,keyboard?.[axis]??0);else keyboardMove?.(axis,e.key==="ArrowLeft"||e.key==="ArrowDown"?-.1:.1);}}}/>;
     })}
     {interactive&&keyboard&&<g stroke="#2864b5" strokeWidth={stroke*.5} fill="none" pointerEvents="none"><circle cx={g.cx+keyboard.x*g.span} cy={g.cy} r={r*1.5}/><circle cx={g.cx} cy={g.cy-keyboard.y*g.span} r={r*1.5}/></g>}
@@ -157,7 +165,7 @@ export function ValueSquareWidget({it,controls}:Props){
     window.addEventListener("keydown",esc,true);return()=>window.removeEventListener("keydown",esc,true);
   },[interactive,pending,correction,keyboard]);
   const targetSize=controls?.screenScale?(controls.large?50:44)/Math.max(.05,controls.screenScale):diameter;
-  const size=Math.max(12,Math.min(targetSize,Math.min(it.w,it.h)/5));
+  const size=Math.max(12,Math.min(Math.max(32,targetSize),Math.min(it.w,it.h)/5));
   const points=useMemo(()=>interactive?valueControlPositions(it.w,it.h,plan.positions,size):undefined,[interactive,it.w,it.h,plan.positions,size]);
   function commit(action:ValueAction){controls?.commit(it.id,action);}
   function tap(axis:ValueCoordinate,value:number){
@@ -167,7 +175,9 @@ export function ValueSquareWidget({it,controls}:Props){
       commit({type:"correct",id:correction.id,axis,value});setCorrection(undefined);setKeyboard(undefined);return;
     }
     if(plan.positions.length>=valueLimit)return;
-    if(!pending||pending.axis===axis){setPending({axis,value});return;}
+    // At the origin either coordinate can be zero. Let the next tap
+    // determine the other axis, independent of SVG drawing order.
+    if(!pending||(pending.axis===axis&&pending.value!==0)){setPending({axis,value});return;}
     commit({type:"add",x:axis==="x"?value:pending.value,y:axis==="y"?value:pending.value});
     setPending(undefined);setKeyboard(undefined);controls.select(it.id,0);
   }
@@ -176,7 +186,7 @@ export function ValueSquareWidget({it,controls}:Props){
     <ValueSquareArt it={it} plan={plan} active={active} interactive={interactive} pending={pending} correction={correction} axisTap={tap} keyboard={keyboard} keyboardMove={(axis,delta)=>setKeyboard(old=>({x:old?.x??0,y:old?.y??0,[axis]:normalizedCoordinate((old?.[axis]??0)+delta)}))} plusPoints={points} axisHit={size*.88}/>
     {interactive&&valueAxes.map(axis=>{const b=boxes[axis];return <InlineName key={axis} value={plan.axes[axis]} label={axisName[axis]} placeholder={axisName[axis]} style={{left:b.x,top:b.y,width:b.w,height:b.h,fontSize:fittedText(plan.axes[axis]||axisName[axis],b.w-4,f)}} change={text=>commit({type:"axis",axis,text})}/>;})}
     {interactive&&plan.positions.map(p=>{const pos=points!.get(p.id)!;return <button key={p.id} type="button" data-value-plus={p.id} className="value-plus" title={p.name+" · Farbe und Schraffierung"} aria-label={p.name+" einstellen"} style={{left:pos.x,top:pos.y,color:p.color,width:size,height:size,zIndex:active===p.id?4:2}} onPointerDown={stop} onDoubleClick={stop} onClick={e=>{stop(e);if(active!==p.id)controls!.select(it.id,p.id);setMenu({id:p.id,anchor:e.currentTarget});}}><span style={{borderColor:contrastOnWhite(p.color)<3?"#34423b":p.color,color:"#24332b",fontSize:size*.29,boxShadow:contrastOnWhite(p.color)<3?"inset 0 0 0 3px "+p.color:undefined}}>{p.id}<Plus/></span></button>;})}
-    {interactive&&<div className="value-instruction" style={{fontSize:Math.max(8,Math.min(it.w,it.h)*.025)}} role="status">{correction?"Neue Position auf der "+correction.axis.toUpperCase()+"-Achse antippen":pending?"Jetzt "+(pending.axis==="x"?"Y":"X")+"-Achse antippen":plan.positions.length===valueLimit?"Zwölf Gruppen erfasst":"Je einen Punkt auf X- und Y-Achse antippen"}{(pending||correction)&&<button type="button" onPointerDown={stop} onClick={()=>{setPending(undefined);setCorrection(undefined);}}>Abbrechen</button>}</div>}
+    {interactive&&<div className="value-instruction" style={{fontSize:Math.max(8,Math.min(it.w,it.h)*.025)}} role="status">{correction?"Neue Position auf der "+correction.axis.toUpperCase()+"-Achse antippen":pending?.value===0?"Jetzt zweiten Achsenpunkt antippen":pending?"Jetzt "+(pending.axis==="x"?"Y":"X")+"-Achse antippen":plan.positions.length===valueLimit?"Zwölf Gruppen erfasst":"Je einen Punkt auf X- und Y-Achse antippen"}{(pending||correction)&&<button type="button" onPointerDown={stop} onClick={()=>{setPending(undefined);setCorrection(undefined);}}>Abbrechen</button>}</div>}
     {interactive&&menu&&group&&<GroupOptions group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={commit} correct={axis=>{setPending(undefined);setCorrection({id:group.id,axis});}}/>}
   </div>;
 }
@@ -200,7 +210,7 @@ export function ValueLegendWidget({it,board,controls}:Props&{board?:Item}){
   const plan=board?.valueSquare,interactive=!!controls&&!!plan&&!it.locked&&!board?.locked;
   const active=controls?.active?.board===board?.id?plan?.positions.find(p=>p.id===controls?.active?.group)?.id:undefined;
   const count=plan?.positions.length??0,row=it.h/(Math.max(1,count)+1.55),f=Math.max(4,Math.min(row*.58,it.w*.075));
-  const controlWidth=(controls?.large?44:26)/Math.max(.05,controls?.screenScale??1);
+  const controlWidth=Math.max(28,(controls?.large?44:26)/Math.max(.05,controls?.screenScale??1));
   const nameWidth=Math.max(1,it.w-2*controlWidth-24);
   const [menu,setMenu]=useState<{id:number;anchor:HTMLElement}|null>(null);
   const group=plan?.positions.find(p=>p.id===menu?.id);

@@ -178,6 +178,10 @@ export function pickValueAxis(w:number,h:number,point:ValuePoint,hit:number,pref
 export function valueControlPositions(w:number,h:number,positions:ValuePosition[],diameter:number){
   const r=diameter/2,layout=valueLayout(w,h),result=new Map<number,ValuePoint>();
   const corners=positions.map(p=>valueGeometry(w,h,p));
+  // Buttons may move, but the measured contours must stay visible. A
+  // coincident group adds no new obstacle, irrespective of its color.
+  const tracks=[...new Map(corners.map(q=>[q.x+":"+q.y,q])).values()];
+  const clearance=r*.82+Math.max(2,Math.min(w,h)*.0085);
   const axisHalf=Math.max(Math.min(w,h)*.039, r*.88);
   const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
   for(const [index,p] of positions.entries()){
@@ -201,8 +205,17 @@ export function valueControlPositions(w:number,h:number,positions:ValuePosition[
       const axisOverlap=Math.max(0,r+axisHalf-Math.min(dx,dy));
       let overlap=0;
       for(const q of otherPoints)overlap+=Math.max(0,diameter+2-Math.hypot(c.x-q.x,c.y-q.y));
-      for(const q of corners)overlap+=Math.max(0,r+Math.min(w,h)*.017-Math.hypot(c.x-q.x,c.y-q.y));
-      const cost=1000*(overlap+axisOverlap+(touchesLabel?r:0))+Math.hypot(c.x-corner.x,c.y-corner.y);
+      let intrusion=0;
+      for(const q of tracks){
+        const x=Math.abs(c.x-q.x),y=Math.abs(c.y-q.y);
+        overlap+=Math.max(0,r+Math.min(w,h)*.017-Math.hypot(x,y));
+        if(x<clearance||y<clearance){
+          const dX=Math.max(q.rect.x-c.x,0,c.x-q.rect.x-q.rect.w);
+          const dY=Math.max(q.rect.y-c.y,0,c.y-q.rect.y-q.rect.h);
+          intrusion=Math.max(intrusion,clearance-Math.min(Math.hypot(x,dY),Math.hypot(y,dX)));
+        }
+      }
+      const cost=1000*(overlap+axisOverlap+(touchesLabel?r:0))+50*intrusion+Math.hypot(c.x-corner.x,c.y-corner.y);
       if(cost<lowest){lowest=cost;best=c;}
     }
     result.set(p.id,best);

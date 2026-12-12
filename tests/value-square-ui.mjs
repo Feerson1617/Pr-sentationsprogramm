@@ -11,6 +11,8 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   assert.equal(await group.count(),1);
   assert.equal(await group.getAttribute("open"),null);
   await group.locator("summary").click();
+  assert.equal(await group.locator(".method-choice").count(),1);
+  await shot("Methodenkoffer-Live");
   await group.getByTitle("Wertequadrat einfügen",{exact:true}).click();
   await board.waitFor();
   await legend.waitFor();
@@ -44,16 +46,18 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   assert.equal(await board.locator("[data-value-group]").count(),0);
   // Four quadrants, origin and the actual nearest axis in the overlapping
   // hit rectangles. Each completed pair is one independent edit.
-  const cases=[[-.8,.6],[.7,-.54],[-.65,-.42],[.54,.8],[0,0],[.04,.04],[-.04,-.04]];
+  const cases=[[-.8,.6],[.7,-.54],[-.65,-.42],[.54,.8],[0,0],[.04,.04],[-.04,-.04],[0,.32],[.36,0]];
   for(const [n,[x,y]] of cases.entries()){
-    if(n===5){await axis("y",y);await axis("x",x);}
+    if(n===5||n===8){await axis("y",y);await axis("x",x);}
     else{await axis("x",x);await axis(y===0?"x":"y",y);}
     const row=board.locator('[data-value-group="'+(n+1)+'"]');
     await row.waitFor({state:"attached"});
     if(x!==0||y!==0)assert.ok(await board.locator('[data-value-segment][data-value-members~="'+(n+1)+'"] path[data-value-contour]').count()>0);
-    assert.ok(Math.abs(Number(await row.getAttribute("data-value-x"))-x)<=.01,"X axis selection");
-    assert.ok(Math.abs(Number(await row.getAttribute("data-value-y"))-y)<=.01,"Y axis selection");
+    const tolerance=x===0&&y===0?0:.01;
+    assert.ok(Math.abs(Number(await row.getAttribute("data-value-x"))-x)<=tolerance,"X axis selection");
+    assert.ok(Math.abs(Number(await row.getAttribute("data-value-y"))-y)<=tolerance,"Y axis selection");
   }
+  await shot("Wertequadrat-Ursprung");
   assert.equal(await board.locator("[data-value-group]").count(),cases.length);
   for(let n=0;n<cases.length;n++)await nav.getByTitle("Rückgängig",{exact:true}).click();
   assert.equal(await board.locator("[data-value-group]").count(),0);
@@ -118,6 +122,26 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
     assert.equal(await hatches(n).count(),0);
   }
   assert.equal(await legend.locator("[data-value-legend-row]").count(),12);
+  const all=legend.getByRole("button",{name:"Schraffierung aller Gruppen",exact:true});
+  const geometry=()=>board.evaluate(el=>Array.from(el.querySelectorAll("[data-value-segment],[data-value-markers]"),node=>
+    [node.getAttribute("data-value-members")??node.getAttribute("data-value-markers"),
+     node.querySelector("[data-value-contour]")?.getAttribute("d"),
+     node.querySelector("circle")?.getAttribute("cx"),node.querySelector("circle")?.getAttribute("cy")].join(":")).sort());
+  const identical=await geometry();
+  assert.equal(identical.length,5,"12 identische Positionen ergeben zwei Strecken und drei Punkte");
+  await assertExactContours();
+  await all.click();
+  assert.equal(await board.locator("[data-value-hatch]").count(),1);
+  assert.deepEqual(await geometry(),identical);
+  await shot("Wertequadrat-Identisch-Schraffur");
+  await all.click();
+  assert.equal(await board.locator("[data-value-hatch]").count(),0);
+  assert.deepEqual(await geometry(),identical);
+  await shot("Wertequadrat-Identisch-Ohne");
+  await dot.click();
+  assert.deepEqual(await geometry(),identical);
+  await shot("Wertequadrat-Identisch-Hervorgehoben");
+  await dot.click();
   const large=nav.getByTitle("Große Bedienflächen",{exact:true});
   if(await large.isVisible())await large.click();
   const marker=await dot.locator("span").boundingBox();
@@ -160,8 +184,9 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   const lastDot=legend.locator('[data-value-legend-row="12"] .value-legend-dot');
   if(await lastDot.getAttribute("aria-pressed")==="true")await lastDot.click();
 
-  const all=legend.getByRole("button",{name:"Schraffierung aller Gruppen",exact:true});
+  const near=await geometry();
   await all.click();
+  assert.deepEqual(await geometry(),near);
   assert.equal(await board.locator("[data-value-hatch]").count(),2,"Elf identische und eine etwas abweichende Fläche werden als zwei disjunkte Schraffurregionen gezeichnet");
   for(let n=1;n<=12;n++)assert.ok(await hatches(n).count()>0);
   await assertExactContours();
@@ -170,6 +195,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   await dot.click();
   assert.equal(await dot.getAttribute("aria-pressed"),"true");
+  assert.deepEqual(await geometry(),near);
   await assertExactContours();
   assert.ok(await contours(1).locator('path[data-value-contour][stroke="#b28705"]').count()>0);
   await shot("Wertequadrat-Hervorgehoben");
@@ -180,6 +206,32 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   for(let n=1;n<=12;n++)assert.ok(await hatches(n).count()>0);
   await assertExactContours();
   await all.click();
+  assert.equal(await board.locator("[data-value-hatch]").count(),0);
+  // Twelve distinct but close coordinates. Each correction is an actual
+  // group action; undo the series to preserve the export fixture below.
+  for(let n=1;n<=12;n++){
+    await paper.locator('[data-value-plus="'+n+'"]').click();
+    await settings.getByRole("button",{name:"X-Position korrigieren"}).click();
+    const x=.61+(n<=6?n-7:n-6)*.01;
+    await axis("x",x);
+    await position(n).locator("line").waitFor({state:"attached"});
+    assert.ok(Math.abs(Number(await position(n).getAttribute("data-value-x"))-x)<.006);
+  }
+  if(await lastDot.getAttribute("aria-pressed")==="true")await lastDot.click();
+  await assertExactContours();
+  const cluster=await geometry();
+  assert.equal(new Set(await board.locator("[data-value-group]").evaluateAll(ns=>ns.map(n=>n.dataset.valueX))).size,12);
+  await shot("Wertequadrat-Nah-Ohne");
+  await all.click();
+  assert.deepEqual(await geometry(),cluster);
+  await shot("Wertequadrat-Nah-Schraffur");
+  await dot.click();
+  assert.deepEqual(await geometry(),cluster);
+  await assertExactContours();
+  await shot("Wertequadrat-Nah-Hervorgehoben");
+  await dot.click();
+  for(let i=0;i<13;i++)await nav.getByTitle("Rückgängig",{exact:true}).click();
+  assert.deepEqual(await geometry(),near);
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   await nav.getByTitle("Zur Folie wechseln",{exact:true}).click();
   let picker=page.getByRole("dialog",{name:"Zur Folie wechseln",exact:true});

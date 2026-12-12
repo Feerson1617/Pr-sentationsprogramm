@@ -24,6 +24,8 @@ try{
   await page.locator('[data-mode="editor"]').waitFor();
   await page.evaluate(()=>document.fonts.ready);
   const methods=page.locator('.method-koffer[data-insert-group="methods"]');
+  if(await page.getByTitle("Seitenleiste einblenden",{exact:true}).isVisible())
+    await page.getByTitle("Seitenleiste einblenden",{exact:true}).click();
   await methods.waitFor();
   assert.equal(await methods.getAttribute("open"),null);
   assert.equal(await page.locator(".live-primary-tools button.tool").count(),6);
