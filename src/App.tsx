@@ -21,7 +21,7 @@ import {
   type Chart,
   type ChartType,
 } from "./chart";
-import { ChartLine } from "lucide-react";
+import { ChartLine, BriefcaseBusiness } from "lucide-react";
 import { Floating } from "./Floating";
 import { readabilityIssues } from "./readability";
 import { projectionHints } from "./projection-hints";
@@ -2134,11 +2134,22 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([obj.id]);
     }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
   }
+  function insertValueSquare(){
+    try{
+      const board=item("valueSquare",{x:doc.width*.235,y:doc.height*.035,w:doc.width*.745,h:doc.height*.93});
+      const legend=item("valueLegend",{valueSource:board.id,x:doc.width*.022,y:doc.height*.045,w:doc.width*.205,h:Math.min(doc.height*.15,108)});
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);if(d.id!==doc.id||!target)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(board,legend);
+      });
+      st.clear();if(liveMode)setTools(false);
+    }catch(error){reportImport(error,"Wertequadrat konnte nicht eingefügt werden.");}
+  }
   async function insertBoardTemplate(){
     const check=importGuard(),slideId=s.id,docId=doc.id;
     try{
       const answer=await ask("Tafelbausteine","Weiter",[{name:"kind",label:"Baustein",initial:"coordinates",options:[
-        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},{value:"values",label:"Wertequadrat"},
+        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},
       ]}]);
       if(!answer)return;
       let objects:Item[];
@@ -2158,18 +2169,13 @@ export function App({ initial }: { initial: Workspace }) {
         ]);if(!v)return;
         const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
         objects=timeBoard(doc,num("start"),num("end"),num("ticks"),v.label);
-      }else if(answer.kind==="values"){
-        const board=item("valueSquare",{x:doc.width*.235,y:doc.height*.035,w:doc.width*.745,h:doc.height*.93});
-        const legend=item("valueLegend",{valueSource:board.id,x:doc.width*.022,y:doc.height*.045,w:doc.width*.205,h:Math.min(doc.height*.15,108)});
-        objects=[board,legend];
       }else objects=relationBoard(doc);
       check();
       st.change(d=>{
         const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
         target.items.push(...objects);
       });
-      if(answer.kind==="values"){st.clear();if(liveMode)setTools(false);}
-      else st.selectIds(objects.map(obj=>obj.id));
+      st.selectIds(objects.map(obj=>obj.id));
     }catch(e){reportImport(e);}
   }
   const mediaInput = useRef<HTMLInputElement>(null);
@@ -2414,6 +2420,15 @@ export function App({ initial }: { initial: Workspace }) {
       {(window.folioDesktop?.apps||window.folioDesktop?.generateQR)&&<div className="insert-tools">{insert_app}{insert_qr}</div>}
     </>
   );
+  const methodKoffer=(<details className="live-tool-group method-koffer" data-insert-group="methods">
+    <summary><BriefcaseBusiness aria-hidden/><span>Methodenkoffer</span></summary>
+    <div className="method-choices">
+      <button type="button" className="method-choice" title="Wertequadrat einfügen" onClick={insertValueSquare}>
+        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M3 16H29 M16 3V29" stroke="currentColor" fill="none" strokeWidth="1.4"/><path d="M7 16V7H16 M16 25H25V16" stroke="#2864b5" strokeWidth="2.5" strokeLinejoin="round" fill="none"/><circle cx="7" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="7" r="1.6" fill="#2864b5"/><circle cx="25" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="25" r="1.6" fill="#2864b5"/></svg>
+        <span><strong>Wertequadrat</strong><small>Positionen vergleichen</small></span><Plus aria-hidden/>
+      </button>
+    </div>
+  </details>);
   const toolBar=(
     <div className={"live-tool-groups unified-insert"+(compactInsert?" compact-insert":"")} role="toolbar" aria-label="Element einfügen">
       <div className="insert-tools live-primary-tools">
@@ -2427,6 +2442,7 @@ export function App({ initial }: { initial: Workspace }) {
           </Floating>}
         </div>
       </div>
+      {methodKoffer}
       {compactInsert?<details key={it.id} className="editor-extra-insert" data-insert-group="extra"><summary>Weitere Werkzeuge</summary><div className="editor-extra-content">{moreInsert}</div></details>:moreInsert}
     </div>
   );

@@ -23,6 +23,14 @@ try{
   await page.goto("http://127.0.0.1:"+port);
   await page.locator('[data-mode="editor"]').waitFor();
   await page.evaluate(()=>document.fonts.ready);
+  const methods=page.locator('.method-koffer[data-insert-group="methods"]');
+  await methods.waitFor();
+  assert.equal(await methods.getAttribute("open"),null);
+  assert.equal(await page.locator(".live-primary-tools button.tool").count(),6);
+  await methods.locator("summary").click();
+  await methods.getByTitle("Wertequadrat einfügen",{exact:true}).waitFor();
+  await methods.locator("summary").click();
+  assert.equal(await methods.getAttribute("open"),null);
   await page.getByRole("button",{name:"Live präsentieren",exact:true}).click();
   const nav=page.locator(".live-navigation");
   await nav.getByTitle("Werkzeuge einblenden",{exact:true}).click();

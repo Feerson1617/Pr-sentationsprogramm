@@ -4,7 +4,7 @@ import {PersonalColors} from "./personal-colors";
 import {contrastOnWhite} from "./chart";
 import {Floating} from "./Floating";
 import type {Item} from "./model";
-import {valueAxes,valueColors,valueLimit,valueLayout,valueGeometry,valueControlPositions,valuePattern,coincidentOffset,normalizedCoordinate,valueText,type ValueAction,type ValueAxis,type ValueCoordinate,type ValuePosition,type ValueSquare as ValueData} from "./value-square";
+import {valueAxes,valueColors,valueLimit,valueLayout,valueGeometry,valueControlPositions,valueSegments,valueSegmentPath,valueMarkers,valueHatchRegions,hatchRegionPath,pickValueAxis,normalizedCoordinate,valueText,type ValueAction,type ValueAxis,type ValueCoordinate,type ValuePosition,type ValueSquare as ValueData} from "./value-square";
 
 export type ValueControls={screenScale?:number;large?:boolean;active?:{board:string;group:number};select:(board:string,group:number)=>void;commit:(board:string,action:ValueAction)=>void};
 type Props={it:Item;controls?:ValueControls};
@@ -37,51 +37,80 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
   const {w,h}=it,g=valueLayout(w,h),{f,boxes}=labels(w,h),stroke=Math.max(2,Math.min(w,h)*.0085),r=stroke*1.15;
   const markerPoints=useMemo(()=>plusPoints??valueControlPositions(w,h,plan.positions,stroke*5),[plusPoints,w,h,plan.positions,stroke]);
   const ordered=[...plan.positions].sort((a,b)=>Number(a.id===active)-Number(b.id===active));
+  const segments=useMemo(()=>valueSegments(plan.positions),[plan.positions]);
+  const markers=useMemo(()=>valueMarkers(plan.positions),[plan.positions]);
+  const regions=useMemo(()=>valueHatchRegions(plan.positions),[plan.positions]);
+  const selected=plan.positions.find(p=>p.id===active);
+  const hit=Math.max(axisHit,stroke*4,Math.min(g.span*.24,Math.min(w,h)*.078));
+  const paintColors=(members:ValuePosition[])=>selected&&members.some(p=>p.id===active)?[selected.color]:[...new Set(members.map(p=>p.color))];
+  const emphasis=(members:ValuePosition[],fade=.38)=>active!==undefined&&!members.some(p=>p.id===active)?fade:1;
+  const membersText=(members:ValuePosition[])=>members.map(p=>p.id).join(" ");
   const at=(e:React.MouseEvent<SVGRectElement>,axis:ValueCoordinate)=>{
     if(!interactive||!axisTap||e.ctrlKey||e.button!==0)return;
     const transform=svg.current?.getScreenCTM();if(!transform)return;
     const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(transform.inverse());
-    const near=Math.abs(pt.x-g.cx)<stroke*3&&Math.abs(pt.y-g.cy)<stroke*3;
-    const selected=near?(correction?.axis??(pending?.axis==="x"?"y":"x")):axis;
-    axisTap(selected,normalizedCoordinate(selected==="x"?(pt.x-g.cx)/g.span:(g.cy-pt.y)/g.span));
+    const scale=Math.max(.05,Math.hypot(transform.a,transform.b));
+    const pick=pickValueAxis(w,h,pt,hit,correction?.axis??(pending?.axis==="x"?"y":pending?.axis==="y"?"x":axis),.75/scale);
+    if(pick)axisTap(pick.axis,pick.value);
   };
   return <svg ref={svg} xmlns="http://www.w3.org/2000/svg" width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label="Wertequadrat" data-value-board={it.id} fontFamily={it.font??"DM Sans, sans-serif"}>
     <rect width={w} height={h} rx={Math.min(8,stroke)} fill="#fffdf8"/>
-    <defs>{ordered.map(p=>{
-      const pattern=valuePattern(p.id),space=pattern.space*Math.max(.35,stroke/4);
-      return <pattern key={p.id} id={token+"h"+p.id} patternUnits="userSpaceOnUse" width={space} height={space} patternTransform={"rotate("+pattern.angle+")"}>
-        <path d={`M0 0 V${space}`} stroke={p.color} strokeWidth={stroke*.28} strokeDasharray={pattern.dash||undefined} opacity=".68"/>
+    <defs>{regions.map((region,i)=>{
+      const colors=paintColors(region.members),pitch=Math.max(5,stroke*2.7),height=pitch;
+      return <pattern key={membersText(region.members)} id={token+"h"+i} patternUnits="userSpaceOnUse" width={pitch*colors.length} height={height} patternTransform="rotate(45)">
+        {colors.map((color,n)=><g key={color}>
+          {contrastOnWhite(color)<3&&<path d={`M${(n+.5)*pitch} 0 V${height}`} stroke="#34423b" strokeWidth={stroke*.4}/>}
+          <path d={`M${(n+.5)*pitch} 0 V${height}`} stroke={color} strokeWidth={stroke*.27}/>
+        </g>)}
       </pattern>;
     })}</defs>
-    {ordered.filter(p=>p.hatch).map(p=>{const b=valueGeometry(w,h,p).rect;return <rect key={p.id} data-value-hatch={p.id} x={b.x} y={b.y} width={b.w} height={b.h} fill={`url(#${token}h${p.id})`} opacity={active!==undefined&&active!==p.id ? .35 : 1}/>;})}
+    {regions.map((region,i)=><path key={membersText(region.members)} data-value-hatch={membersText(region.members)}
+      data-value-members={membersText(region.members)} d={hatchRegionPath(w,h,region)} fill={`url(#${token}h${i})`}
+      opacity={.72*emphasis(region.members,.3)} pointerEvents="none"/>)}
     <g stroke="#3a433b" strokeWidth={stroke*.48} fill="none">
       <path d={`M${g.left} ${g.cy} H${g.right} M${g.cx} ${g.top} V${g.bottom}`}/>
       {Array.from({length:11},(_,i)=>i-5).filter(i=>i!==0).map(i=><path key={i} stroke="#788379" strokeWidth={stroke*.22} d={`M${g.cx+i*g.span/5} ${g.cy-stroke} v${stroke*2} M${g.cx-stroke} ${g.cy+i*g.span/5} h${stroke*2}`}/>)}
     </g>
     {ordered.map(p=>{
       const q=valueGeometry(w,h,p),anchor=markerPoints.get(p.id);
-      return anchor&&<line key={p.id} x1={q.x} y1={q.y} x2={anchor.x} y2={anchor.y} stroke="#65736b" strokeWidth={Math.max(1,stroke*.25)}/>;
-    })}
-    {ordered.map(p=>{
-      const q=valueGeometry(w,h,p),limit=(v:number,available:number)=>Math.sign(v)*Math.min(Math.abs(v),available*.35),ox=p.x===0||p.y===0?0:limit(coincidentOffset(plan.positions,p,"x",stroke*1.5,g.span),Math.abs(q.x-q.cx)),oy=p.x===0||p.y===0?0:limit(coincidentOffset(plan.positions,p,"y",stroke*1.5,g.span),Math.abs(q.y-q.cy));
-      const width=active===p.id?stroke*1.35:stroke;
-      const path=`M${q.x} ${q.cy} L${q.x+ox} ${q.cy} L${q.x+ox} ${q.y+oy} L${q.cx} ${q.y+oy} L${q.cx} ${q.y}`;
-      return <g key={p.id} data-value-group={p.id} opacity={active!==undefined&&active!==p.id ? .48 : 1}>
-        <path d={path} stroke={edge(p.color)} strokeWidth={width+stroke*.55} fill="none" strokeLinejoin="round"/>
-        <path d={path} stroke={p.color} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+      return <g key={p.id} data-value-group={p.id} data-value-x={p.x} data-value-y={p.y} pointerEvents="none" opacity={active!==undefined&&active!==p.id ? .35 : 1}>
+        {anchor&&<line x1={q.x} y1={q.y} x2={anchor.x} y2={anchor.y} stroke="#65736b" strokeWidth={Math.max(.7,stroke*.19)} strokeDasharray={`${stroke*.65} ${stroke*.65}`}/>}
       </g>;
     })}
-    {ordered.map(p=>{
-      const q=valueGeometry(w,h,p);
-      return <g key={p.id} data-value-markers={p.id} pointerEvents="none">
-        {dot(q.x,q.cy,r,p.color,"x")}{dot(q.cx,q.y,r,p.color,"y")}{dot(q.x,q.y,r,p.color,"corner")}
-        {!interactive&&markerPoints.has(p.id)&&<g><circle cx={markerPoints.get(p.id)!.x} cy={markerPoints.get(p.id)!.y} r={stroke*1.8} fill="#fffdf8" stroke={p.color} strokeWidth={stroke*.45}/><text x={markerPoints.get(p.id)!.x} y={markerPoints.get(p.id)!.y} textAnchor="middle" dominantBaseline="central" fill="#24332b" fontSize={stroke*2} fontWeight="700">{p.id}</text></g>}
+    {segments.map((s,i)=>{
+      const colors=paintColors(s.members),width=selected&&s.members.some(p=>p.id===active)?stroke*1.35:stroke;
+      const path=valueSegmentPath(w,h,s),length=(s.to-s.from)*g.span;
+      // Alternate colors along ONE geometrically exact stroke, never displace it.
+      // Very short multi-color intervals use a shared neutral stroke; the
+      // numbered markers and individual highlight identify the exact members.
+      const mixed=colors.length>1,neutral=mixed&&length<colors.length*width*1.25;
+      const dash=mixed?Math.max(width*1.25,Math.min(width*4,length/colors.length)):0;
+      const outline=colors.some(c=>contrastOnWhite(c)<3)?"#34423b":"#fffdf8";
+      return <g key={s.axis+":"+s.fixed+":"+s.from+":"+s.to} data-value-segment={i} data-value-members={membersText(s.members)}
+        data-value-axis-direction={s.axis} data-value-fixed={s.fixed} data-value-from={s.from} data-value-to={s.to}
+        opacity={emphasis(s.members)} pointerEvents="none">
+        <path d={path} stroke={outline} strokeWidth={width+stroke*.5} fill="none" strokeLinecap="round"/>
+        {neutral?<path d={path} stroke="#526257" strokeWidth={width} fill="none" data-value-contour="shared"/>:colors.map((color,n)=><path key={color} d={path} stroke={color}
+          data-value-contour="true" strokeWidth={width} fill="none" strokeLinecap={mixed?"butt":"round"}
+          strokeDasharray={mixed?`${dash} ${dash*(colors.length-1)}`:undefined} strokeDashoffset={mixed?-n*dash:undefined}/>)}
       </g>;
     })}
+    {markers.map(marker=>{
+      const x=g.cx+marker.x*g.span,y=g.cy-marker.y*g.span,colors=paintColors(marker.members);
+      return <g key={marker.x+":"+marker.y} data-value-markers={membersText(marker.members)} pointerEvents="none" opacity={emphasis(marker.members)}>
+        {colors.length===1?dot(x,y,r,colors[0],"point"):<>
+          <circle cx={x} cy={y} r={r} fill="#fffdf8" stroke="#34423b" strokeWidth={Math.max(1,r*.22)}/>
+          {colors.map((color,n)=>{
+            const a=Math.PI*2*n/colors.length-Math.PI/2,b=Math.PI*2*(n+1)/colors.length-Math.PI/2,rr=r*.85;
+            return <path key={color} d={`M${x} ${y} L${x+rr*Math.cos(a)} ${y+rr*Math.sin(a)} A${rr} ${rr} 0 ${b-a>Math.PI?1:0} 1 ${x+rr*Math.cos(b)} ${y+rr*Math.sin(b)} Z`} fill={color}/>;
+          })}
+        </>}
+      </g>;
+    })}
+    {!interactive&&ordered.map(p=>{const anchor=markerPoints.get(p.id);return anchor&&<g key={p.id} pointerEvents="none"><circle cx={anchor.x} cy={anchor.y} r={stroke*1.8} fill="#fffdf8" stroke={contrastOnWhite(p.color)<3?"#34423b":p.color} strokeWidth={stroke*.45}/><text x={anchor.x} y={anchor.y} textAnchor="middle" dominantBaseline="central" fill="#24332b" fontSize={stroke*2} fontWeight="700">{p.id}</text></g>;})}
     {pending&&dot(pending.axis==="x"?g.cx+pending.value*g.span:g.cx,pending.axis==="y"?g.cy-pending.value*g.span:g.cy,r*1.25,"#2864b5","pending")}
     {!interactive&&valueAxes.map(axis=>{const b=boxes[axis],v=plan.axes[axis];return <text key={axis} x={b.x+b.w/2} y={b.y+b.h/2} fontSize={fittedText(v,b.w-4,f)} fontWeight="650" fill="#252821" textAnchor="middle" dominantBaseline="central">{v}</text>;})}
     {interactive&&(["y","x"] as const).map(axis=>{
-      const hit=Math.max(axisHit,stroke*4,Math.min(g.span*.24,Math.min(w,h)*.078));
       return <rect key={axis} data-value-axis={axis} role="button" tabIndex={0} aria-label={(axis==="x"?"X":"Y")+"-Achse · Punkt setzen"} className="value-axis-hit"
         x={axis==="x"?g.left-hit/2:g.cx-hit/2} y={axis==="x"?g.cy-hit/2:g.top-hit/2}
         width={axis==="x"?g.span*2+hit:hit} height={axis==="x"?hit:g.span*2+hit}
@@ -144,7 +173,7 @@ export function ValueSquareWidget({it,controls}:Props){
   return <div ref={root} className="value-widget" data-value-square={it.id}>
     <ValueSquareArt it={it} plan={plan} active={active} interactive={interactive} pending={pending} correction={correction} axisTap={tap} keyboard={keyboard} keyboardMove={(axis,delta)=>setKeyboard(old=>({x:old?.x??0,y:old?.y??0,[axis]:normalizedCoordinate((old?.[axis]??0)+delta)}))} plusPoints={points} axisHit={size*.88}/>
     {interactive&&valueAxes.map(axis=>{const b=boxes[axis];return <InlineName key={axis} value={plan.axes[axis]} label={axisName[axis]} placeholder={axisName[axis]} style={{left:b.x,top:b.y,width:b.w,height:b.h,fontSize:fittedText(plan.axes[axis]||axisName[axis],b.w-4,f)}} change={text=>commit({type:"axis",axis,text})}/>;})}
-    {interactive&&plan.positions.map(p=>{const pos=points!.get(p.id)!;return <button key={p.id} type="button" data-value-plus={p.id} className="value-plus" title={p.name+" · Farbe und Schraffierung"} aria-label={p.name+" einstellen"} style={{left:pos.x,top:pos.y,color:p.color,width:size,height:size,zIndex:active===p.id?4:2}} onPointerDown={stop} onDoubleClick={stop} onClick={e=>{stop(e);if(active!==p.id)controls!.select(it.id,p.id);setMenu({id:p.id,anchor:e.currentTarget});}}><span style={{borderColor:p.color,color:"#24332b",fontSize:size*.29}}>{p.id}<Plus/></span></button>;})}
+    {interactive&&plan.positions.map(p=>{const pos=points!.get(p.id)!;return <button key={p.id} type="button" data-value-plus={p.id} className="value-plus" title={p.name+" · Farbe und Schraffierung"} aria-label={p.name+" einstellen"} style={{left:pos.x,top:pos.y,color:p.color,width:size,height:size,zIndex:active===p.id?4:2}} onPointerDown={stop} onDoubleClick={stop} onClick={e=>{stop(e);if(active!==p.id)controls!.select(it.id,p.id);setMenu({id:p.id,anchor:e.currentTarget});}}><span style={{borderColor:contrastOnWhite(p.color)<3?"#34423b":p.color,color:"#24332b",fontSize:size*.29,boxShadow:contrastOnWhite(p.color)<3?"inset 0 0 0 3px "+p.color:undefined}}>{p.id}<Plus/></span></button>;})}
     {interactive&&<div className="value-instruction" style={{fontSize:Math.max(8,Math.min(it.w,it.h)*.025)}} role="status">{correction?"Neue Position auf der "+correction.axis.toUpperCase()+"-Achse antippen":pending?"Jetzt "+(pending.axis==="x"?"Y":"X")+"-Achse antippen":plan.positions.length===valueLimit?"Zwölf Gruppen erfasst":"Je einen Punkt auf X- und Y-Achse antippen"}{(pending||correction)&&<button type="button" onPointerDown={stop} onClick={()=>{setPending(undefined);setCorrection(undefined);}}>Abbrechen</button>}</div>}
     {interactive&&menu&&group&&<GroupOptions group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={commit} correct={axis=>{setPending(undefined);setCorrection({id:group.id,axis});}}/>}
   </div>;

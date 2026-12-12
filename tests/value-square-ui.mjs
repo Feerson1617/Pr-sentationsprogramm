@@ -7,12 +7,11 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   const board=paper.locator("[data-value-board]");
   const legend=paper.locator('[data-kind="valueLegend"]');
   const nav=page.locator(".live-navigation");
-  const group=page.locator('.live-tool-group[data-insert-group="board"]');
-  if (!(await group.getAttribute("open"))) await group.locator("summary").click();
-  await group.getByTitle("Tafelbausteine einfügen",{exact:true}).click();
-  const dialog=page.getByRole("dialog",{name:"Tafelbausteine",exact:true});
-  await dialog.getByLabel("Baustein",{exact:true}).selectOption("values");
-  await dialog.getByRole("button",{name:"Weiter",exact:true}).click();
+  const group=page.locator('.method-koffer[data-insert-group="methods"]');
+  assert.equal(await group.count(),1);
+  assert.equal(await group.getAttribute("open"),null);
+  await group.locator("summary").click();
+  await group.getByTitle("Wertequadrat einfügen",{exact:true}).click();
   await board.waitFor();
   await legend.waitFor();
   const boardId=await board.getAttribute("data-value-board");
@@ -37,36 +36,57 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
       const q=p.matrixTransform(el.getScreenCTM());return {x:q.x,y:q.y};
     },xy);
     const target=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.getAttribute("data-value-axis"),screen);
-    assert.equal(target,name,"Achse muss erreichbar bleiben");
+    assert.ok(target==="x"||target==="y","Achse muss erreichbar bleiben");
     await tap(screen.x,screen.y);
   };
   await axis("x",-.4);
   await paper.getByRole("button",{name:"Abbrechen",exact:true}).click();
   assert.equal(await board.locator("[data-value-group]").count(),0);
-  // Four quadrants and the origin, then undo the five independent edits.
-  for(const [x,y] of [[-.8,.6],[.7,-.54],[-.65,-.42],[.54,.8],[0,0]]){
-    await axis("x",x);await axis(y===0?"x":"y",y);
+  // Four quadrants, origin and the actual nearest axis in the overlapping
+  // hit rectangles. Each completed pair is one independent edit.
+  const cases=[[-.8,.6],[.7,-.54],[-.65,-.42],[.54,.8],[0,0],[.04,.04],[-.04,-.04]];
+  for(const [n,[x,y]] of cases.entries()){
+    if(n===5){await axis("y",y);await axis("x",x);}
+    else{await axis("x",x);await axis(y===0?"x":"y",y);}
+    const row=board.locator('[data-value-group="'+(n+1)+'"]');
+    await row.waitFor();
+    assert.ok(Math.abs(Number(await row.getAttribute("data-value-x"))-x)<=.01,"X axis selection");
+    assert.ok(Math.abs(Number(await row.getAttribute("data-value-y"))-y)<=.01,"Y axis selection");
   }
-  assert.equal(await board.locator("[data-value-group]").count(),5);
-  for(let n=0;n<5;n++)await nav.getByTitle("Rückgängig",{exact:true}).click();
+  assert.equal(await board.locator("[data-value-group]").count(),cases.length);
+  for(let n=0;n<cases.length;n++)await nav.getByTitle("Rückgängig",{exact:true}).click();
   assert.equal(await board.locator("[data-value-group]").count(),0);
   await axis("y",.66);
   assert.equal(await board.locator("[data-value-group]").count(),0);
   await axis("x",.61);
   const position=(id)=>board.locator('[data-value-group="'+id+'"]');
+  const contours=(id)=>board.locator('[data-value-segment][data-value-members~="'+id+'"]');
+  const hatches=(id)=>board.locator('[data-value-hatch][data-value-members~="'+id+'"]');
+  async function assertExactContours(){
+    const result=await board.evaluate(el=>{
+      const w=el.viewBox.baseVal.width,h=el.viewBox.baseVal.height,cx=w/2,cy=h/2,span=Math.min(w*.62,h*.75)/2;
+      const groups=Array.from(el.querySelectorAll("[data-value-group]")).map(g=>({id:g.getAttribute("data-value-group"),x:Number(g.getAttribute("data-value-x")),y:Number(g.getAttribute("data-value-y"))}));
+      return Array.from(el.querySelectorAll("[data-value-segment]")).every(seg=>{
+        const axis=seg.getAttribute("data-value-axis-direction"),fixed=Number(seg.getAttribute("data-value-fixed")),from=Number(seg.getAttribute("data-value-from")),to=Number(seg.getAttribute("data-value-to"));
+        const owners=seg.getAttribute("data-value-members").split(" ");
+        const expected=axis==="x"?`M${cx+from*span} ${cy-fixed*span} H${cx+to*span}`:`M${cx+fixed*span} ${cy-from*span} V${cy-to*span}`;
+        return Array.from(seg.querySelectorAll("path")).every(path=>path.getAttribute("d")===expected)&&owners.every(id=>groups.some(g=>g.id===id&&(axis==="x"?g.y:g.x)===fixed&&Math.min(0,axis==="x"?g.x:g.y)<=from&&Math.max(0,axis==="x"?g.x:g.y)>=to));
+      });
+    });assert.ok(result,"Konturen bleiben exakt an den gewählten Werten");
+  }
   await position(1).waitFor();
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
-  assert.equal(await position(1).locator('path[stroke="#2864b5"]').count(),1);
+  assert.equal(await contours(1).locator('path[data-value-contour][stroke="#2864b5"]').count(),2);
   assert.equal(await legend.getByRole("textbox",{name:"Name Gruppe 1",exact:true}).inputValue(),"Gruppe 1");
   await paper.locator('[data-value-plus="1"]').click();
   const settings=page.locator(".value-options");
   await settings.waitFor();
   await settings.getByRole("button",{name:"Farbe Gelb",exact:true}).click();
-  await position(1).locator('path[stroke="#b28705"]').waitFor();
+  await contours(1).locator('path[data-value-contour][stroke="#b28705"]').first().waitFor();
   const dot=legend.locator('[data-value-legend-row="1"] .value-legend-dot');
   assert.equal(await dot.locator("span").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(178, 135, 5)");
   await settings.getByLabel("Schraffierung",{exact:true}).check();
-  await board.locator('[data-value-hatch="1"]').waitFor();
+  await hatches(1).first().waitFor();
   await page.keyboard.press("Escape");
   await settings.waitFor({state:"detached"});
   await setText("Name Gruppe 1","Naturschutzverband");
@@ -75,7 +95,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
     await axis(n%2?"y":"x",n%2?.66:.61);
     await axis(n%2?"x":"y",n%2?.61:.66);
     await position(n).waitFor();
-    assert.equal(await board.locator('[data-value-hatch="'+n+'"]').count(),0);
+    assert.equal(await hatches(n).count(),0);
   }
   assert.equal(await legend.locator("[data-value-legend-row]").count(),12);
   const large=nav.getByTitle("Große Bedienflächen",{exact:true});
@@ -99,7 +119,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
       await plus.click();
       const input=settings.getByLabel("Eigene Gruppenfarbe");
       await input.fill("#ffffff");await input.blur();
-      await position(n).locator('path[stroke="#ffffff"]').waitFor();
+      await contours(n).locator('path[data-value-contour][stroke="#ffffff"]').first().waitFor();
     }else if(n>1)await settings.getByRole("button",{name:"Farbe "+colors[(n-2)%colors.length],exact:true}).click();
     await page.keyboard.press("Escape");
     await settings.waitFor({state:"detached"});
@@ -122,17 +142,23 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
 
   const all=legend.getByRole("button",{name:"Schraffierung aller Gruppen",exact:true});
   await all.click();
-  assert.equal(await board.locator("[data-value-hatch]").count(),12);
+  assert.equal(await board.locator("[data-value-hatch]").count(),2,"Elf identische und eine etwas abweichende Fläche werden als zwei disjunkte Schraffurregionen gezeichnet");
+  for(let n=1;n<=12;n++)assert.ok(await hatches(n).count()>0);
+  await assertExactContours();
   await shot("Wertequadrat-3-Zwoelf-mit-Schraffur");
   await all.click();
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   await dot.click();
   assert.equal(await dot.getAttribute("aria-pressed"),"true");
+  await assertExactContours();
+  assert.ok(await contours(1).locator('path[data-value-contour][stroke="#b28705"]').count()>0);
   await shot("Wertequadrat-Hervorgehoben");
   await dot.click();
   await shot("Wertequadrat-4-Ohne-Schraffur");
   await nav.getByTitle("Rückgängig",{exact:true}).click();
-  assert.equal(await board.locator("[data-value-hatch]").count(),12);
+  assert.equal(await board.locator("[data-value-hatch]").count(),2,"Elf identische und eine etwas abweichende Fläche werden als zwei disjunkte Schraffurregionen gezeichnet");
+  for(let n=1;n<=12;n++)assert.ok(await hatches(n).count()>0);
+  await assertExactContours();
   await all.click();
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   await nav.getByTitle("Zur Folie wechseln",{exact:true}).click();

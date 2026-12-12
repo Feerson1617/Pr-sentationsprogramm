@@ -1964,3 +1964,20 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .board-large .value-legend-dot,.board-large .value-legend-more,.board-large .value-all-hatch{min-width:calc(44 * var(--screen-pixel,1px));min-height:calc(44 * var(--screen-pixel,1px))}
 .board-large .value-legend-head{min-height:calc(46 * var(--screen-pixel,1px));padding-right:calc(48 * var(--screen-pixel,1px))}
 .board-large .element:is([data-kind=valueSquare],[data-kind=valueLegend])>.app-grip{width:calc(44 * var(--screen-pixel,1px));height:calc(44 * var(--screen-pixel,1px))}
+
+/* The subject-independent toolbox is a separate, collapsed insert tile.
+   The six everyday tools stay in their original positions. */
+.method-koffer>summary{display:flex;align-items:center;gap:7px;list-style:none;padding:8px 9px}
+.method-koffer>summary::-webkit-details-marker{display:none}
+.method-koffer>summary svg{width:20px;height:20px;flex:none;color:var(--accent)}
+.method-koffer>summary span{flex:1}
+.method-koffer>summary:after{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);margin-right:3px}
+.method-koffer[open]>summary:after{transform:rotate(45deg)}
+.method-choices{display:grid;gap:4px;padding:4px 6px 6px}
+.method-choice{display:flex;align-items:center;gap:6px;min-width:0;width:100%;text-align:left;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink)}
+.method-choice>svg{flex:none;width:29px;height:29px}
+.method-choice>svg:last-child{width:16px;height:16px;color:var(--accent)}
+.method-choice>span{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px}
+.method-choice small{font-size:10px;font-weight:400;color:var(--muted,var(--ink))}
+.method-choice:hover,.method-choice:focus-visible{background:var(--soft)}
+.board-large .method-koffer>summary,.board-large .method-choice{min-height:44px}

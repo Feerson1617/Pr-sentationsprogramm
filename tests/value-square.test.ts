@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {blank,item,copyItems,slide} from "../src/model";
-import {emptyValueSquare,changeValueSquare,validValueSquare,valueGeometry,valueLayout,valueControlPositions,coincidentOffset,applyValueAction,valueSource,includeValueLegends} from "../src/value-square";
+import {emptyValueSquare,changeValueSquare,validValueSquare,valueGeometry,valueLayout,valueControlPositions,valueSegments,valueSegmentPath,valueMarkers,valueHatchRegions,pickValueAxis,applyValueAction,valueSource,includeValueLegends} from "../src/value-square";
 import {captureSlides,selectionProject} from "../src/slide-transfer";
 import {hiddenDataSources} from "../src/cover";
 import {studentPDF} from "../src/pdf-editions";
@@ -30,7 +30,11 @@ test("All quadrants and coincident positions keep geometry and distinct controls
   assert.equal(valueGeometry(760,610,{x:0,y:0}).rect.w,0);
   const pts=valueControlPositions(760,610,p.positions,44);
   assert.equal(pts.size,10);assert.equal(new Set([...pts.values()].map(q=>q.x+","+q.y)).size,10);
-  assert.notEqual(coincidentOffset(p.positions,p.positions[0],"x",4),coincidentOffset(p.positions,p.positions[1],"x",4));
+  const segments=valueSegments(p.positions);
+  assert.equal(segments.length,2);
+  assert.ok(segments.every(s=>s.members.length===10));
+  assert.equal(valueSegmentPath(760,610,segments.find(s=>s.axis==="x")!),`M${g.cx} ${g.cy-.7*g.span} H${g.cx+.6*g.span}`);
+  assert.equal(valueMarkers(p.positions).length,3);
 });
 test("Legend has separate geometry and a single source, grows, remaps and respects concealment",()=>{
   const d=blank(),board=item("valueSquare"),legend=item("valueLegend",{valueSource:board.id,x:12,y:12});
@@ -47,4 +51,42 @@ test("Legend has separate geometry and a single source, grows, remaps and respec
   board.cover=true;assert.ok(hiddenDataSources(d,d.slides[0],new Set()).has(legend.id));
   assert.equal(studentPDF(d).slides[0].items.length,0);
   const orphan=copyItems([legend],0,new Set(),false)[0];assert.equal(orphan.valueSource,undefined);
+});
+
+test("Exact geometry preserves near and identical evaluations, including shared partial segments",()=>{
+  let p=emptyValueSquare();
+  for(let n=0;n<11;n++)p=changeValueSquare(p,{type:"add",x:.6,y:.7});
+  p=changeValueSquare(p,{type:"add",x:.6,y:.69});
+  const segments=valueSegments(p.positions);
+  assert.equal(segments.length,4);
+  const vertical=segments.filter(s=>s.axis==="y");
+  assert.ok(vertical.every(s=>s.fixed===.6));
+  assert.deepEqual(vertical.map(s=>[s.from,s.to,s.members.length]),[[0,.69,12],[.69,.7,11]]);
+  assert.deepEqual(segments.filter(s=>s.axis==="x").map(s=>s.fixed).sort(),[.69,.7]);
+  const full=valueSegments(p.positions.filter(g=>g.id===12));
+  assert.ok(full.every(s=>s.fixed===(s.axis==="x"?.69:.6)));
+  assert.equal(valueSegments([{...p.positions[0],x:0,y:0}]).length,0);
+});
+test("Hatches form a disjoint union; neither identical nor nested areas multiply density",()=>{
+  let p=emptyValueSquare();
+  for(let n=0;n<11;n++)p=changeValueSquare(p,{type:"add",x:.6,y:.7});
+  p=changeValueSquare(p,{type:"add",x:.6,y:.69});
+  p=changeValueSquare(p,{type:"allHatch",value:true});
+  const h=valueHatchRegions(p.positions),tiles=h.flatMap(r=>r.tiles);
+  assert.equal(h.length,2);
+  assert.deepEqual(h.map(r=>r.members.length).sort((a,b)=>a-b),[11,12]);
+  assert.ok(Math.abs(tiles.reduce((sum,t)=>sum+(t.right-t.left)*(t.top-t.bottom),0)-.42)<1e-12);
+  for(const [i,t] of tiles.entries())for(const other of tiles.slice(i+1))assert.ok(t.right<=other.left||t.left>=other.right||t.top<=other.bottom||t.bottom>=other.top);
+  assert.equal(valueHatchRegions(p.positions.slice(0,11)).length,1);
+  assert.equal(valueHatchRegions(p.positions.map(g=>({...g,hatch:false}))).length,0);
+});
+test("Axis selection uses actual nearest axis, including points near the origin and axis ends",()=>{
+  const w=760,h=610,g=valueLayout(w,h),hit=44;
+  for(const n of [-1,-.04,-.01,.01,.04,1]){
+    assert.deepEqual(pickValueAxis(w,h,{x:g.cx,y:g.cy-n*g.span},hit,"x"),{axis:"y",value:n});
+    assert.deepEqual(pickValueAxis(w,h,{x:g.cx+n*g.span,y:g.cy},hit,"y"),{axis:"x",value:n});
+  }
+  assert.deepEqual(pickValueAxis(w,h,{x:g.cx,y:g.cy},hit,"y"),{axis:"y",value:0});
+  assert.deepEqual(pickValueAxis(w,h,{x:g.cx,y:g.cy},hit,"x"),{axis:"x",value:0});
+  assert.equal(pickValueAxis(w,h,{x:g.cx+100,y:g.cy+100},hit),undefined);
 });

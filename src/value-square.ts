@@ -101,13 +101,79 @@ export function valueGeometry(w:number,h:number,p:Pick<ValuePosition,"x"|"y">){
   const g=valueLayout(w,h),x=g.cx+p.x*g.span,y=g.cy-p.y*g.span;
   return {x,y,cx:g.cx,cy:g.cy,rect:{x:Math.min(x,g.cx),y:Math.min(y,g.cy),w:Math.abs(x-g.cx),h:Math.abs(y-g.cy)}};
 }
-/** Fan out nearby parallel tracks while retaining exact axis and corner markers. */
-export function coincidentOffset(positions:ValuePosition[],p:ValuePosition,axis:ValueCoordinate,spacing:number,span=Infinity){
-  const direction=axis==="x"?1:-1;
-  const other=axis==="x"?"y":"x";
-  const same=positions.filter(q=>Math.abs(q[axis]-p[axis])<=spacing/span&&Math.sign(q[other])===Math.sign(p[other]))
-    .sort((a,b)=>direction*(a[axis]-b[axis])||a.id-b.id);
-  return (same.findIndex(q=>q.id===p.id)-(same.length-1)/2)*spacing;
+/** Pure geometry in normalized coordinates. A shared segment is drawn once
+ * on its true coordinate; its owners remain independently editable. */
+export type ValueSegment={axis:ValueCoordinate;fixed:number;from:number;to:number;members:ValuePosition[]};
+export function valueSegments(positions:ValuePosition[]):ValueSegment[]{
+  const tracks=new Map<string,{axis:ValueCoordinate;fixed:number;spans:{from:number;to:number;owner:ValuePosition}[]}>();
+  for(const p of positions)for(const axis of ["x","y"] as const){
+    // axis describes the direction of the segment, not the fixed coordinate.
+    const n=p[axis],fixed=p[axis==="x"?"y":"x"];
+    if(n===0)continue;
+    const key=axis+":"+fixed;
+    const track=tracks.get(key)??{axis,fixed,spans:[]};
+    track.spans.push({from:Math.min(0,n),to:Math.max(0,n),owner:p});tracks.set(key,track);
+  }
+  const out:ValueSegment[]=[];
+  for(const {axis,fixed,spans} of tracks.values()){
+    const points=[...new Set(spans.flatMap(s=>[s.from,s.to]))].sort((a,b)=>a-b);
+    for(let i=1;i<points.length;i++){
+      const from=points[i-1],to=points[i];
+      const members=spans.filter(s=>s.from<=from&&s.to>=to).map(s=>s.owner).sort((a,b)=>a.id-b.id);
+      if(members.length)out.push({axis,fixed,from,to,members});
+    }
+  }
+  return out;
+}
+export function valueSegmentPath(w:number,h:number,s:ValueSegment){
+  const g=valueLayout(w,h),x=(n:number)=>g.cx+n*g.span,y=(n:number)=>g.cy-n*g.span;
+  return s.axis==="x"?`M${x(s.from)} ${y(s.fixed)} H${x(s.to)}`:`M${x(s.fixed)} ${y(s.from)} V${y(s.to)}`;
+}
+export type ValueMarker={x:number;y:number;members:ValuePosition[]};
+export function valueMarkers(positions:ValuePosition[]):ValueMarker[]{
+  const markers=new Map<string,ValueMarker>();
+  for(const p of positions)for(const [x,y] of [[p.x,0],[0,p.y],[p.x,p.y]]){
+    const key=x+":"+y,marker=markers.get(key)??{x,y,members:[]};
+    if(!marker.members.some(owner=>owner.id===p.id))marker.members.push(p);
+    markers.set(key,marker);
+  }
+  return [...markers.values()];
+}
+export type HatchTile={left:number;right:number;bottom:number;top:number};
+export type HatchRegion={members:ValuePosition[];tiles:HatchTile[]};
+/** Partition the union into disjoint regions. Identical and partially
+ * overlapping areas never multiply hatch density. At most 13 × 13 cells. */
+export function valueHatchRegions(positions:ValuePosition[]):HatchRegion[]{
+  const hatched=positions.filter(p=>p.hatch&&p.x!==0&&p.y!==0);
+  const xs=[...new Set([0,...hatched.map(p=>p.x)])].sort((a,b)=>a-b);
+  const ys=[...new Set([0,...hatched.map(p=>p.y)])].sort((a,b)=>a-b);
+  const regions=new Map<string,HatchRegion>();
+  for(let i=1;i<xs.length;i++)for(let j=1;j<ys.length;j++){
+    const tile={left:xs[i-1],right:xs[i],bottom:ys[j-1],top:ys[j]};
+    const members=hatched.filter(p=>Math.min(0,p.x)<=tile.left&&Math.max(0,p.x)>=tile.right&&Math.min(0,p.y)<=tile.bottom&&Math.max(0,p.y)>=tile.top).sort((a,b)=>a.id-b.id);
+    if(!members.length)continue;
+    const key=members.map(p=>p.id).join(" "),region=regions.get(key)??{members,tiles:[]};
+    region.tiles.push(tile);regions.set(key,region);
+  }
+  return [...regions.values()];
+}
+export function hatchRegionPath(w:number,h:number,region:HatchRegion){
+  const g=valueLayout(w,h),x=(n:number)=>g.cx+n*g.span,y=(n:number)=>g.cy-n*g.span;
+  return region.tiles.map(t=>`M${x(t.left)} ${y(t.top)} H${x(t.right)} V${y(t.bottom)} H${x(t.left)} Z`).join(" ");
+}
+/** Resolve the nearest finite axis, independent of which SVG hit rectangle
+ * happens to be painted last. Only at the true origin/tie use the pending
+ * axis preference. Tapping the origin twice is a legitimate pair (0,0). */
+export function pickValueAxis(w:number,h:number,point:ValuePoint,hit:number,preferred:ValueCoordinate="x",tieTolerance=0.75):{axis:ValueCoordinate;value:number}|undefined{
+  const g=valueLayout(w,h);
+  const dx=point.x-g.cx,dy=point.y-g.cy;
+  const distanceX=Math.hypot(dy,Math.max(0,Math.abs(dx)-g.span));
+  const distanceY=Math.hypot(dx,Math.max(0,Math.abs(dy)-g.span));
+  if(Math.min(distanceX,distanceY)>hit/2)return undefined;
+  const tied=Math.abs(distanceX-distanceY)<=tieTolerance&&distanceX<=hit/2&&distanceY<=hit/2;
+  const axis=tied?preferred:distanceX<distanceY?"x":"y";
+  const origin=Math.abs(dx)<=tieTolerance&&Math.abs(dy)<=tieTolerance;
+  return {axis,value:origin?0:normalizedCoordinate((axis==="x"?dx:-dy)/g.span)};
 }
 export function valueControlPositions(w:number,h:number,positions:ValuePosition[],diameter:number){
   const r=diameter/2,layout=valueLayout(w,h),result=new Map<number,ValuePoint>();
