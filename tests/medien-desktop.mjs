@@ -203,9 +203,9 @@ try {
   await p.getByLabel("Präsentation wieder einblenden").click();
   await p.getByTitle("Werkzeuge einblenden").click();
   await p.getByTitle("Live-Präsentation beenden").click();
-  await p
-    .getByRole("button", { name: "Änderungen übernehmen", exact: true })
-    .click();
+  await p.locator(".studio.live").waitFor({state:"detached"});
+  assert.equal(await p.getByRole("dialog",{name:"Live-Präsentation beenden",exact:true}).count(),0,
+    "Medienwiedergabe allein erfordert keine Speicherentscheidung");
   await p
     .getByRole("button", { name: "Materialbibliothek", exact: true })
     .click();

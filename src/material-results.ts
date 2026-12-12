@@ -1,6 +1,7 @@
 import { blank,slide,type Doc } from "./model";
 import { imageResource,imageType } from "./file-import";
 import { importPages,openPDF } from "./pdf";
+import { pptxResources } from "./pptx-import";
 import { wordResources } from "./word-import";
 import { mysteryResources } from "./mystery-import";
 import { legacyMysteryPayload,mysteryPngPayload,readMystery } from "./mystery-format";
@@ -18,6 +19,7 @@ export async function readMaterial(file:File,check=()=>{}):Promise<Doc>{
     const payload=mysteryPngPayload(new Uint8Array(await file.arrayBuffer()));
     if(payload&&!legacyMysteryPayload(payload))result=await mysteryResources(await readMystery(payload,true),doc);
   }
+  if(!result&&/\.pptx$/i.test(file.name))result=await pptxResources(file,doc,check);
   if(!result&&/\.docx$/i.test(file.name))result=await wordResources(file,doc,check);
   if(!result&&(file.type==="application/pdf"||/\.pdf$/i.test(file.name))){
     const pdf=await openPDF(file);
@@ -34,7 +36,7 @@ export async function readMaterial(file:File,check=()=>{}):Promise<Doc>{
     result={media:{[element.asset!]:src},items:[],slides:[{...slide("Ergebnis"),bg:"#ffffff",items:[element]}]};
   }
   check();
-  if(!result||!result.slides.length)throw Error("Bitte Bild, PDF, DOCX oder vollständige MysteryBoard-Datei wählen. Goodnotes als PDF exportieren.");
+  if(!result||!result.slides.length)throw Error("Bitte Bild, PDF, DOCX, PPTX oder vollständige MysteryBoard-Datei wählen. Goodnotes als PDF exportieren.");
   if(result.slides.length>24)throw Error("Zu viele Seiten für den Schnellvergleich.");
   const size=Object.values(result.media).reduce((sum,s)=>sum+s.length,0);
   if(size>65_000_000)throw Error("Diese Vorschau benötigt zu viel Arbeitsspeicher. Bitte Datei verkleinern.");

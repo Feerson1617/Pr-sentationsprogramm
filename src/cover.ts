@@ -1,4 +1,4 @@
-import type { Item } from "./model";
+import type { Doc, Item, Slide } from "./model";
 
 /** Cover is session-local; editor, exported material and saved source stay intact. */
 export function concealed(it: Item, uncovered?: ReadonlySet<string>) {
@@ -7,6 +7,33 @@ export function concealed(it: Item, uncovered?: ReadonlySet<string>) {
 
 export function shownAt(it: Item, step?: number) {
   return !it.hidden && (step === undefined || (it.reveal ?? 0) <= step);
+}
+
+/** Derived values may be projected only after their source is visible. A reveal
+ * step on another slide does not advance when the current slide advances. */
+export function hiddenDataSources(doc: Doc, slide: Slide, uncovered: ReadonlySet<string>, step = 0) {
+  const hidden = new Set<string>();
+  const dependents = new Map<string, string[]>();
+  for (const owner of doc.slides) {
+    for (const it of owner.items) {
+      const currentStep = it.global || owner.id === slide.id ? step : 0;
+      if (!shownAt(it, currentStep) || concealed(it, uncovered)) hidden.add(it.id);
+      const source = it.statisticsSource?.table ?? it.chart?.source?.table;
+      if (source) {
+        const ids = dependents.get(source) ?? [];
+        ids.push(it.id);
+        dependents.set(source, ids);
+      }
+    }
+  }
+  const suppressed = new Set<string>();
+  for (const id of hidden) {
+    for (const dependent of dependents.get(id) ?? []) {
+      suppressed.add(dependent);
+      hidden.add(dependent);
+    }
+  }
+  return suppressed;
 }
 
 /** Only currently eligible, still-covered members share a single reveal control.

@@ -14,7 +14,8 @@ export async function liveTeachingChecks(page,evidence){
   }
   await tools(true);
   await nav.getByTitle("Neue Folie",{exact:true}).click();await waitCount(0);
-  await insert.locator('[data-insert-group="board"] summary').click();
+  const group=insert.locator('[data-insert-group="board"]');
+  if (await group.getAttribute("open") === null) await group.locator("summary").click();
   await title("Tafelbausteine einfügen").click();
   const picker=page.getByRole("dialog",{name:"Tafelbausteine",exact:true});
   await picker.getByLabel("Baustein",{exact:true}).selectOption("relations");

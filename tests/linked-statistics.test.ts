@@ -63,3 +63,23 @@ test("Malformed or circular derived source is not accepted; explicit detachment 
   const before=values(result);delete result.statisticsSource;raw.table!.cells[1][1].text="100";syncStatistics(doc);
   assert.deepEqual(values(result),before);
 });
+
+test("Projection hides derived tables and charts until the original data is visible", async () => {
+  const { hiddenDataSources } = await import("../src/cover");
+  const { bind } = await import("../src/chart");
+  const { doc, raw, result } = fixture();
+  const chart = item("chart", { chart: bind(result, "bar", 0, [1], 0, undefined, false) });
+  const first = doc.slides[0], second = slide();
+  doc.slides.push(second);
+  first.items = [raw];
+  second.items = [result, chart];
+  raw.cover = true;
+  raw.reveal = 1;
+  const blocked = () => hiddenDataSources(doc, second, new Set([raw.id]), 2);
+  assert.deepEqual(blocked(), new Set([result.id, chart.id]));
+  raw.global = true;
+  assert.equal(blocked().size, 0);
+  assert.deepEqual(hiddenDataSources(doc, second, new Set(), 2), new Set([result.id, chart.id]));
+  raw.hidden = true;
+  assert.deepEqual(blocked(), new Set([result.id, chart.id]));
+});

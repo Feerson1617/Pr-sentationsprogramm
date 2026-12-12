@@ -27,7 +27,7 @@ d.slides[0].items.push(
 d.slides[1].items.push(item("text",{id:"small-text",html:"Kleine Schrift – zur Prüfung",size:14,x:200,y:200,w:500,h:80}));
 const fixture=join(root,"Unterricht.folio");
 await writeFile(fixture,JSON.stringify(d));
-const metrics={environment:"GitHub macOS ARM64, reguläres Bundle, synthetische Daten",slides:d.slides.length,slideSwitchMs:[],previewMs:[],rendererErrors:[]};
+const metrics={environment:process.platform+" "+process.arch+", reguläres Bundle, synthetische Daten",slides:d.slides.length,slideSwitchMs:[],previewMs:[],rendererErrors:[]};
 let app,page;
 const memory=()=>app.evaluate(({app})=>Math.round(app.getAppMetrics().reduce((n,m)=>n+m.memory.workingSetSize,0)/1024));
 async function launch(){
@@ -173,7 +173,7 @@ try{
   metrics.networkAttempts=await app.evaluate(()=>globalThis.folioBlockedNetwork);
   assert.equal(metrics.networkAttempts,0,"Lokaler Unterricht darf keine HTTP-Anfrage benötigen");
   await nav().getByTitle("Live-Präsentation beenden",{exact:true}).click();
-  await btn("Änderungen übernehmen").click();
+  assert.equal(await page.getByRole("dialog",{name:"Live-Präsentation beenden",exact:true}).count(),0,"Reine Uhrzustände benötigen keine Speicherentscheidung");
   await page.locator(".studio.live").waitFor({state:"detached"});
   const flushStart=performance.now(),saved=await lesson();
   metrics.saveMs=Math.round(performance.now()-flushStart);

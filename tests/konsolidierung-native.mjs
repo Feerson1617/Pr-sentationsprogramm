@@ -1,0 +1,603 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { _electron } from "playwright-core";
+import { blank, item, slide } from "../src/model.ts";
+import { makeTable } from "../src/table.ts";
+import { bind } from "../src/chart.ts";
+import { bindStatistics, syncStatistics } from "../src/statistics.ts";
+import { nativeScreenshot } from "./native-screenshot.mjs";
+import { framePress } from "./frame-input.mjs";
+
+const mode = process.argv[2] || process.env.FOLIO_SCENARIO;
+const bundle = process.env.FOLIO_APP,
+  evidence = join(process.env.RUNNER_TEMP, "folio-evidence");
+assert.ok(bundle?.endsWith("/Folio.app"));
+const temp = await realpath(
+  await mkdtemp(join(tmpdir(), "folio-konsolidierung-")),
+);
+const profile = join(temp, "profile"),
+  root = join(temp, "Dokumente", "Folio-Materialbibliothek");
+const home = join(temp, "home"),
+  doc = blank("Unterricht – Konsolidierungsprüfung");
+for (const dir of [
+  profile,
+  root,
+  evidence,
+  join(home, "Library/Application Support"),
+])
+  await mkdir(dir, { recursive: true });
+await writeFile(join(profile, "material.json"), JSON.stringify({ root }));
+const raw = item("table", {
+  id: "rohdaten",
+  x: 25,
+  y: 30,
+  w: 610,
+  h: 225,
+  size: 22,
+  table: makeTable(4, 3),
+});
+const rows = [
+  ["Zeit (s)", "Pflanze A (g)", "Pflanze B (g)"],
+  ["0", "2", ""],
+  ["10", "4", "5"],
+  ["20", "6", "fehlt"],
+];
+rows.forEach((row, r) =>
+  row.forEach((v, c) => (raw.table.cells[r][c].text = v)),
+);
+const result = item("table", {
+  id: "auswertung",
+  x: 25,
+  y: 380,
+  w: 1230,
+  h: 205,
+  size: 21,
+  statisticsSource: bindStatistics(raw, true, [1, 2]),
+  table: makeTable(3, 7),
+});
+const graph = item("chart", {
+  id: "verlauf",
+  x: 685,
+  y: 35,
+  w: 530,
+  h: 290,
+  chart: bind(raw, "scatter", 0, [1, 2], 0, undefined, true),
+});
+const card = (id, html, x) =>
+  item("shape", {
+    id,
+    shape: "round",
+    html,
+    x,
+    y: 260,
+    w: 280,
+    h: 90,
+    fill: "#d5e5d6",
+    align: "center",
+  });
+const pageOne = doc.slides[0];
+pageOne.name = "Messung";
+if (mode === "Biologie" || mode === "Sichtbarkeit")
+  pageOne.items = [raw, graph, result];
+if (mode === "Sichtbarkeit") {
+  raw.cover = true;
+  pageOne.items.push(
+    item("text", {
+      x: 30,
+      y: 600,
+      w: 650,
+      h: 70,
+      html: "Arbeitsauftrag sichtbar",
+    }),
+  );
+}
+if (mode === "Geographie" || mode === "Tafel")
+  pageOne.items = [
+    card("regen", "Niederschlag", 180),
+    card("boden", "Bodenfeuchte", 780),
+  ];
+if (mode === "Kamera")
+  pageOne.items = [
+    item("camera", { id: "kamera", x: 160, y: 80, w: 630, h: 460 }),
+  ];
+if (mode === "Tafel") for (const it of pageOne.items) it.group = "karten";
+doc.slides.push(slide("Ausblick"));
+syncStatistics(doc);
+await writeFile(join(root, "Unterricht.folio"), JSON.stringify(doc));
+const oldFile = process.env.FOLIO_ALTDATEI;
+if (mode === "Bibliothek" && oldFile) {
+  await writeFile(join(root, "Altbestand.folio"), await readFile(oldFile));
+}
+let app,
+  p,
+  recording = false;
+const shot = (name) => nativeScreenshot(app, join(evidence, name + ".png"));
+const obj = (id) => p.locator('.paper [data-item="' + id + '"]');
+const btn = (name, within = p) =>
+  within.getByRole("button", { name, exact: true });
+const title = (name, within = p) => within.getByTitle(name, { exact: true });
+const nav = () => p.locator(".live-navigation");
+const dlg = (name) => p.getByRole("dialog", { name, exact: true });
+const action = async (name) => {
+  await title(name, nav()).click();
+};
+const itemMenu = async (id) => {
+  await obj(id).click({ button: "right", position: { x: 62, y: 30 } });
+  return p.getByRole("menu", { name: "Kontextmenü", exact: true });
+};
+const lesson = async () => {
+  assert.ok(await p.evaluate(() => window.folioFlushForClose()));
+  return p.evaluate(
+    async (id) => (await window.folioDesktop.project(id)).doc,
+    doc.id,
+  );
+};
+async function start() {
+  app = await _electron.launch({
+    executablePath: join(bundle, "Contents/MacOS/Folio"),
+    args: ["--user-data-dir=" + profile, "--use-fake-device-for-media-stream"],
+    env: {
+      ...process.env,
+      HOME: home,
+      CFFIXED_USER_HOME: home,
+      FOLIO_TEST_DOCUMENTS: join(temp, "Dokumente"),
+    },
+  });
+  p = await app.firstWindow();
+  p.setDefaultTimeout(7500);
+  p.on("pageerror", (error) => console.error("Renderer:", error.message));
+  await p.locator(".paper").waitFor();
+  assert.equal(
+    await app.evaluate(({ app }) => app.getPath("userData")),
+    profile,
+  );
+  assert.equal(
+    await p.evaluate(async () => (await window.folioDesktop.open()).path),
+    root,
+  );
+}
+async function live() {
+  await btn("Live präsentieren").click();
+  await nav().waitFor();
+}
+async function exit(choice) {
+  await action("Live-Präsentation beenden");
+  if (choice) {
+    await dlg("Live-Präsentation beenden").waitFor();
+    if (mode === "Geographie") await shot("Sitzungsende-Unterrichtsfassung");
+    await btn(choice, dlg("Live-Präsentation beenden")).click();
+  }
+  if (choice === "Als Unterrichtsfassung speichern")
+    await btn("Speichern", dlg("Unterrichtsfassung speichern")).click();
+  await nav().waitFor({ state: "detached" });
+}
+async function typed(dialog, axis, value) {
+  const block = dialog.locator(".reading-wheels").nth(axis);
+  if (!(await block.getByRole("textbox").count()))
+    await btn("Zahl eingeben", block).click();
+  await block.getByRole("textbox").fill(value);
+}
+async function biology() {
+  await live();
+  await obj("verlauf").click({ position: { x: 20, y: 14 } });
+  await p.locator('[data-quick-for="verlauf"]').click();
+  await btn("Messwert hinzufügen").click();
+  const dialog = dlg("Messwert hinzufügen");
+  await dialog.getByLabel("Messreihe", { exact: true }).selectOption("2");
+  await typed(dialog, 0, "0");
+  await typed(dialog, 1, "250");
+  await dialog.getByLabel(/Y .*Einheit direkt wählen/).selectOption("mg");
+  const target = dialog.getByLabel("Messzeile", { exact: true });
+  assert.equal(await target.locator("option").count(), 2);
+  await target.selectOption({ index: 1 });
+  await shot("Biologie-1-freie-Messzelle");
+  await btn("Übernehmen", dialog).click();
+  await dialog.getByRole("status").filter({ hasText: "0,25" }).waitFor();
+  await typed(dialog, 1, "-1234,5");
+  await btn("Übernehmen", dialog).click();
+  await typed(dialog, 1, "ungültig");
+  assert.ok(await btn("Übernehmen", dialog).isDisabled());
+  await btn("Fertig", dialog).click();
+  assert.equal(
+    await obj("rohdaten").locator('[data-cell="1-2"]').innerText(),
+    "0,25",
+  );
+  assert.ok(await obj("rohdaten").locator('[data-cell="4-2"]').isVisible());
+  await action("Rückgängig");
+  assert.equal(await obj("rohdaten").locator('[data-cell="4-2"]').count(), 0);
+  await p.keyboard.press("Meta+Shift+z");
+  await obj("rohdaten").locator('[data-cell="4-2"]').waitFor();
+  const cell = obj("rohdaten").locator('[data-cell="3-1"]');
+  await cell.dblclick();
+  const edit = p.getByRole("textbox", { name: "Zelltext" });
+  await edit.fill("9");
+  await edit.press("Enter");
+  await obj("auswertung")
+    .locator('[data-cell="1-4"]')
+    .getByText("5", { exact: true })
+    .waitFor();
+  const menu = await itemMenu("rohdaten");
+  await btn("Messwerte auswerten", menu).click();
+  const stats = dlg("Messwerte auswerten");
+  assert.ok(await stats.getByLabel(/Mit Rohdaten verknüpfen/).isChecked());
+  await shot("Biologie-2-Auswertung");
+  await btn("Auswertung auf Folie übernehmen", stats).click();
+  await action("Rückgängig");
+  await shot("Biologie-3-Rohdaten-und-Diagramm");
+  await exit("Änderungen übernehmen");
+  const saved = await lesson();
+  const chart = saved.slides[0].items.find((it) => it.id === "verlauf").chart;
+  assert.equal(chart.data[3][1], "9");
+  assert.equal(chart.data[1][2], "0,25");
+  if (recording) {
+    await p.screencast.stop();
+    recording = false;
+  }
+  await app.close();
+  await start();
+  assert.deepEqual(await lesson(), saved);
+}
+async function visibility() {
+  await obj("rohdaten").locator('[data-cell="1-1"]').click();
+  await shot("Editor-Sichtbarkeit");
+  await live();
+  assert.equal(await obj("verlauf").count(), 0);
+  assert.equal(await obj("auswertung").count(), 0);
+  await action("Werkzeuge einblenden");
+  const next = app.waitForEvent("window");
+  await action("Referentenansicht öffnen");
+  const ref = await next;
+  await ref.getByText("Aktuelle Folie", { exact: true }).waitFor();
+  assert.equal(
+    await ref.locator('[data-item="auswertung"],[data-item="verlauf"]').count(),
+    0,
+  );
+  await ref.screenshot({
+    path: join(evidence, "Sichtbarkeit-Referentenansicht.png"),
+  });
+  await ref.close();
+  await action("Werkzeuge ausblenden");
+  await p.locator(".paper .reveal-eye").click();
+  await obj("auswertung").waitFor();
+  await obj("verlauf").waitFor();
+  await action("Rückgängig");
+  await obj("auswertung").waitFor({ state: "detached" });
+  await shot("Sichtbarkeit-Projektion");
+  await action("Werkzeuge einblenden");
+  await action("Dateiausgabe");
+  await btn("PDF exportieren").click();
+  const pdf = dlg("Als PDF exportieren"),
+    file = join(temp, "Schueler.pdf");
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  }, file);
+  await pdf.getByLabel("Fassung", { exact: true }).selectOption("student");
+  await btn("Exportieren", pdf).click();
+  let bytes;
+  for (let i = 0; i < 100 && !bytes?.length; i++) {
+    bytes = await readFile(file).catch(() => null);
+    if (!bytes) await p.waitForTimeout(100);
+  }
+  assert.ok(bytes?.length);
+  const text = execFileSync(process.env.PDFTOTEXT || "pdftotext", [file, "-"], {
+    encoding: "utf8",
+  });
+  assert.match(text, /Arbeitsauftrag sichtbar/);
+  assert.doesNotMatch(text, /Pflanze|Mittelwert|Messreihe/);
+  await exit();
+}
+async function geography() {
+  await live();
+  async function connect(from, to) {
+    const menu = await itemMenu(from);
+    await btn("Mit bestehender Karte verbinden", menu).click();
+    const d = dlg("Karten verbinden");
+    await d.getByLabel("Zielkarte").selectOption(to);
+    await btn("Pfeil einfügen", d).click();
+  }
+  await connect("regen", "boden");
+  await connect("boden", "regen");
+  const lines = p.locator(".paper [data-line]");
+  assert.equal(await lines.count(), 2);
+  const box = await obj("boden").boundingBox(),
+    x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.move(x + 30, y - 85, { steps: 10 });
+  await p.mouse.up();
+  const c = await obj("boden").boundingBox();
+  assert.ok(c.y < box.y - 50);
+  await p.locator('[data-relation-for="regen"]').click();
+  assert.equal(await lines.count(), 3);
+  await shot("Geographie-Rueckkopplung");
+  await action("Rückgängig");
+  assert.equal(await lines.count(), 2);
+  const menu = await itemMenu("boden");
+  const cards = p.locator(".paper [data-kind=shape]:not([data-line])");
+  await btn("Duplizieren", menu).click();
+  assert.equal(await cards.count(), 3);
+  await p.keyboard.press("Backspace");
+  assert.equal(await cards.count(), 2);
+  await action("Rückgängig");
+  assert.equal(await cards.count(), 3);
+  await exit("Als Unterrichtsfassung speichern");
+  assert.equal((await lesson()).slides[0].items.length, 2);
+}
+async function library() {
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setContentSize(1000, 650),
+  );
+  await p.locator(".breadcrumb").click();
+  const lib = dlg("Materialbibliothek");
+  await lib
+    .getByPlaceholder("Präsentationen suchen")
+    .fill("Konsolidierungsprüfung");
+  await title("Zugefügte Bilder", lib).click();
+  await lib.getByText("Bilder hierher ziehen", { exact: false }).waitFor();
+  await p.keyboard.press("Escape");
+  await btn("Eigene Vorlagen", lib).click();
+  await btn("Schließen", dlg("Eigene Folienvorlagen")).click();
+  await shot("Bibliothek-Direktstart");
+  await title("Direkt präsentieren", lib).click();
+  await nav().waitFor();
+  await p.keyboard.press("ArrowRight");
+  await nav().getByText("2 / 2", { exact: true }).waitFor();
+  await exit();
+  await lib.waitFor();
+  assert.equal(
+    await lib.getByPlaceholder("Präsentationen suchen").inputValue(),
+    "Konsolidierungsprüfung",
+  );
+  await title("Direkt präsentieren", lib).click();
+  await nav().waitFor();
+  await action("Werkzeuge einblenden");
+  await action("Neue Folie");
+  await exit("Änderungen verwerfen");
+  await lib.waitFor();
+  assert.equal((await lesson()).slides.length, 2);
+  if (oldFile) {
+    const old = JSON.parse(await readFile(oldFile, "utf8"));
+    await lib.getByPlaceholder("Präsentationen suchen").fill(old.name);
+    await title("Direkt präsentieren", lib).click();
+    await nav().waitFor();
+    await action("Nächste Folie");
+    await shot("Bibliothek-Bestandsdatei");
+    await exit();
+    await lib.waitFor();
+    const archived = await p.evaluate(
+      async (id) => (await window.folioDesktop.project(id)).doc,
+      old.id,
+    );
+    assert.equal(archived.slides.length, old.slides.length);
+  }
+}
+async function clocks() {
+  await live();
+  await action("Werkzeuge einblenden");
+  const panel = p.locator(".live-insert-panel");
+  await title("Countdown hinzufügen", panel).click();
+  await shot("Zeitwerkzeuge-Einfuegepalette");
+  await title("Weitere Zeitwerkzeuge", panel).click();
+  await btn("Stoppuhr").click();
+  await btn("Einfügen", dlg("Stoppuhr")).click();
+  const frame = p.frameLocator('iframe[title="Stoppuhr"]');
+  await framePress(p, btn("Start", frame));
+  await action("Nächste Folie");
+  await p
+    .locator(".paper [data-item][data-kind=app]")
+    .waitFor({ state: "detached" });
+  await action("Vorherige Folie");
+  await btn("Pause", frame).waitFor();
+  await framePress(p, btn("Pause", frame));
+  assert.notEqual(await frame.locator("output").innerText(), "00:00.0");
+  await action("Nächste Folie");
+  await title("Weitere Zeitwerkzeuge", panel).click();
+  await btn("Arbeitsphasen").click();
+  const d = dlg("Arbeitsphasen");
+  await d.getByLabel("Einfügen", { exact: true }).selectOption("temporary");
+  await btn("Einfügen", d).click();
+  const phases = p.frameLocator('iframe[title="Arbeitsphasen"]');
+  await phases.locator("#p0").fill("Beobachten");
+  await phases.getByLabel("Sozialform Phase 1").selectOption("Partnerarbeit");
+  await framePress(p, btn("Start", phases));
+  await phases.getByText(/Beobachten · Partnerarbeit/).waitFor();
+  await action("Vorherige Folie");
+  await phases.getByText(/Beobachten · Partnerarbeit/).waitFor();
+  await action("Nächste Folie");
+  await shot("Zeitwerkzeuge-Phase");
+  await framePress(p, btn("Pause", phases));
+  await framePress(p, btn("Zurücksetzen", phases));
+  await exit();
+  assert.equal((await lesson()).slides.flatMap((sl) => sl.items).length, 0);
+}
+async function camera() {
+  await live();
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1 });
+  });
+  const cam = obj("kamera");
+  await title("Livebild starten", cam).click();
+  await title("Bild einfrieren", cam).click();
+  await title("Standbild drehen", cam).click();
+  await title("Kamera und Bildausschnitt", cam).click();
+  await cam.getByLabel("Vergrößerung").fill("2");
+  await cam.getByLabel("Ausschnitt horizontal").fill("75");
+  await title("Kamera und Bildausschnitt", cam).click();
+  const pixels = await cam.locator("canvas").evaluate((el) => el.toDataURL());
+  const menu = await itemMenu("kamera");
+  await btn("Standbild im Materialvergleich zeigen", menu).click();
+  const material = dlg("Schülerergebnisse");
+  await material.locator("[data-material-result]").waitFor();
+  const src = await material
+    .locator(".material-result-preview img")
+    .first()
+    .getAttribute("src");
+  assert.equal(src, pixels);
+  await material
+    .getByLabel("Schülerdateien")
+    .setInputFiles("tests/fixtures/worksheet-source.docx");
+  await material.locator("[data-material-result]").nth(1).waitFor();
+  await shot("Kamera-Standbild-und-Arbeitsblatt");
+  await btn("Schließen", material).click();
+  await exit();
+  assert.equal(Object.keys((await lesson()).media).length, 0);
+}
+async function interruptions() {
+  await live();
+  await action("Werkzeuge einblenden");
+  const input = p
+    .locator('input[accept*=".heif"][multiple]')
+    .filter({ visible: false })
+    .last();
+  const blob = await p.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 80;
+    canvas.height = 50;
+    return canvas.toDataURL().split(",")[1];
+  });
+  // Delay only decoding in this isolated renderer so leaving and returning to the
+  // same slide can reliably happen before the genuine PNG finishes importing.
+  await p.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = async function () {
+      HTMLImageElement.prototype.decode = decode;
+      await new Promise((resolve) => (window.completeImport = resolve));
+      await decode.call(this);
+    };
+  });
+  await input.setInputFiles({
+    name: "Synthetisch.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(blob, "base64"),
+  });
+  await p.waitForFunction(() => typeof window.completeImport === "function");
+  await action("Nächste Folie");
+  await action("Vorherige Folie");
+  await p.evaluate(() => window.completeImport());
+  await p.waitForTimeout(150);
+  assert.equal(await p.locator(".paper [data-item]").count(), 0);
+  await input.setInputFiles({
+    name: "VERTRAULICH.heic",
+    mimeType: "image/heic",
+    buffer: Buffer.from("invalid"),
+  });
+  const notice = dlg("Hinweis");
+  await notice.waitFor();
+  assert.doesNotMatch(await notice.innerText(), /VERTRAULICH|\/Users\//);
+  await notice
+    .getByRole("button", { name: "Schließen", exact: true })
+    .last()
+    .click();
+  await action("Dateiausgabe");
+  await btn("PDF exportieren").click();
+  await btn("Abbrechen", dlg("Als PDF exportieren")).click();
+  // Simulate a system that refuses a second presentation window.
+  await p.evaluate(() => {
+    window.open = () => null;
+  });
+  await action("Referentenansicht öffnen");
+  await notice.waitFor();
+  await notice
+    .getByRole("button", { name: "Schließen", exact: true })
+    .last()
+    .click();
+  await action("Nächste Folie");
+  await exit();
+  assert.equal((await lesson()).slides.flatMap((sl) => sl.items).length, 0);
+}
+async function board() {
+  await live();
+  await action("Werkzeuge einblenden");
+  await action("Tafelansicht");
+  await title("Ansicht vergrößern").click();
+  await p.keyboard.press("Escape");
+  await action("Tafel");
+  const palette = p.getByRole("toolbar", { name: "Tafelwerkzeuge" }),
+    paper = p.locator(".paper");
+  await title("Präsentationsfarben und persönliche Farben", palette).click();
+  const color = palette.getByRole("button", { name: /^Stiftfarbe #/ }).first();
+  await color.click();
+  const layer = p.getByLabel("Tafeleingabe");
+  const viewport = await p.evaluate(() => ({ w: innerWidth, h: innerHeight })),
+    r = await layer.boundingBox();
+  const x = Math.max(50, r.x + 60),
+    y = Math.max(80, r.y + 170);
+  assert.ok(x + 110 < viewport.w && y + 35 < viewport.h);
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.move(x + 110, y + 35, { steps: 10 });
+  await p.mouse.up();
+  const stroke = paper.locator("[data-kind=ink]");
+  await stroke.waitFor();
+  await shot("Tafel-Zoom-und-Farben");
+  await title("Tafel · Rückgängig", palette).click();
+  await stroke.waitFor({ state: "detached" });
+  await title("Tafel · Wiederholen", palette).click();
+  await stroke.waitFor();
+  await title("Auswählen", palette).click();
+  await action("Werkzeuge einblenden");
+  await action("Zur Gesamtansicht");
+  const before = await obj("regen").boundingBox(),
+    other = await obj("boden").boundingBox();
+  const cx = before.x + before.width / 2,
+    cy = before.y + before.height / 2;
+  await p.mouse.move(cx, cy);
+  await p.mouse.down();
+  await p.mouse.move(cx + 28, cy - 30, { steps: 8 });
+  await p.mouse.up();
+  const a = await obj("regen").boundingBox(),
+    b = await obj("boden").boundingBox();
+  assert.ok(a.x > before.x + 10);
+  assert.ok(Math.abs(a.x - before.x - (b.x - other.x)) < 2);
+  await action("Rückgängig");
+  await exit("Änderungen verwerfen");
+}
+const scenarios = {
+  Biologie: biology,
+  Sichtbarkeit: visibility,
+  Geographie: geography,
+  Bibliothek: library,
+  Zeitwerkzeuge: clocks,
+  Kamera: camera,
+  Tafel: board,
+  Abbruch: interruptions,
+};
+try {
+  assert.ok(scenarios[mode]);
+  await start();
+  if (process.env.FOLIO_DEMO) {
+    await p.screencast.start({
+      path: join(evidence, mode + ".webm"),
+      size: { width: 1000, height: 650 },
+    });
+    recording = true;
+  }
+  await scenarios[mode]();
+  console.log("PASS natives Szenario", mode);
+} catch (error) {
+  console.error(
+    "Szenario",
+    mode,
+    await p
+      ?.locator("dialog[open]")
+      .allInnerTexts()
+      .catch(() => []),
+  );
+  if (app && p) await shot("Diagnose-" + mode).catch(() => {});
+  throw error;
+} finally {
+  if (recording) await p.screencast.stop().catch(() => {});
+  await app?.close();
+  await rm(temp, { recursive: true, force: true });
+}

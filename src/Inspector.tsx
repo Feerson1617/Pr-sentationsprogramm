@@ -164,6 +164,7 @@ export function Inspector({
   it,
   count,
   coverSelection,
+  slides,
   design,
   setDesign,
   transferDesign,
@@ -481,6 +482,18 @@ export function Inspector({
                   onChange={(e) => patch({ cover: e.target.checked })}
                 />
               </label>
+              {count === 1 && <div className="teaching-links">
+                <label>Einblendschritt
+                  <input aria-label="Einblendschritt im Editor" type="number" min={0} max={999} value={it.reveal ?? 0}
+                    onChange={e => patch({reveal: Math.max(0, Math.min(999, Math.round(e.target.valueAsNumber || 0)))})}/>
+                </label>
+                {slides.length > 1 && <label>Folienlink
+                  <select aria-label="Folienlink im Editor" value={it.link ?? ""} onChange={e => patch({link:e.target.value || undefined})}>
+                    <option value="">Kein Link</option>
+                    {slides.filter(sl => sl.id !== s.id).map(sl => <option key={sl.id} value={sl.id}>{sl.name || "Ohne Titel"}</option>)}
+                  </select>
+                </label>}
+              </div>}
             </fieldset>
             {(it.kind !== "shape" || isLine(it)) && (
               <fieldset className="appearance-row" disabled={it.locked}>

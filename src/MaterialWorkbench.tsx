@@ -6,7 +6,7 @@ import {readMaterial} from "./material-results";
 import {rasterPage,type MaterialPage} from "./material-layout";
 import type {Doc} from "./model";
 type Result={doc:Doc;page:number;label:number};
-const accepted=imageAccept+",.pdf,application/pdf,.docx,.mysteryboard";
+const accepted=imageAccept+",.pdf,application/pdf,.docx,.pptx,.mysteryboard";
 
 export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   initialFiles:File[];close:()=>void;adopt:(pages:MaterialPage[])=>void;

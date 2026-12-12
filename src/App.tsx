@@ -119,7 +119,7 @@ import { SlideSurface } from "./SlideView";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
 import { startupIssues } from "./storage";
-import { Library } from "./Library";
+import { Library, type LibraryLocation } from "./Library";
 import {
   Modal,
   IconButton,
@@ -733,7 +733,16 @@ export function App({ initial }: { initial: Workspace }) {
         ).catch(() => {});
       setBusy("");
       preparing.current = null;
+      if (!started) restoreLibrary();
     }
+  }
+  const libraryReturn = useRef<LibraryLocation | null>(null);
+  const [libraryLocation, setLibraryLocation] = useState<LibraryLocation>();
+  function restoreLibrary() {
+    if (!libraryReturn.current) return;
+    setLibraryLocation(libraryReturn.current);
+    libraryReturn.current = null;
+    setLibrary(true);
   }
   function requestExit(){
     if(pilotMode()){setExit(true);return;}
@@ -782,6 +791,7 @@ export function App({ initial }: { initial: Workspace }) {
       setBoardTool("select");
       setBlackout(false);
       st.finish(result, name);
+      restoreLibrary();
       setPresenter(null);
       setExit(false);
       setTools(false);
@@ -816,23 +826,36 @@ export function App({ initial }: { initial: Workspace }) {
         : {}),
     });
     styleItem(obj, doc.design);
+    if (kind === "timer" && liveMode) Object.assign(obj, widgetScope("temporary-slide"));
     st.editSlide((s) => s.items.push(placeItem(obj, s, doc)));
     st.selectIds([obj.id]);
     setMenu("");
     if (kind === "text") st.setEditing(obj.id);
   }
+  // A slow import also expires when the teacher leaves and returns to a slide.
+  const importEpoch = useRef(0);
+  useLayoutEffect(() => {
+    importEpoch.current++;
+  }, [doc.id, s.id, st.session.current]);
+  function importGuard() {
+    const epoch = importEpoch.current;
+    return () => {
+      if (importEpoch.current !== epoch) throw new DOMException("Import beendet.", "AbortError");
+    };
+  }
+  function reportImport(error: unknown, projectedHint?: string) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    report(activeView.current.live && projectedHint ? projectedHint : error);
+  }
   async function importImages(files: File[], background = false) {
     if (!files.length) return;
     try {
-      const session = st.session.current;
+      const check = importGuard();
       const assets: Record<string, string> = {},
         items: Item[] = [];
       for (const file of files) {
         const { src, element } = await imageResource(file, doc);
-        if (session !== st.session.current)
-          throw Error(
-            "Bildimport abgebrochen. Die Präsentation oder Unterrichtssitzung hat gewechselt.",
-          );
+        check();
         assets[element.asset!] = src;
         element.x = element.y = 80 + items.length * 20;
         items.push(element);
@@ -850,12 +873,14 @@ export function App({ initial }: { initial: Workspace }) {
         st.selectIds(items.map((i) => i.id));
       }
     } catch (e) {
-      report(e);
+      reportImport(e,"Bild konnte nicht geöffnet werden. Bitte Dateiformat und Bilddaten prüfen.");
     }
   }
   async function importPDF(file: File) {
     try {
+      const check = importGuard();
       const result = await pdfResources(file, doc, ask, false);
+      check();
       if (!result) return;
       st.change((d) => {
         const target = d.slides.findIndex((sl) => sl.id === s.id);
@@ -867,15 +892,12 @@ export function App({ initial }: { initial: Workspace }) {
       if (result.slides.length) go(index + 1);
       else st.selectIds(result.items.map((it) => it.id));
     } catch (error) {
-      report(error);
+      reportImport(error,"PDF konnte nicht geöffnet werden. Bitte Seiten und Dateiformat prüfen.");
     }
   }
   async function importWorksheet(file: File) {
     try {
-      const session=st.session.current;
-      const check=()=>{
-        if(session!==st.session.current)throw Error("Arbeitsblattimport abgebrochen: Sitzung gewechselt.");
-      };
+      const check = importGuard();
       let result: Awaited<ReturnType<typeof worksheetImageResources>> | null=null;
       if(/\.goodnotes$/i.test(file.name)){
         throw Error("In Goodnotes als PDF exportieren; ganze Ordner können als PDF-ZIP importiert werden.");
@@ -896,7 +918,7 @@ export function App({ initial }: { initial: Workspace }) {
               {value:"tiles",label:"Visuelle Ausschnitte (Original erhalten)"},
               {value:"text",label:"Editierbare PDF-Textbausteine (Original erhalten)"},
             ]},
-          ],file.name+" · "+pdf.numPages+" Seiten");
+          ],(liveMode ? "Arbeitsblatt" : file.name)+" · "+pdf.numPages+" Seiten");
           if(!answer)return;
           check();
           result=await worksheetPDFResources(pdf,file.name,answer.pages,doc,answer.as==="text"?"text":"tiles",check);
@@ -915,20 +937,14 @@ export function App({ initial }: { initial: Workspace }) {
         d.slides.splice(target+1,0,...output.slides);
       });
       if(output.slides.length)go(index+1);
-    }catch(error){report(error)}
+    }catch(error){reportImport(error,"Arbeitsblatt konnte nicht geöffnet werden. Bitte das Dateiformat prüfen oder eine PDF-Fassung verwenden.");}
   }
   async function dropFiles(
     files: DropFile[],
     position: { x: number; y: number },
   ) {
     try {
-      const ticket = st.session.current;
-      const check = () => {
-        if (ticket !== st.session.current)
-          throw Error(
-            "Dateiablage abgebrochen. Die Präsentation oder Unterrichtssitzung hat gewechselt.",
-          );
-      };
+      const check = importGuard();
       const result = await readDrop(files, doc, ask, position, check);
       check();
       if (!result) return;
@@ -946,7 +962,7 @@ export function App({ initial }: { initial: Workspace }) {
         st.selectIds(result.items.map((it) => it.id));
       } else if (result.slides.length) go(index + 1);
     } catch (error) {
-      report(error);
+      reportImport(error,"Datei konnte nicht eingefügt werden. Bitte Format und Vollständigkeit prüfen.");
     }
   }
   async function exportPDF(d: Doc, initial = "") {
@@ -1886,9 +1902,9 @@ export function App({ initial }: { initial: Workspace }) {
     pos = { x: doc.width * 0.16, y: doc.height * 0.2 },
   ) {
     try {
-      const session = st.session.current,
-        src = await pictureSource(collection, pic.id);
-      if (session !== st.session.current) return;
+      const check = importGuard();
+      const src = await pictureSource(collection, pic.id);
+      check();
       const asset =
           Object.keys(doc.media).find((k) => doc.media[k] === src) ?? uid(),
         k = Math.min(1, (doc.width * 0.7) / pic.w, (doc.height * 0.7) / pic.h);
@@ -1903,7 +1919,7 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([img.id]);
       await collection.update("use", { id: pic.id });
     } catch (e) {
-      report(e);
+      reportImport(e);
     }
   }
   function frozenSelection(id:string){
@@ -1939,22 +1955,22 @@ export function App({ initial }: { initial: Workspace }) {
   async function insertQR(){
     const api=window.folioDesktop;
     if(!api?.generateQR)return;
-    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    const check=importGuard(),slideId=s.id,docId=doc.id;
     try{
       const answer=await ask("QR-Code für eine Webadresse","Einfügen",[{name:"url",label:"Vollständige Webadresse (http/https)",initial:""}],"Der QR-Code wird auf dem Mac erzeugt und zurückgelesen. Es wird keine Website aufgerufen. Wer den Code scannt, erhält die eingegebene Adresse.");
       if(!answer)return;
       const bytes=await api.generateQR(answer.url.trim());
       const src=await dataUrl(new Blob([bytes],{type:"image/png"}));
-      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      check();
       const size=Math.round(Math.min(doc.width,doc.height)*.42),asset=uid(),obj=item("image",{asset,w:size,h:size,fit:"contain"});
       st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");d.media[asset]=src;target.items.push(placeItem(obj,target,d));});
       st.selectIds([obj.id]);
-    }catch(e){report(e);}
+    }catch(e){reportImport(e);}
   }
   async function insertTeachingWidget(preset?:string){
     const api=window.folioDesktop?.apps;
     if(!api?.builtin)return;
-    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    const check=importGuard(),slideId=s.id,docId=doc.id;
     let token:string|undefined;
     try{
       const names:Record<string,string>={stoppuhr:"Stoppuhr",arbeitsphasen:"Arbeitsphasen",sozialform:"Sozialform",gruppen:"Namens- und Gruppenauswahl"};
@@ -1964,23 +1980,24 @@ export function App({ initial }: { initial: Workspace }) {
       if(!selection)return;
       const answer={widget:preset??selection.widget,scope:selection.scope??"slide"};
       if(!Object.hasOwn(names,answer.widget))return;
-      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      check();
       const result=await api.builtin(answer.widget);
       if(!result)return;
       token=result.token;
       const entry=answer.widget+".html";
       if(!result.pages.includes(entry))throw Error("Werkzeug konnte nicht geladen werden.");
+      check();
       await api.embed([{token,entry}]);
-      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      check();
       const viewport={w:480,h:answer.widget==="gruppen"?430:answer.widget==="arbeitsphasen"?360:240};
       const width=Math.min(doc.width*.60,doc.height*.72*viewport.w/viewport.h);
       const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,...widgetScope(answer.scope)});
       st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");target.items.push(placeItem(obj,target,d));});
       st.selectIds([obj.id]);
-    }catch(e){report(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
+    }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
   }
   async function insertBoardTemplate(){
-    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    const check=importGuard(),slideId=s.id,docId=doc.id;
     try{
       const answer=await ask("Tafelbausteine","Weiter",[{name:"kind",label:"Baustein",initial:"coordinates",options:[
         {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},
@@ -2004,13 +2021,13 @@ export function App({ initial }: { initial: Workspace }) {
         const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
         objects=timeBoard(doc,num("start"),num("end"),num("ticks"),v.label);
       }else objects=relationBoard(doc);
-      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      check();
       st.change(d=>{
         const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
         target.items.push(...objects);
       });
       st.selectIds(objects.map(obj=>obj.id));
-    }catch(e){report(e);}
+    }catch(e){reportImport(e);}
   }
   const mediaInput = useRef<HTMLInputElement>(null);
   const mysteryInput = useRef<HTMLInputElement>(null);
@@ -3323,6 +3340,8 @@ export function App({ initial }: { initial: Workspace }) {
         />
         {library && !liveMode && (
           <Library
+            location={libraryLocation}
+            pictures={<PictureShelf doc={doc} store={collection} report={report} insert={pic=>{setLibrary(false);void insertPicture(pic);}}/>}
             templates={() => setTemplates(true)}
             applications={() => setApplications("manage")}
             external={external}
@@ -3333,7 +3352,7 @@ export function App({ initial }: { initial: Workspace }) {
             open={async (id,show) => {
               if (await st.open(id)) {
                 focusSlide.current = true;
-                if(show)setDirectPresentation(id);
+                if(show){ libraryReturn.current=show; setDirectPresentation(id); }
                 setLibrary(false);
               }
             }}

@@ -1,5 +1,5 @@
 import { Floating } from "./Floating";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   FolderOpen,
   FolderPlus,
@@ -30,7 +30,10 @@ import { FittedSlide } from "./SlideView";
 import { type Ask, Modal, IconButton } from "./ui";
 import { verifiedDoc, readWorkspace } from "./validation";
 import { exportProject, libraryPath, fullEntry } from "./storage";
+export type LibraryLocation = {folder: string; search: string; view: "all" | "star" | "recent"};
 interface Props {
+  pictures: ReactNode;
+  location?: LibraryLocation;
   templates: () => void;
   applications: () => void;
   external: boolean;
@@ -38,12 +41,13 @@ interface Props {
   w: Workspace;
   update: (fn: (w: Workspace) => Workspace) => void;
   close: () => void;
-  open: (id: string, present?: boolean) => Promise<void>;
+  open: (id: string, present?: LibraryLocation) => Promise<void>;
   ask: Ask;
   pdf: (d: Doc) => void;
   error: (e: unknown) => void;
 }
 export function Library({
+  pictures, location: initial,
   w,
   update,
   close,
@@ -56,16 +60,16 @@ export function Library({
   applications,
   flush,
 }: Props) {
-  const [folder, location] = useState(""),
-    [search, setSearch] = useState(""),
-    [view, setView] = useState<"all" | "star" | "recent">("all"),
+  const [folder, location] = useState(initial?.folder ?? ""),
+    [search, setSearch] = useState(initial?.search ?? ""),
+    [view, setView] = useState<LibraryLocation["view"]>(initial?.view ?? "all"),
     [menu, setMenu] = useState("");
   const [actionAnchor, setActionAnchor] = useState<HTMLElement | null>(null);
   const [opening, setOpening] = useState("");
   async function show(id: string,present=false) {
     setOpening(id);
     try {
-      await open(id,present);
+      await open(id,present ? {folder, search, view} : undefined);
     } finally {
       setOpening("");
     }
@@ -330,6 +334,7 @@ export function Library({
     <Modal title="Materialbibliothek" close={close} wide>
       <div className="library-tools">
         <button onClick={templates}>Eigene Vorlagen</button>
+        {pictures}
         {window.folioDesktop?.apps && (
           <button onClick={applications}>Anwendungen</button>
         )}

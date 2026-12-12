@@ -1,5 +1,5 @@
 import { sideCrop } from "./image-crop";
-import { concealed as isConcealed, coverBatches, shownAt, canTransformSelection } from "./cover";
+import { concealed as isConcealed, coverBatches, hiddenDataSources, shownAt, canTransformSelection } from "./cover";
 import { startList } from "./auto-list";
 import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
@@ -338,6 +338,13 @@ export function ShapeLabel({
     </div>
   );
 }
+declare const __FOLIO_CLOCK_REVISIONS__: string[];
+const clockRevisions = new Set([
+  ...__FOLIO_CLOCK_REVISIONS__,
+  // The original bundled stopwatch and phases in existing presentations.
+  "752ecc7777598692b63619336330a0da97eb1086b72ce1e544042441f8d85237",
+  "8872adffc20b6a6bcd77c88da5e8e92da9b2d36b347e984eeda453c9a555b4d9",
+]);
 export function SlideSurface({
   doc,
   slide,
@@ -425,15 +432,12 @@ export function SlideSurface({
 
   const revealed = uncovered === undefined ? undefined : new Set(uncovered);
   const concealed = (it: Item) => isConcealed(it, revealed);
-  const sourceVisible=(it:Item)=>{
-    if(!it.statisticsSource||revealed===undefined)return true;
-    const source=doc.slides.flatMap(s=>s.items).find(obj=>obj.id===it.statisticsSource!.table);
-    // Missing sources contain only diagnostic placeholders, never cached values.
-    return !source||(!isConcealed(source,revealed)&&shownAt(source,step));
-  };
-  const visible = (it: Item) => !concealed(it) && shownAt(it, step)&&sourceVisible(it);
+  const suppressedData = React.useMemo(() => uncovered === undefined ? new Set<string>() :
+    hiddenDataSources(doc, slide, new Set(uncovered), step), [doc, slide, uncovered, step]);
+  const sourceVisible = (it: Item) => !suppressedData.has(it.id);
+  const visible = (it: Item) => byId.has(it.id) && !concealed(it) && shownAt(it, step) && sourceVisible(it);
   const targets = new Map(
-    coverBatches(items, revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
+    coverBatches(items.filter(sourceVisible), revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
   );
   const picked = items.filter((it) => edit?.selected.includes(it.id));
   const frame = canTransformSelection(picked, revealed, step)
@@ -482,11 +486,23 @@ export function SlideSurface({
     };
   }
 
+  const visitedClocks = React.useMemo(() => new Set<string>(), [applications?.session, doc.id]);
+  useLayoutEffect(() => {
+    if (!applications || uncovered === undefined) return;
+    for (const it of items) {
+      if (it.app && clockRevisions.has(it.app.rev) && visible(it)) visitedClocks.add(it.id);
+    }
+  });
+  const retained = applications && uncovered !== undefined && visitedClocks.size
+    ? doc.slides.flatMap(owner => owner.items.filter(it => !byId.has(it.id) && visitedClocks.has(it.id) &&
+        it.app && clockRevisions.has(it.app.rev)))
+    : [];
+  const mounted = retained.length ? [...items, ...retained] : items;
   const z = new Map(items.map((it, index) => [it.id, index + 1]));
-  const containsApp = items.some((it) => !!it.app);
+  const containsApp = mounted.some((it) => !!it.app);
   const paint = containsApp
-    ? [...items].sort((a, b) => a.id.localeCompare(b.id))
-    : items;
+    ? [...mounted].sort((a, b) => a.id.localeCompare(b.id))
+    : mounted;
   const menus = contextControls ?? edit;
   const suppressed = useRef(0);
   function openAt(target: Element, x: number, y: number) {
@@ -869,7 +885,8 @@ export function SlideSurface({
             (it.kind === "camera" && camera),
         )
         .map((original) => {
-          const it = drawn.get(original.id)!;
+          const offSlide = !byId.has(original.id);
+          const it = drawn.get(original.id) ?? original;
           if(!sourceVisible(it))return null;
           const selected = !!edit?.selected.includes(it.id);
           if (concealed(it)) {
@@ -919,8 +936,8 @@ export function SlideSurface({
                 )
                   edit.select(it.id, false);
               }}
-              data-item={it.id}
-              data-kind={it.kind}
+              data-item={offSlide ? undefined : it.id}
+              data-kind={offSlide ? undefined : it.kind}
               data-cover={it.cover || undefined}
               data-line={isLine(it) || undefined}
               className={
@@ -930,7 +947,7 @@ export function SlideSurface({
               }
               style={{
                 display:
-                  it.hidden || (step !== undefined && (it.reveal ?? 0) > step)
+                  offSlide || it.hidden || (step !== undefined && (it.reveal ?? 0) > step)
                     ? "none"
                     : undefined,
                 mixBlendMode: it.ink?.tool === "marker" ? "darken" : undefined,
@@ -1062,6 +1079,7 @@ export function SlideSurface({
                   />
                 ) : it.kind === "app" && it.app ? (
                   <Application
+                    key={applications?.session}
                     viewport={it.proportional ? it.appViewport : undefined}
                     refData={it.app}
                     interactive={!!applications}

@@ -1835,3 +1835,8 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .board-palette button.board-more-colors{font-size:20px;letter-spacing:1px}
 
 @media (pointer:coarse){.live-primary-tools .time-split:has(.time-more){grid-column:span 2;display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px}.time-split:has(.time-more)>.tool{padding-right:1px}.time-split .time-more{position:static;width:44px;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:6px}}
+
+.teaching-links { display: flex; gap: .5rem; }
+.teaching-links label { flex: 1; min-width: 0; font-size: .75rem; }
+.teaching-links input, .teaching-links select { width: 100%; }
+.library-tools > .tool { display: inline-flex; align-items: center; gap: .3rem; width: auto; }

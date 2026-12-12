@@ -299,12 +299,22 @@ export function liveChanges(w:Workspace):{changed:boolean;slides:number;details:
   const original=w.entries.find(e=>e.doc.id===w.live!.doc.id);
   if(!original||original.deferred)return {changed:true,slides:0,details:"Unterrichtsfassung prüfen"};
   const doc=persistableLiveDoc(w.live.doc),before=original.doc;
-  if(JSON.stringify(doc)===JSON.stringify(before))return {changed:false,slides:0,details:""};
-  const previous=new Map(before.slides.map(s=>[s.id,s]));
-  const changed=doc.slides.filter((s,i)=>before.slides[i]?.id!==s.id||JSON.stringify(previous.get(s.id))!==JSON.stringify(s)).length;
-  const removed=before.slides.filter(s=>!doc.slides.some(sl=>sl.id===s.id)).length;
-  const slides=changed+removed;
-  return {changed:true,slides,details:slides?slides+" "+(slides===1?"Folie wurde geändert":"Folien wurden geändert"):"Die Unterrichtsfassung wurde verändert"};
+  const previous = new Map(before.slides.map(s => [s.id, s]));
+  let changedSlides = 0;
+  for (const [index, slide] of doc.slides.entries()) {
+    if (before.slides[index]?.id !== slide.id || JSON.stringify(previous.get(slide.id)) !== JSON.stringify(slide))
+      changedSlides++;
+    previous.delete(slide.id);
+  }
+  const slides = changedSlides + previous.size;
+  if (slides) return {changed:true, slides, details:slides + (slides === 1 ? " Folie wurde geändert" : " Folien wurden geändert")};
+  // Comparing the asset strings directly avoids serializing the entire media library at exit.
+  const {media, slides: _slides, ...metadata} = doc;
+  const {media: oldMedia, slides: _oldSlides, ...oldMetadata} = before;
+  const assets = Object.keys(media);
+  const changed = JSON.stringify(metadata) !== JSON.stringify(oldMetadata) ||
+    assets.length !== Object.keys(oldMedia).length || assets.some(key => media[key] !== oldMedia[key]);
+  return {changed, slides:0, details:changed ? "Die Unterrichtsfassung wurde verändert" : ""};
 }
 export function endLive(
   w: Workspace,
