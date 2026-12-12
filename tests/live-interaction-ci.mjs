@@ -243,6 +243,9 @@ export async function liveInteractionChecks(page) {
   assert.equal(await page.locator(".studio.live .inspector").count(),0);
   assert.equal(await insert.locator(".panel-title").innerText(),"Einfügen");
   const timerId=await timer.getAttribute("data-item");
+  // The insertion palette is an optional overlay. Close it before using a
+  // control on the far right of the projected slide.
+  await nav.getByTitle("Werkzeuge ausblenden",{exact:true}).click();
   await paper.locator('[data-quick-for="'+timerId+'"]').click();
   await menu.getByRole("button",{name:"Timer einstellen",exact:true}).click();
   const settings=page.getByRole("dialog",{name:"Timer einstellen",exact:true});
@@ -257,11 +260,19 @@ export async function liveInteractionChecks(page) {
   assert.ok(captionBox&&bodyBox&&captionBox.y>=bodyBox.y+bodyBox.height-1,"Name must be below timer body");
   assert.deepEqual(await geometry(timer),timerBefore,"Renaming and coloring do not alter timer geometry");
   assert.equal(await page.locator(".studio.live .inspector").count(),0);
-  assert.equal(await insert.locator(".panel-title").innerText(),"Einfügen");
   await nav.getByTitle("Rückgängig",{exact:true}).click();
   await timer.locator(".timer-caption").waitFor({state:"detached"});
   await page.waitForFunction(()=>getComputedStyle(document.querySelector(".paper [data-kind=timer] .countdown")).color!=="rgb(36, 91, 176)");
-  console.log("PASS: drei Timer-Einstellungen über Objekt-Plus, Einfügepalette bleibt Einfügepalette, Geometrie und ein Undo");
+  await nav.getByTitle("Werkzeuge einblenden",{exact:true}).click();
+  await insert.waitFor();
+  const timersBefore=await paper.locator('[data-kind="timer"]').count();
+  await insert.getByTitle("Countdown hinzufügen",{exact:true}).click();
+  await page.waitForFunction(n=>document.querySelectorAll('.paper [data-kind="timer"]').length===n+1,timersBefore);
+  assert.equal(await insert.locator(".panel-title").innerText(),"Einfügen");
+  assert.equal(await page.locator(".studio.live .inspector").count(),0);
+  await nav.getByTitle("Rückgängig",{exact:true}).click();
+  await page.waitForFunction(n=>document.querySelectorAll('.paper [data-kind="timer"]').length===n,timersBefore);
+  console.log("PASS: drei Timer-Einstellungen über Objekt-Plus, Einfügepalette bleibt beim Einfügen Einfügepalette, Geometrie und ein Undo");
   await page.getByLabel("MysteryBoard-Datei",{exact:true}).setInputFiles("tests/fixtures/mysteryboard-source.mysteryboard");
   await paper.getByText("Erster Teil: 12,5 °C.",{exact:false}).waitFor();
   await paper.getByText("Welche Grenzen haben die Messwerte?",{exact:false}).waitFor();

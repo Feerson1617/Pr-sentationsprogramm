@@ -78,6 +78,7 @@ jobs:
           import { join } from 'node:path';
           import { tmpdir } from 'node:os';
           import { liveInteractionChecks } from './tests/live-interaction-ci.mjs';
+          import { liveTeachingChecks } from './tests/live-teaching-ci.mjs';
           import { materialToolsChecks, teachingWidgetChecks, qrChecks, pptxChecks, boardAndPDFChecks } from './tests/material-tools-ci.mjs';
           const temp = await realpath(await mkdtemp(join(tmpdir(), 'folio-final-ci-')));
           const home = join(temp, 'home'), profile = join(temp, 'profile'), documents = join(temp, 'documents');
@@ -108,6 +109,7 @@ jobs:
             await page.screenshot({path:join(evidence,'03b-unterrichtswerkzeuge.png')});
             await qrChecks(page);
             await pptxChecks(page);
+            await liveTeachingChecks(page,evidence);
             // The unvalidated general SCORM export is not a shipped feature.
             assert.equal(await page.evaluate(()=>typeof window.folioDesktop.saveSCORM),'undefined');
             console.log('PASS: experimenteller allgemeiner SCORM-Export nicht freigegeben; native Schnittstelle nicht vorhanden.');
@@ -161,7 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
-          EXPECTED_RELEASE: '06a0eef0f2bc0ac868dbcb178edae22f8d3a8ebb'
+          EXPECTED_RELEASE: 'ae1106986dd47cde5a7691f228c01b2db1cb8399'
         shell: bash
         run: |
           set -euo pipefail
@@ -181,7 +183,7 @@ jobs:
             gh release create "$tag" Folio-macOS-arm64.zip Folio-macOS-arm64.zip.sha256 \
               -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --latest \
               --title "Folio Unterricht Plus – $(printf '%.8s' "$SOURCE_SHA")" \
-              --notes "Regulaere Folio.app fuer Apple Silicon. Unterricht Plus A–G: Materialvergleich, Ausschnitt und lokale Vision-Texterkennung, Schueler-PDF und A4-Handout, Statistik und Trendlinien, Tafelansicht, Unterrichtswerkzeuge, QR, begrenzter PPTX-Grundimport. Exakter Quellcommit $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung, nativer Start und automatisierte Interaktionstests bestanden. Allgemeiner SCORM-Export bewusst nicht freigegeben: zweifach kein nachgewiesener Klick im separaten nativen LMS-Fenster. Exportfunktion und IPC entfernt; der bisherige separate SCORM-Pilot bleibt unveraendert. Keine itslearning-Abnahme. Keine native Goodnotes-Konvertierung, keine Geraetekopplung, keine Mikrofonmessung. PPTX-Layout kann abweichen. Ad-hoc-signiert, nicht Apple-notarisiert. Vor dem Austausch bisherige App beenden und separat sichern. Bibliothek und Einstellungen bleiben im bisherigen regulaeren Profil; ein App-Download ist kein Material-Backup. Kein Test-App-Download. Qualitaetsaudit: Tafelnavigation, vertrauliche Importfehler, gezielte Unterrichtsbereitschaft, gesicherte Bildausschnitte und optionale individuelle Timer-Namen und Farben. Separater Unterrichtslauf mit synthetischen Daten. Details: docs/Unterricht-Plus.md und docs/Qualitaetspruefung-Unterricht.md."
+              --notes "Regulaere Folio.app fuer Apple Silicon. Unterricht Plus A–G: Materialvergleich, Ausschnitt und lokale Vision-Texterkennung, Schueler-PDF und A4-Handout, Statistik und Trendlinien, Tafelansicht, Unterrichtswerkzeuge, QR, begrenzter PPTX-Grundimport. Exakter Quellcommit $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung, nativer Start und automatisierte Interaktionstests bestanden. Allgemeiner SCORM-Export bewusst nicht freigegeben: zweifach kein nachgewiesener Klick im separaten nativen LMS-Fenster. Exportfunktion und IPC entfernt; der bisherige separate SCORM-Pilot bleibt unveraendert. Keine itslearning-Abnahme. Keine native Goodnotes-Konvertierung, keine Geraetekopplung, keine Mikrofonmessung. PPTX-Layout kann abweichen. Ad-hoc-signiert, nicht Apple-notarisiert. Vor dem Austausch bisherige App beenden und separat sichern. Bibliothek und Einstellungen bleiben im bisherigen regulaeren Profil; ein App-Download ist kein Material-Backup. Kein Test-App-Download. Qualitaetsaudit: Tafelnavigation, vertrauliche Importfehler, gezielte Unterrichtsbereitschaft, gesicherte Bildausschnitte und optionale individuelle Timer-Namen und Farben. Live-Nachkorrektur: eigene Einfuegepalette ohne Inspector, drei Timer-Einstellungen ueber Objekt-Plus, erweiterbare Wirkungsgefuege, Pfeilbeschriftung auf dem Pfad und Ziffern-/Einheitenraeder mit korrekter Einheitenumrechnung und verknuepften Tabellen. Separater Unterrichtslauf mit synthetischen Daten. Details: docs/Unterricht-Plus.md und docs/Qualitaetspruefung-Unterricht.md."
           fi
           gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.name == "Folio-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "Folio-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"
