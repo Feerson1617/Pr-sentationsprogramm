@@ -49,7 +49,8 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
     if(n===5){await axis("y",y);await axis("x",x);}
     else{await axis("x",x);await axis(y===0?"x":"y",y);}
     const row=board.locator('[data-value-group="'+(n+1)+'"]');
-    await row.waitFor();
+    await row.waitFor({state:"attached"});
+    if(x!==0||y!==0)assert.ok(await board.locator('[data-value-segment][data-value-members~="'+(n+1)+'"] path[data-value-contour]').count()>0);
     assert.ok(Math.abs(Number(await row.getAttribute("data-value-x"))-x)<=.01,"X axis selection");
     assert.ok(Math.abs(Number(await row.getAttribute("data-value-y"))-y)<=.01,"Y axis selection");
   }
@@ -74,7 +75,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
       });
     });assert.ok(result,"Konturen bleiben exakt an den gewählten Werten");
   }
-  await position(1).waitFor();
+  await position(1).waitFor({state:"attached"});
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   assert.equal(await contours(1).locator('path[data-value-contour][stroke="#2864b5"]').count(),2);
   assert.equal(await legend.getByRole("textbox",{name:"Name Gruppe 1",exact:true}).inputValue(),"Gruppe 1");
@@ -82,7 +83,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   const settings=page.locator(".value-options");
   await settings.waitFor();
   await settings.getByRole("button",{name:"Farbe Gelb",exact:true}).click();
-  await contours(1).locator('path[data-value-contour][stroke="#b28705"]').first().waitFor();
+  await contours(1).locator('path[data-value-contour][stroke="#b28705"]').first().waitFor({state:"attached"});
   const dot=legend.locator('[data-value-legend-row="1"] .value-legend-dot');
   assert.equal(await dot.locator("span").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(178, 135, 5)");
   await settings.getByLabel("Schraffierung",{exact:true}).check();
@@ -94,7 +95,8 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   for(let n=2;n<=12;n++){
     await axis(n%2?"y":"x",n%2?.66:.61);
     await axis(n%2?"x":"y",n%2?.61:.66);
-    await position(n).waitFor();
+    await position(n).waitFor({state:"attached"});
+    assert.ok(await contours(n).locator('path[data-value-contour]').count()>0);
     assert.equal(await hatches(n).count(),0);
   }
   assert.equal(await legend.locator("[data-value-legend-row]").count(),12);
@@ -119,7 +121,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
       await plus.click();
       const input=settings.getByLabel("Eigene Gruppenfarbe");
       await input.fill("#ffffff");await input.blur();
-      await contours(n).locator('path[data-value-contour][stroke="#ffffff"]').first().waitFor();
+      await contours(n).locator('path[data-value-contour][stroke="#ffffff"]').first().waitFor({state:"attached"});
     }else if(n>1)await settings.getByRole("button",{name:"Farbe "+colors[(n-2)%colors.length],exact:true}).click();
     await page.keyboard.press("Escape");
     await settings.waitFor({state:"detached"});

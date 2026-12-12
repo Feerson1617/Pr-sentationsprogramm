@@ -155,7 +155,7 @@ import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
 import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
-import { bindStatistics, preferredStatisticsColumns } from "./statistics";
+import { bindStatistics, preferredStatisticsColumns, statisticsColumn } from "./statistics";
 import type { TableData } from "./table";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
@@ -371,7 +371,7 @@ export function App({ initial }: { initial: Workspace }) {
     try{
       const data=makeTable(rows.length,rows[0].length);
       rows.forEach((row,r)=>row.forEach((text,c)=>{
-        data.cells[r][c]={text,...(r===0?{bold:true,fill:"#e5ede6"}:{})};
+        data.cells[r][c]={text,...(statisticsColumn(r,c)?{numberFormat:"statistics" as const}:{}),...(r===0?{bold:true,fill:"#e5ede6"}:{})};
       }));
       const obj=item("table",{table:data,w:doc.width*.94,h:Math.min(doc.height*.82,Math.max(125,rows.length*44)),x:doc.width*.03,y:doc.height*.08,size:Math.max(10,Math.min(23,doc.width/56))});
       if(obj.w>doc.width||obj.h>doc.height)throw Error("Die Ergebnistabelle ist zu groß. Bitte weniger Messreihen auswählen.");

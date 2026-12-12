@@ -12,6 +12,7 @@ import { inkColor, linePath } from "./board";
 import { stackItems } from "./layers";
 import {formatTime,type Doc} from "./model";
 import {timerCaption} from "./timer-caption";
+import {displayedTableCell,statisticsColumn} from "./statistics";
 
 // A contenteditable line break can be a BR or a new block after inline text.
 function captionText(html: string) {
@@ -217,7 +218,7 @@ export async function cover(doc: Doc) {
             "px " +
             JSON.stringify(it.font);
           c.textAlign = cell.align ?? it.align ?? "left";
-          cell.text
+          displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,k))
             .split("\n")
             .forEach((line, n) =>
               c.fillText(

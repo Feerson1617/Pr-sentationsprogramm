@@ -41,6 +41,8 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
   const markers=useMemo(()=>valueMarkers(plan.positions),[plan.positions]);
   const regions=useMemo(()=>valueHatchRegions(plan.positions),[plan.positions]);
   const selected=plan.positions.find(p=>p.id===active);
+  const activeLast=(a:{members:ValuePosition[]},b:{members:ValuePosition[]})=>Number(a.members.some(p=>p.id===active))-Number(b.members.some(p=>p.id===active));
+  const drawnSegments=[...segments].sort(activeLast),drawnMarkers=[...markers].sort(activeLast);
   const hit=Math.max(axisHit,stroke*4,Math.min(g.span*.24,Math.min(w,h)*.078));
   const paintColors=(members:ValuePosition[])=>selected&&members.some(p=>p.id===active)?[selected.color]:[...new Set(members.map(p=>p.color))];
   const emphasis=(members:ValuePosition[],fade=.38)=>active!==undefined&&!members.some(p=>p.id===active)?fade:1;
@@ -77,7 +79,7 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
         {anchor&&<line x1={q.x} y1={q.y} x2={anchor.x} y2={anchor.y} stroke="#65736b" strokeWidth={Math.max(.7,stroke*.19)} strokeDasharray={`${stroke*.65} ${stroke*.65}`}/>}
       </g>;
     })}
-    {segments.map((s,i)=>{
+    {drawnSegments.map((s,i)=>{
       const colors=paintColors(s.members),width=selected&&s.members.some(p=>p.id===active)?stroke*1.35:stroke;
       const path=valueSegmentPath(w,h,s),length=(s.to-s.from)*g.span;
       // Alternate colors along ONE geometrically exact stroke, never displace it.
@@ -95,7 +97,7 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
           strokeDasharray={mixed?`${dash} ${dash*(colors.length-1)}`:undefined} strokeDashoffset={mixed?-n*dash:undefined}/>)}
       </g>;
     })}
-    {markers.map(marker=>{
+    {drawnMarkers.map(marker=>{
       const x=g.cx+marker.x*g.span,y=g.cy-marker.y*g.span,colors=paintColors(marker.members);
       return <g key={marker.x+":"+marker.y} data-value-markers={membersText(marker.members)} pointerEvents="none" opacity={emphasis(marker.members)}>
         {colors.length===1?dot(x,y,r,colors[0],"point"):<>

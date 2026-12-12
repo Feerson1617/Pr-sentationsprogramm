@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {Modal} from "./ui";
 import {numberValue} from "./chart";
-import {tableStatistics,statisticsRows,changeExplanation} from "./statistics";
+import {tableStatistics,statisticsRows,changeExplanation,statisticsColumn,statisticsDisplay} from "./statistics";
 import type {TableData} from "./table";
 export function StatisticsDialog({table,preferred,close,adopt}:{table:TableData;preferred?:(header:boolean)=>number[];close:()=>void;adopt:(rows:string[][],options:{linked:boolean;header:boolean;cols:number[]})=>void}){
   const [header,setHeader]=useState(()=>table.cells[0]?.some(c=>c.text.trim()&&numberValue(c.text)===null)??false);
@@ -18,8 +18,8 @@ export function StatisticsDialog({table,preferred,close,adopt}:{table:TableData;
       {s.name} ({s.n} Werte)
     </label>)}</div>
     <div className="statistics-scroll"><table className="statistics-table"><thead><tr>{rows[0].map((x,i)=><th key={i} scope="col">{x}</th>)}</tr></thead>
-      <tbody>{rows.slice(1).map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j} title={j===5?changeExplanation(summary.filter(s=>selected.includes(s.c))[i]):undefined}>{v}</td>)}</tr>)}</tbody></table></div>
-    <small>n = gültige Werte · Leer / ungültig = getrennte Anzahlen · — = kein Wert · n. b. = prozentuale Änderung nicht berechenbar</small>
+      <tbody>{rows.slice(1).map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j} title={j===5?changeExplanation(summary.filter(s=>selected.includes(s.c))[i]):undefined}>{statisticsColumn(i+1,j)?statisticsDisplay(v):v}</td>)}</tr>)}</tbody></table></div>
+    <small>n = gültige Werte · Leer / ungültig = getrennte Anzahlen · — = kein Wert · n. b. = prozentuale Änderung nicht berechenbar. Zahlen werden nur für die Anzeige gerundet; Diagramme verwenden die gespeicherten Werte.</small>
     {selected.length>0&&<details className="statistics-explanation"><summary>Bezugswerte der prozentualen Änderung</summary>{summary.filter(s=>selected.includes(s.c)).map(s=><p key={s.c}><strong>{s.name}:</strong> {changeExplanation(s)}</p>)}</details>}
     {!selected.length&&<p>Mindestens eine Messreihe auswählen.</p>}
     <label className="toggle"><input type="checkbox" checked={linked} onChange={e=>setLinked(e.target.checked)}/> Mit Rohdaten verknüpfen – bei Änderungen automatisch aktualisieren</label>

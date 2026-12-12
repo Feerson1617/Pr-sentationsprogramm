@@ -91,7 +91,10 @@ function refresh(chart: Chart, t?: TableData) {
   const cols = [x, ...series.map((id) => t.colIds!.indexOf(id))],
     header = t.rowIds.indexOf(b.header ?? "");
   const previous = chart.data[0] ?? [];
-  if (b.header && header < 0) delete b.header;
+  if (b.header && header < 0) {
+    missingSource(chart);
+    return;
+  }
   if (b.rows) {
     const keep = b.rows.filter((id) => t.rowIds!.includes(id));
     if (!keep.some((id) => id !== b.header)) {

@@ -1,5 +1,7 @@
 export type TableCell = {
   text: string;
+  /** Optional display format. text remains the exact stored/edited value. */
+  numberFormat?: "statistics";
   fill?: string;
   color?: string;
   bold?: boolean;
@@ -59,6 +61,7 @@ export function validTable(t: TableData | undefined) {
             !!c &&
             typeof c.text === "string" &&
             c.text.length <= cellTextLimit &&
+            (c.numberFormat===undefined||c.numberFormat==="statistics") &&
             (c.bold === undefined || typeof c.bold === "boolean") &&
             (c.color === undefined || /^#[a-f0-9]{6}$/i.test(c.color)) &&
             (c.fill === undefined || /^#[a-f0-9]{6}$/i.test(c.fill)) &&

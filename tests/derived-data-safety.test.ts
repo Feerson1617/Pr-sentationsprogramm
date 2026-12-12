@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {blank,item,copyItems,liveChanges,startLive,type Workspace,slide} from "../src/model";
 import {bind,numberValue,numericCellText,syncCharts,validChart} from "../src/chart";
-import {makeTable} from "../src/table";
-import {bindStatistics,statisticsRows,syncStatistics} from "../src/statistics";
+import {makeTable,validTable,structure} from "../src/table";
+import {bindStatistics,statisticsRows,syncStatistics,statisticsDisplay,displayedTableCell,measurementStats} from "../src/statistics";
 import {studentPDF} from "../src/pdf-editions";
 import {hiddenDataSources,inheritedProtection} from "../src/cover";
 import {captureSlides,selectionProject} from "../src/slide-transfer";
@@ -40,4 +40,46 @@ test("Temporary layering does not trigger a save prompt but a real reordering do
   const live=startLive(w,0),d=live.live!.doc,s=d.slides[0],temp=item("timer",{temporary:true});
   s.items.push(temp);setLayer(d,s,new Set([temp.id]),"back");assert.equal(liveChanges(live).changed,false);
   setLayer(d,s,new Set([b.id]),"back");assert.equal(liveChanges(live).changed,true);
+});
+
+test("Statistics format is presentation-only and the exact text reaches bound charts",()=>{
+  const doc=blank(),raw=item("table",{table:makeTable(3,1)});
+  raw.table!.cells[0][0].text="Masse (mg)";raw.table!.cells[1][0].text="2000";raw.table!.cells[2][0].text="2001";
+  const result=item("table",{table:makeTable(2,7),statisticsSource:bindStatistics(raw,true,[0])});
+  doc.slides[0].items=[raw,result];syncStatistics(doc);
+  const cell=result.table!.cells[1][5];
+  assert.equal(displayedTableCell(cell),"0,05");
+  assert.equal(numberValue(cell.text),measurementStats(["2000","2001"]).change);
+  const graph=item("chart",{chart:bind(result,"column",0,[5],0,undefined,false)});doc.slides[0].items.push(graph);
+  assert.equal(graph.chart!.data[1][1],cell.text);
+  assert.equal(numberValue(graph.chart!.data[1][1]),measurementStats(["2000","2001"]).change);
+  assert.equal(statisticsDisplay("0,04999999999999449"),"0,05");
+  assert.equal(statisticsDisplay("3000"),"3000");
+  assert.equal(statisticsDisplay("n. b."),"n. b.");
+  assert.equal(displayedTableCell({text:"00000123"}),"00000123");
+  assert.equal(displayedTableCell({text:"0,000000123456789",numberFormat:"statistics"}),"1,23457E-7");
+  assert.ok(validTable(result.table));
+  const detached=copyItems([raw,result],0,new Set(),false)[1];delete detached.statisticsSource;
+  assert.equal(displayedTableCell(detached.table!.cells[1][5]),"0,05");
+  assert.equal(detached.table!.cells[1][5].text,cell.text);
+  assert.equal(validTable({...result.table!,cells:[[...result.table!.cells[0]],[...result.table!.cells[1].slice(0,6),{text:"2",numberFormat:"unsupported"}]]} as never),false);
+});
+test("Finite mean near MAX_VALUE and large signed relative changes stay mathematically bounded",()=>{
+  const max=String(Number.MAX_VALUE);
+  assert.equal(measurementStats(Array(7).fill(max)).mean,Number.MAX_VALUE);
+  assert.equal(measurementStats(["1e308","-1e308"]).change,-200);
+  assert.ok(Math.abs(measurementStats(["2000","2001"]).change!-.05)<1e-14);
+});
+test("Removing a selected header cannot silently reinterpret chart data; restoring it recovers binding",()=>{
+  const d=blank(),raw=item("table",{table:makeTable(3,2)});
+  [["Zeit","Masse"],["0","2000"],["5","4000"]].forEach((row,r)=>row.forEach((v,c)=>raw.table!.cells[r][c].text=v));
+  const graph=item("chart",{chart:bind(raw,"line",0,[1],0,undefined,true)});
+  d.slides[0].items=[raw,graph];
+  const saved=structuredClone(raw.table!),header=graph.chart!.source!.header;
+  raw.table=structure(raw.table!,"rows",0,-1);syncCharts(d);
+  assert.ok(graph.chart!.sourceMissing);assert.ok(graph.chart!.data.flat().every(v=>v===""));
+  assert.equal(graph.chart!.source!.header,header);
+  assert.equal(studentPDF(d).slides[0].items.some(i=>i.id===graph.id),false);
+  raw.table=saved;syncCharts(d);assert.equal(graph.chart!.sourceMissing,undefined);
+  assert.deepEqual(graph.chart!.data,[["Zeit","Masse"],["0","2000"],["5","4000"]]);
 });

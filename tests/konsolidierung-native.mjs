@@ -776,7 +776,8 @@ async function values(){
   assert.deepEqual(exported.find(i=>i.id===id).valueSquare,board.valueSquare);
   assert.equal(exported.find(i=>i.id===legend.id).valueSource,id);
   await live();
-  await obj(id).locator("[data-value-group]").first().waitFor();
+  await obj(id).locator("[data-value-group]").first().waitFor({state:"attached"});
+  assert.ok(await obj(id).locator("[data-value-segment] path[data-value-contour]").count()>0);
   assert.equal(await obj(id).locator("[data-value-group]").count(),12);
   const axis=obj(id).getByLabel("Linkes Achsenende",{exact:true});
   await axis.fill("Verwerfen");await axis.press("Enter");

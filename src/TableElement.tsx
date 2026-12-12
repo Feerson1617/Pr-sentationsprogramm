@@ -1,5 +1,6 @@
 import { ChartColumnIncreasing, Plus } from "lucide-react";
 import { presentationKey } from "./board";
+import {displayedTableCell,statisticsColumn} from "./statistics";
 import { clippedCells } from "./text-fit";
 import { gridStyle } from "./table-layout";
 import {
@@ -412,7 +413,7 @@ export function TableElement({
                     }}
                   />
                 ) : (
-                  cell.text
+                  displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,c))
                 )}
               </div>
             );

@@ -1,17 +1,21 @@
 import {numberValue,formatNumber,identify,numericCellText,identifierHeading} from "./chart";
 import type {Doc,Item} from "./model";
 import {makeTable} from "./table";
-import type {TableData} from "./table";
+import type {TableData,TableCell} from "./table";
 export type MeasurementStats={n:number;missing:number;invalid:number;min:number|null;max:number|null;mean:number|null;change:number|null;first:number|null;last:number|null};
 export function measurementStats(values:string[]):MeasurementStats{
   const numbers=values.flatMap(v=>numberValue(v)??[]),n=numbers.length;
   const missing=values.filter(v=>!v.trim()).length,invalid=values.length-n-missing;
   if(!n)return {n,missing,invalid,min:null,max:null,mean:null,change:null,first:null,last:null};
+  const min=Math.min(...numbers),max=Math.max(...numbers);
   const scale=Math.max(...numbers.map(Math.abs),Number.MIN_VALUE);
-  const mean=scale*(numbers.reduce((sum,v)=>sum+v/scale/n,0));
-  const first=numbers[0],last=numbers[n-1];
-  const change=n>=2&&first>0?100*(last/first-1):NaN;
-  return {n,missing,invalid,min:Math.min(...numbers),max:Math.max(...numbers),mean:Number.isFinite(mean)?mean:null,change:Number.isFinite(change)?change:null,first,last};
+  // Keep the scaled sum in its mathematical bounds even at Number.MAX_VALUE.
+  const mean=scale*Math.max(min/scale,Math.min(max/scale,numbers.reduce((sum,v)=>sum+v/scale/n,0)));
+  const first=numbers[0],last=numbers[n-1],delta=last-first;
+  // Difference before division avoids cancellation in small relative changes.
+  // If subtraction overflows, the ratio form can still yield a finite result.
+  const change=n>=2&&first>0?100*(Number.isFinite(delta)?delta/first:last/first-1):NaN;
+  return {n,missing,invalid,min,max,mean:Number.isFinite(mean)?mean:null,change:Number.isFinite(change)?change:null,first,last};
 }
 export function tableStatistics(table:TableData,header:boolean){
   return table.cols.map((_,c)=>({
@@ -26,6 +30,19 @@ export function preferredStatisticsColumns(doc:Doc,source:Item,header:boolean){
   const numeric=tableStatistics(table,header).filter(s=>s.n>0);
   const preferred=numeric.filter(s=>!x.has(table.colIds?.[s.c]??"")&&(!header||!identifierHeading(s.name)));
   return (preferred.length?preferred:numeric).slice(0,10).map(s=>s.c);
+}
+/** Only generated numeric statistics columns receive this format. The same
+ * raw text feeds charts, copies, keyboard editing and the portable file. */
+export function statisticsColumn(r:number,c:number){return r>0&&c>=2&&c<=5;}
+const standardStatisticsFormat=new Intl.NumberFormat("de-DE",{useGrouping:false,maximumSignificantDigits:6});
+const scientificStatisticsFormat=new Intl.NumberFormat("de-DE",{useGrouping:false,maximumSignificantDigits:6,notation:"scientific"});
+export function statisticsDisplay(text:string){
+  const n=numberValue(text);
+  if(n===null)return text;
+  return (n!==0&&(Math.abs(n)<.0001||Math.abs(n)>=1e9)?scientificStatisticsFormat:standardStatisticsFormat).format(n);
+}
+export function displayedTableCell(cell:TableCell,derived=false){
+  return cell.numberFormat==="statistics"||derived?statisticsDisplay(cell.text):cell.text;
 }
 const fmt=(n:number|null)=>n===null?"—":formatNumber(n);
 const stored=(n:number|null)=>n===null?"—":numericCellText(n);
@@ -82,7 +99,7 @@ function setStatisticsRows(it:Item,rows:string[][]){
   const old=it.table;
   const t=old&&old.rows.length===rows.length&&old.cols.length===headings.length?old:makeTable(rows.length,headings.length);
   for(let r=0;r<rows.length;r++)for(let c=0;c<headings.length;c++)
-    t.cells[r][c]={...t.cells[r][c],text:rows[r][c],...(r===0?{bold:true}:{} )};
+    t.cells[r][c]={...t.cells[r][c],text:rows[r][c],numberFormat:statisticsColumn(r,c)?"statistics":undefined,...(r===0?{bold:true}:{} )};
   it.table=t;
 }
 export function syncStatistics(doc:Doc){
