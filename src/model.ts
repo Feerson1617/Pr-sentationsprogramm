@@ -1,0 +1,443 @@
+import { emptyChart, remapChart, type Chart } from "./chart";
+import { fitContentFrame } from "./geometry";
+import { remapEnds, syncLines, type Connector } from "./connectors";
+import { makeTable, type TableData } from "./table";
+import { limitTranslation } from "./geometry";
+import type { AppRef } from "./app-types";
+import type { Ink } from "./board";
+export type Mode = "editor" | "live";
+export type Kind =
+  | "text"
+  | "shape"
+  | "image"
+  | "timer"
+  | "app"
+  | "ink"
+  | "camera"
+  | "audio"
+  | "video"
+  | "chart"
+  | "table";
+export type Shape =
+  "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
+export interface Item {
+  id: string;
+  kind: Kind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rotation: number;
+  locked: boolean;
+  hidden: boolean;
+  opacity: number;
+  link?: string;
+  group?: string;
+  ink?: Ink;
+  cover?: boolean;
+  reveal?: number;
+  app?: AppRef;
+  loop?: boolean;
+  chart?: Chart;
+  table?: TableData;
+  temporary?: boolean;
+  proportional?: boolean;
+  appViewport?: { w: number; h: number };
+  html?: string;
+  font?: string;
+  size?: number;
+  weight?: number;
+  color: string;
+  fill: string;
+  align?: "left" | "center" | "right";
+  verticalAlign?: "top" | "middle" | "bottom";
+  leading?: number;
+  shape?: Shape;
+  stroke?: string;
+  strokeWidth?: number;
+  asset?: string;
+  pdfAsset?: string;
+  pdfPage?: number;
+  fit?: "contain" | "cover" | "fill";
+  labelHeight?: number;
+  cropRect?: import("./image-crop").CropRect;
+  cropZoom?: number;
+  cropX?: number;
+  cropY?: number;
+  seconds?: number;
+  timerName?: string;
+  global?: boolean;
+  sound?: boolean;
+  connection?: Connector;
+  targetIds?: [string, string];
+}
+export interface Slide {
+  id: string;
+  name: string;
+  bg: string;
+  bgAsset?: string;
+  order?: string[];
+  notes: string;
+  items: Item[];
+}
+export interface Doc {
+  design?: import("./design").Design;
+  template?: { category: string };
+  version: 1 | 2;
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  slides: Slide[];
+  media: Record<string, string>;
+}
+export interface Clock {
+  left: number;
+  end: number | null;
+  finished: boolean;
+  span?: number;
+}
+export interface Live {
+  step?: number;
+  doc: Doc;
+  index: number;
+  clocks: Record<string, Clock>;
+}
+export interface Entry {
+  deferred?: { key: string; count: number; preview: string };
+  doc: Doc;
+  folder: string;
+  favorite: boolean;
+  touched: number;
+}
+export interface Folder {
+  id: string;
+  name: string;
+  parent: string;
+}
+export interface Workspace {
+  version: 1;
+  entries: Entry[];
+  folders: Folder[];
+  active: string;
+  live: Live | null;
+}
+export const uid = () => crypto.randomUUID();
+export const clone = <T>(v: T): T => structuredClone(v);
+export const fonts = [
+  "DM Sans",
+  "DM Serif Display",
+  "Atkinson Hyperlegible",
+  "Source Serif 4",
+  "Barlow Condensed",
+  "IBM Plex Mono",
+  "Nunito",
+  "STIX Two Text",
+];
+export function item(kind: Kind, props: Partial<Item> = {}): Item {
+  const base: Item = {
+    id: uid(),
+    kind,
+    x: 120,
+    y: 150,
+    w: 400,
+    h: 96,
+    rotation: 0,
+    locked: false,
+    hidden: false,
+    opacity: 1,
+    color: "#252821",
+    fill: "transparent",
+  };
+  const spec: Partial<Item> =
+    kind === "chart"
+      ? { w: 520, h: 320, font: fonts[0], chart: emptyChart("line") }
+      : kind === "table"
+        ? {
+            w: 570,
+            h: 240,
+            size: 26,
+            font: fonts[0],
+            weight: 400,
+            align: "left",
+            stroke: "#68816e",
+            strokeWidth: 2,
+            fill: "#ffffff",
+            table: makeTable(3, 3),
+          }
+        : kind === "text"
+          ? {
+              html: "Neuer Text",
+              h: 150,
+              size: 30,
+              font: fonts[0],
+              leading: 1.15,
+              weight: 400,
+            }
+          : kind === "camera"
+            ? { w: 480, h: 320 }
+            : kind === "timer"
+              ? { w: 240, h: 250, color: "#ae532f", seconds: 300 }
+              : kind === "shape"
+                ? {
+                    w: 260,
+                    h: 160,
+                    shape: "rect",
+                    size: 30,
+                    font: fonts[0],
+                    weight: 400,
+                    align: "center",
+                    fill: "#cf7955",
+                    stroke: "#93462c",
+                    strokeWidth: 0,
+                  }
+                : { w: 420, h: 320, fit: "contain" };
+  const obj = { ...base, ...spec, ...props };
+  fitContentFrame(obj);
+  return obj;
+}
+export function slide(name = "Neue Folie"): Slide {
+  return { id: uid(), name, bg: "#faf7ef", notes: "", items: [] };
+}
+export function blank(name = "Neue Präsentation"): Doc {
+  return {
+    version: 2,
+    id: uid(),
+    name,
+    width: 1280,
+    height: 720,
+    media: {},
+    slides: [slide("Titelfolie")],
+  };
+}
+export function documentIds(doc: Doc) {
+  const used = new Set([doc.id, ...Object.keys(doc.media)]);
+  for (const sl of doc.slides) {
+    used.add(sl.id);
+    for (const obj of sl.items) {
+      used.add(obj.id);
+      if (obj.group) used.add(obj.group);
+    }
+  }
+  return used;
+}
+export function reserveId(used: Set<string>, preferred?: string) {
+  let value = preferred ?? uid();
+  while (used.has(value)) value = uid();
+  used.add(value);
+  return value;
+}
+export function copyItems(
+  items: Item[],
+  offset = 0,
+  used = new Set<string>(),
+  keepExternalTargets = true,
+): Item[] {
+  const shift = limitTranslation(items, offset, offset);
+  const ids = new Map(items.map((it) => [it.id, reserveId(used)]));
+  const groups = new Map<string, string>();
+  return items.map((it) => {
+    if (it.group && !groups.has(it.group))
+      groups.set(it.group, reserveId(used));
+    const copy = clone(it);
+    if (!keepExternalTargets) delete copy.link;
+    remapChart(copy, ids, keepExternalTargets);
+    remapEnds(copy, ids, keepExternalTargets);
+    if (copy.targetIds) {
+      const [a, b] = copy.targetIds.map(
+        (k) => ids.get(k) ?? (keepExternalTargets ? k : undefined),
+      );
+      if (a && b) copy.targetIds = [a, b];
+      else delete copy.targetIds;
+    }
+    return {
+      ...copy,
+      id: ids.get(it.id)!,
+      x: it.x + shift.x,
+      y: it.y + shift.y,
+      group: it.group ? groups.get(it.group) : undefined,
+    };
+  });
+}
+export function startLive(w: Workspace, index: number): Workspace {
+  if (w.live) return w;
+  return {
+    ...w,
+    live: {
+      doc: clone(w.entries.find((e) => e.doc.id === w.active)!.doc),
+      index,
+      clocks: {},
+    },
+  };
+}
+export function endLive(
+  w: Workspace,
+  decision: "apply" | "discard" | "copy",
+  name?: string,
+): Workspace {
+  if (!w.live) return w;
+  const temporary = new Set(
+    w.live.doc.slides.flatMap((s) =>
+      s.items
+        .filter((it) => it.kind === "app" && it.temporary)
+        .map((it) => it.id),
+    ),
+  );
+  const doc = temporary.size
+      ? {
+          ...w.live.doc,
+          slides: w.live.doc.slides.map((s) => ({
+            ...s,
+            items: s.items.filter((it) => !temporary.has(it.id)),
+            order: s.order?.filter((id) => !temporary.has(id)),
+          })),
+        }
+      : w.live.doc,
+    original = w.entries.find((e) => e.doc.id === doc.id)!;
+  if (temporary.size) syncLines(doc);
+  if (decision === "discard") return { ...w, live: null };
+  if (decision === "apply")
+    return {
+      ...w,
+      live: null,
+      entries: w.entries.map((e) =>
+        e === original ? { ...e, doc, touched: Date.now() } : e,
+      ),
+    };
+  const copy = {
+    ...doc,
+    id: reserveId(documentIds(doc)),
+    name: name?.trim() || doc.name + " – Unterrichtsfassung",
+  };
+  return {
+    ...w,
+    live: null,
+    active: copy.id,
+    entries: [
+      ...w.entries,
+      {
+        doc: copy,
+        folder: original.folder,
+        favorite: false,
+        touched: Date.now(),
+      },
+    ],
+  };
+}
+export function remaining(c: Clock | undefined, seconds: number, now: number) {
+  return Math.max(
+    0,
+    c ? (c.end === null ? c.left : c.end - now) : seconds * 1000,
+  );
+}
+export function clockAction(
+  c: Clock | undefined,
+  seconds: number,
+  now: number,
+  action: "toggle" | "reset" | "adjust",
+  delta = 0,
+): Clock {
+  const left = remaining(c, seconds, now);
+  if (action === "reset")
+    return { left: seconds * 1000, end: null, finished: false };
+  if (action === "adjust") {
+    const next = Math.min(86400000, Math.max(0, left + delta * 1000));
+    return {
+      left: next,
+      span:
+        left === 0
+          ? next
+          : Math.min(
+              86400000,
+              Math.max(next, (c?.span ?? seconds * 1000) + next - left),
+            ),
+      end: c?.end != null && left > 0 && next > 0 ? now + next : null,
+      finished: next === 0,
+    };
+  }
+  if (left === 0) return { left: 0, end: null, finished: true };
+  return {
+    left,
+    span: c?.span,
+    end: c?.end != null ? null : now + left,
+    finished: false,
+  };
+}
+export function formatTime(ms: number) {
+  const s = Math.ceil(ms / 1000);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+export function descendants(folders: Folder[], id: string) {
+  const result = new Set([id]);
+  for (let i = 0; i < folders.length; i++)
+    for (const f of folders) if (result.has(f.parent)) result.add(f.id);
+  return result;
+}
+export function slideNumbers(value: string, total: number): number[] {
+  if (!value.trim()) return Array.from({ length: total }, (_, i) => i);
+  const found = new Set<number>();
+  for (const part of value.split(",")) {
+    const m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);
+    if (!m) throw Error("Bitte Seiten wie 1, 3-5 eingeben.");
+    const a = Number(m[1]),
+      b = Number(m[2] ?? m[1]);
+    if (a < 1 || b < a || b > total)
+      throw Error("Die Seitenauswahl liegt außerhalb des Dokuments.");
+    for (let i = a; i <= b; i++) found.add(i - 1);
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
+/** Find a free starting position before inserting a tool on a populated slide. */
+export function placeItem(obj: Item, s: Slide, d: Doc): Item {
+  const margin = 24;
+  const fits = (x: number, y: number) =>
+    x >= 0 &&
+    y >= 0 &&
+    x + obj.w <= d.width &&
+    y + obj.h <= d.height &&
+    !s.items.some(
+      (other) =>
+        !other.hidden &&
+        x < other.x + other.w + margin &&
+        x + obj.w + margin > other.x &&
+        y < other.y + other.h + margin &&
+        y + obj.h + margin > other.y,
+    );
+  const xs = [obj.x, margin, ...s.items.map((i) => i.x + i.w + margin)];
+  const ys = [obj.y, margin, ...s.items.map((i) => i.y + i.h + margin)];
+  for (const x of xs)
+    for (const y of ys) if (fits(x, y)) return { ...obj, x, y };
+  return obj;
+}
+
+export function duplicateFolder(
+  w: Workspace,
+  id: string,
+  name: string,
+): Workspace {
+  const source = w.folders.find((f) => f.id === id);
+  if (!source) return w;
+  const ids = new Map([...descendants(w.folders, id)].map((k) => [k, uid()]));
+  const folders = w.folders
+    .filter((f) => ids.has(f.id))
+    .map((f) => ({
+      ...f,
+      id: ids.get(f.id)!,
+      parent: ids.get(f.parent) ?? f.parent,
+      name: f.id === id ? name : f.name,
+    }));
+  const entries = w.entries
+    .filter((e) => ids.has(e.folder))
+    .map((e) => ({
+      ...e,
+      folder: ids.get(e.folder)!,
+      doc: { ...clone(e.doc), id: reserveId(documentIds(e.doc)) },
+      touched: Date.now(),
+    }));
+  return {
+    ...w,
+    folders: [...w.folders, ...folders],
+    entries: [...w.entries, ...entries],
+  };
+}

@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { _electron } from "playwright-core";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, writeFile, rm, stat, readFile, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+
+const [bundle, helper] = process.argv.slice(2);
+const temp = await realpath(await mkdtemp(join(tmpdir(), "folio-installer-abnahme-")));
+const folders = ["quelle-alt", "quelle-neu", "installiert", "Desktop", "zurueck", "privat", "privat/Library", "privat/Library/Application Support"];
+for (const path of folders) await mkdir(join(temp,path));
+const old = join(temp,"quelle-alt","FolioTest.app"), next=join(temp,"quelle-neu","FolioTest.app");
+const target = join(temp,"installiert","FolioTest.app"), alias=join(temp,"Desktop","FolioTest");
+const backupDir=join(temp,"zurueck"), backup=join(backupDir,"FolioTest.app");
+const id="de.folio.unterricht.test";
+const commit=execFileSync("/usr/libexec/PlistBuddy",["-c","Print :FolioSourceCommit",join(resolve(bundle),"Contents/Info.plist")],{encoding:"utf8"}).trim();
+const inode=(path)=>stat(path).then(s=>s.ino);
+const install=(src, path, aliasPath, previous="", sha=commit)=>spawnSync(resolve(helper),[src,path,aliasPath,id,sha,previous],{encoding:"utf8"});
+const pass=(r)=>assert.equal(r.status,0,r.stderr);
+const blocked=(r,error)=>{
+  assert.equal(r.status,1,r.stdout+" "+r.stderr);
+  assert.match(r.stderr,error);
+};
+let app;
+try {
+  for (const dest of [old,next]) execFileSync("/usr/bin/ditto",[resolve(bundle),dest]);
+  const [before,after]=await Promise.all([inode(old),inode(next)]);
+  blocked(install(old,target,alias,"","a".repeat(40)),/Quellcommit/);
+  pass(install(old,target,alias));
+  assert.equal(await inode(target),before);
+  console.log("Commit-Abweichung abgelehnt. Signiertes Originalbundle per Erstinstallation übernommen.");
+  const home=join(temp,"privat");
+  app=await _electron.launch({ executablePath:join(target,"Contents/MacOS/FolioTest"),env:{...process.env,HOME:home,CFFIXED_USER_HOME:home}});
+  const page=await app.firstWindow();
+  await page.locator(".paper").waitFor();
+  blocked(install(next,target,alias,backupDir),/betreffende App zuerst regulär beenden/);
+  assert.equal(await inode(target),before);
+  await app.close(); app=null;
+  console.log("Laufende FolioTest-App blockiert den Austausch.");
+  const wrongAlias=join(temp,"Desktop","Belegt");
+  await writeFile(wrongAlias,"fremde Datei");
+  blocked(install(next,target,wrongAlias,backupDir),/Desktop-Name ist bereits belegt/);
+  assert.equal(await readFile(wrongAlias,"utf8"),"fremde Datei");
+  await writeFile(backup,"belegter Rückfallpfad");
+  blocked(install(next,target,alias,backupDir),/Rückfallpfad ist belegt/);
+  assert.equal(await inode(target),before);
+  await rm(backup);
+  const rollback=install(next,target,join(temp,"nicht-vorhanden","FolioTest"),backupDir);
+  assert.equal(rollback.status,1,rollback.stdout+" "+rollback.stderr);
+  assert.equal(await inode(target),before);
+  assert.equal(await inode(next),after);
+  await assert.rejects(stat(backup),{code:"ENOENT"});
+  console.log("Belegte Ziele abgelehnt. Fehler bei Alias-Erstellung löst Rücktausch beider Bundles aus.");
+  pass(install(next,target,alias,backupDir));
+  assert.equal(await inode(target),after);
+  assert.equal(await inode(backup),before);
+  for(const path of [target,backup])execFileSync("/usr/bin/codesign",["--verify","--deep","--strict",path]);
+  console.log("Erfolgreicher Austausch erhält das alte Bundle signiert im Rückfallordner.");
+} finally {
+  await app?.close().catch(()=>{});
+  await rm(temp,{recursive:true,force:true});
+}

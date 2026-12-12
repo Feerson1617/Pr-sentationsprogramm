@@ -1,0 +1,12 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Kameraprüfung</title>
+<button>Kamera öffnen</button><video autoplay muted playsinline></video><output>Bereit</output>
+<script>
+document.querySelector("button").onclick = async () => {
+  const video = document.querySelector("video"), output = document.querySelector("output");
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({video:true});
+    await video.play();
+    if (video.videoWidth > 0) output.textContent="Bild aktiv";
+  } catch (error) { output.textContent=error.name; }
+};
+</script></html>

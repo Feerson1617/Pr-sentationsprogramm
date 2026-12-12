@@ -1,0 +1,10 @@
+node_modules/
+dist/
+release/
+evidence/
+*.log
+
+public/pdfjs/
+public/legal/
+
+.DS_Store

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <defs>
+  <linearGradient id="sage" x2=".65" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#759780"/><stop offset=".52" stop-color="#547863"/><stop offset="1" stop-color="#355a49"/></linearGradient>
+  <linearGradient id="cloth" x2=".12" y2="1"><stop stop-color="#fff9e8"/><stop offset="1" stop-color="#e6d9bb"/></linearGradient>
+ </defs>
+ <rect x="79" y="87" width="866" height="866" rx="194" fill="#263e30" opacity=".16"/>
+ <rect x="76" y="69" width="872" height="872" rx="197" fill="url(#sage)"/>
+ <rect x="80" y="73" width="864" height="864" rx="193" fill="none" stroke="#d7e5cd" stroke-opacity=".22" stroke-width="6"/>
+ <path d="M259 300h506v389H259z" fill="#233e32" opacity=".28"/>
+ <path d="M263 276h498v377H263z" fill="url(#cloth)"/>
+ <rect x="227" y="241" width="570" height="54" rx="23" fill="#284839"/>
+ <rect x="241" y="245" width="542" height="12" rx="6" fill="#95ab93"/>
+ <path d="M512 674v57" stroke="#f6edd6" stroke-width="16"/>
+ <circle cx="512" cy="748" r="20" fill="none" stroke="#f6edd6" stroke-width="13"/>
+ <rect x="245" y="642" width="534" height="32" rx="15" fill="#304e3e"/>
+ <path d="M263 644h498" stroke="#adc1a6" stroke-width="5"/>
+</svg>

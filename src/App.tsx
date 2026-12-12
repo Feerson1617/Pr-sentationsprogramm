@@ -1,0 +1,3298 @@
+import { PersonalColors } from "./personal-colors";
+import { concealed, shownAt } from "./cover";
+import {
+  PictureShelf,
+  Palette,
+  pictureDrop,
+  pictureSource,
+  useCollection,
+  type Picture,
+} from "./Collection";
+import { bounded, liveMark } from "./live-phase";
+import { ChartPicker, MapColumns, ChartPanel } from "./ChartTools";
+import { inRange } from "./table-edit";
+import {
+  bind,
+  suggest,
+  identifierHeading,
+  numericX,
+  emptyChart,
+  type Mapping,
+  type Chart,
+  type ChartType,
+} from "./chart";
+import { ChartLine } from "lucide-react";
+import { Floating } from "./Floating";
+import { readabilityIssues } from "./readability";
+import { projectionHints } from "./projection-hints";
+import {QualityReview} from "./QualityReview";
+import type {QualityFinding,QualityReview as Review} from "./quality-findings";
+import {stackItems} from "./layers";
+import { sealExportImages } from "./export-images";
+import { validRange } from "./table-edit";
+import { Templates, templateFields } from "./Templates";
+import { applyDesign, styleItem } from "./design";
+import { makeTemplate } from "./slide-transfer";
+import { makeTable } from "./table";
+import type { CellSelection, TableControls } from "./TableElement";
+import { Camera } from "lucide-react";
+import { Applications } from "./Applications";
+import { pilotMode } from "./scorm";
+import { flushSync } from "react-dom";
+import {
+  captureSlides,
+  insertSlides,
+  moveSlides,
+  removeSlides,
+  selectionProject,
+  captureFormat,
+  applyFormat,
+} from "./slide-transfer";
+import { slidePoint, bounds } from "./geometry";
+import { coordinateBoard, timeBoard, relationBoard } from "./board-generators";
+import { BoardPalette } from "./BoardPalette";
+import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
+import { Pencil, MonitorOff } from "lucide-react";
+import { Filmstrip } from "./Filmstrip";
+import { LayerButtons } from "./LayerButtons";
+import { ContextMenu } from "./ContextMenu";
+import React, { useState, useRef, useEffect, useLayoutEffect } from "react";
+import {
+  ChevronRight,
+  ChevronLeft,
+  PanelBottomOpen,
+  PanelRightOpen,
+  Plus,
+  Minus,
+  Play,
+  FolderOpen,
+  Check,
+  Undo2,
+  Redo2,
+  MoreHorizontal,
+  Type,
+  Table2,
+  Shapes,
+  Image as ImageIcon,
+  Timer,
+  FileDown,
+  Copy,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  StickyNote,
+  Monitor,
+  CheckCheck,
+  Keyboard,
+  PanelRightClose,
+  LogOut,
+  Maximize2,
+  Square,
+  Triangle,
+  Circle,
+  ArrowRight,
+  Download,
+  FileText,
+} from "lucide-react";
+import {
+  type Doc,
+  type Workspace,
+  type Item,
+  type Shape,
+  uid,
+  item,
+  placeItem,
+  slideNumbers,
+} from "./model";
+import { exportProject, cleanHTML, checkLesson, dataUrl } from "./storage";
+import { SlideSurface } from "./SlideView";
+import { useStudio } from "./useStudio";
+import { Inspector, shapeNames } from "./Inspector";
+import { startupIssues } from "./storage";
+import { Library } from "./Library";
+import {
+  Modal,
+  IconButton,
+  Brand,
+  FormDialog,
+  type Field,
+  type Ask,
+} from "./ui";
+import { Presenter } from "./Presenter";
+import {
+  mediaAccept,
+  imageAccept,
+  imageType,
+  imageResource,
+  pdfResources,
+  readDrop,
+  type DropFile,
+} from "./file-import";
+import { printReady, openPDF } from "./pdf";
+import { readPDFBundle } from "./pdf-bundle";
+import { worksheetImageResources, worksheetPDFResources } from "./worksheet-import";
+import { wordResources } from "./word-import";
+import { importPowerPoint } from "./pptx-import";
+import { MaterialWorkbench, ImageCompare } from "./MaterialWorkbench";
+import { ClipMaterial } from "./ClipMaterial";
+import { adoptMaterial, type MaterialPage } from "./material-layout";
+import { escapeMaterialText } from "./mystery-import";
+import { growText } from "./text-layout";
+import { studentPDF, imposeHandout } from "./pdf-editions";
+import { StatisticsDialog } from "./StatisticsDialog";
+import type { TableData } from "./table";
+export function App({ initial }: { initial: Workspace }) {
+  const st = useStudio(initial);
+  const {
+    w,
+    live,
+    doc,
+    clocks,
+    index,
+    s,
+    it,
+    selected,
+    editing,
+    go: navigate,
+    action,
+    report,
+  } = st;
+  const [boardTool, setBoardTool] = useState<BoardTool>("select"),
+    [palette, setPalette] = useState(false),
+    [blackout, setBlackout] = useState(false);
+  const [inkColors, setInkColors] = useState({
+      pen: "#245bb0",
+      marker: "#f1be26",
+    }),
+    [inkWeights, setInkWeights] = useState({ pen: 2, marker: 2 });
+  const inkKind = boardTool === "marker" ? "marker" : "pen",
+    inkColor = inkColors[inkKind],
+    weight = inkWeights[inkKind];
+  const step = live?.step ?? 0,
+    order = live ? steps(doc, s) : [];
+  function advance(direction: number) {
+    if (blackout) {
+      setBlackout(false);
+      return;
+    }
+    if (!live) {
+      go(index + direction);
+      return;
+    }
+    const next = navigateStep(doc, index, step, direction);
+    if (next.index !== index || next.step !== step)
+      navigate(next.index, next.step);
+  }
+  function toggleBoard() {
+    setPanning(false);
+    st.clear();
+    setMenu("");
+    if (palette) {
+      setBoardTool("select");
+      setPalette(false);
+    } else {
+      setPalette(true);
+      setBoardTool("pen");
+      if (live) setTools(false);
+    }
+  }
+
+  const labelSeed = useRef(false);
+  const [picked, setPicked] = useState<string[]>([]),
+    anchor = useRef(""),
+    slideClip = useRef<Doc | null>(null);
+  const clipKind = useRef<"slides" | "items" | null>(null),
+    clipToken = useRef(""),
+    menuCopy = useRef(false);
+  const [brush, setBrush] = useState<ReturnType<typeof captureFormat> | null>(
+    null,
+  );
+  const validPicked = doc.slides
+    .filter((sl) => picked.includes(sl.id))
+    .map((sl) => sl.id);
+  const normalChosen = validPicked.includes(s.id) ? validPicked : [s.id];
+  function go(n: number) {
+    setPicked([]);
+    anchor.current = "";
+    navigate(n);
+  }
+  function choose(n: number, toggle = false, range = false) {
+    const id = doc.slides[n].id;
+    let ids = [id];
+    if (range) {
+      const a = doc.slides.findIndex(
+        (sl) => sl.id === (anchor.current || s.id),
+      );
+      ids = doc.slides
+        .slice(Math.min(a < 0 ? n : a, n), Math.max(a, n) + 1)
+        .map((sl) => sl.id);
+      if (toggle) ids = [...new Set([...chosen, ...ids])];
+    } else {
+      anchor.current = id;
+      if (toggle)
+        ids =
+          chosen.includes(id) && chosen.length > 1
+            ? chosen.filter((x) => x !== id)
+            : [...new Set([...chosen, id])];
+    }
+    setPicked(ids);
+    navigate(
+      ids.includes(id) ? n : doc.slides.findIndex((sl) => sl.id === ids.at(-1)),
+    );
+  }
+  function relocate(ids: string[], at: number) {
+    st.change((d) => moveSlides(d, ids, at));
+    setPicked(ids);
+    navigate(at);
+  }
+  function pasteSlides(snapshot: Doc, at: number) {
+    let ids: string[] = [];
+    st.change((d) => {
+      ids = insertSlides(d, snapshot, at);
+    });
+    setPicked(ids);
+    navigate(at);
+  }
+  const [applications, setApplications] = useState<"insert" | "manage" | null>(
+      null,
+    ),
+    [generation, setGeneration] = useState<Record<string, number>>({}),
+    [maxApp, setMaxApp] = useState("");
+  const [templates, setTemplates] = useState(false);
+  const [library, setLibrary] = useState(false),
+    [tools, setTools] = useState(false),
+    [nav, setNav] = useState(true),
+    [props, setProps] = useState<boolean | null>(null),
+    [snap, setSnap] = useState(true),
+    [notes, setNotes] = useState(false),
+    [menu, setMenu] = useState(""),
+    [exit, setExit] = useState(false),
+    [keys, setKeys] = useState(false),
+    [zoom, setZoom] = useState(1),
+    [presenter, setPresenter] = useState<Window | null>(null),
+    [busy, setBusy] = useState(""),
+    [print, setPrint] = useState<{ doc: Doc; pages: number[] } | null>(null);
+  const [liveZoom,setLiveZoom]=useState(1),[panning,setPanning]=useState(false),[viewRevision,setViewRevision]=useState(0);
+  const canvasRegion=useRef<HTMLDivElement>(null);
+  const viewCenter=useRef<{x:number;y:number}|null>(null);
+  const panDrag=useRef<{id:number;x:number;y:number;left:number;top:number}|null>(null);
+  useLayoutEffect(()=>{
+    setLiveZoom(1);setPanning(false);viewCenter.current=null;panDrag.current=null;
+    const region=canvasRegion.current;if(region){region.scrollLeft=0;region.scrollTop=0;}
+  },[doc.id,s.id,!!live,st.session.current]);
+  useLayoutEffect(()=>{
+    const region=canvasRegion.current,target=viewCenter.current;
+    const paper=region?.querySelector(".paper");
+    if(!region||!paper||!target)return;
+    const r=region.getBoundingClientRect(),p=paper.getBoundingClientRect();
+    region.scrollLeft+=p.left+p.width*target.x-(r.left+r.width/2);
+    region.scrollTop+=p.top+p.height*target.y-(r.top+r.height/2);
+    viewCenter.current=null;
+  },[liveZoom,viewRevision]);
+  function zoomLive(next:number,center?:{x:number;y:number}){
+    const region=canvasRegion.current,paper=region?.querySelector(".paper");
+    if(!region||!paper)return;
+    const r=region.getBoundingClientRect(),p=paper.getBoundingClientRect();
+    viewCenter.current=center??{x:Math.max(0,Math.min(1,(r.left+r.width/2-p.left)/p.width)),y:Math.max(0,Math.min(1,(r.top+r.height/2-p.top)/p.height))};
+    const value=Math.min(4,Math.max(1,next));if(value===1){setPanning(false);panDrag.current=null;viewCenter.current={x:.5,y:.5};}
+    setLiveZoom(value);setViewRevision(n=>n+1);
+  }
+  function focusSelection(){
+    const visible=st.stack.filter(i=>selected.includes(i.id)&&!concealed(i,new Set(st.uncovered))&&shownAt(i,step));
+    if(!visible.length)return;
+    const b=bounds(visible),k=Math.max(1,Math.min(4,doc.width/(Math.max(1,b.w)*1.15),doc.height/(Math.max(1,b.h)*1.15)));
+    zoomLive(k,{x:Math.max(0,Math.min(1,(b.x+b.w/2)/doc.width)),y:Math.max(0,Math.min(1,(b.y+b.h/2)/doc.height))});setMenu("");
+  }
+  function togglePan(){
+    if(liveZoom<=1)return;
+    setPanning(v=>!v);setPalette(false);setBoardTool("select");setMenu("");st.clear();panDrag.current=null;
+  }
+  const [statsSource,setStatsSource]=useState<TableData|null>(null);
+  const [resultFiles,setResultFiles]=useState<File[]|null>(null);
+  const [clipSource,setClipSource]=useState<string|null>(null);
+  const [compareSources,setCompareSources]=useState<[string,string]|null>(null);
+  useEffect(()=>{setResultFiles(null);setClipSource(null);setCompareSources(null);setStatsSource(null);},[doc.id,s.id,!!live,st.session.current]);
+  function openResults(files:File[]=[]){
+    setPanning(false);panDrag.current=null;
+    setContext(null);setMenu("");st.clear();setResultFiles(files);
+  }
+  function applyMaterial(pages:MaterialPage[]){
+    try{
+      let ids:string[]=[];
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        const output=adoptMaterial(pages,d);
+        Object.assign(d.media,output.media);target.items.push(...output.items);ids=output.items.map(obj=>obj.id);
+      });
+      setResultFiles(null);st.selectIds(ids);
+    }catch(e){report(e);}
+  }
+  function applyClip(data:string,width:number,height:number){
+    const asset=uid(),k=Math.min(doc.width*.8/width,doc.height*.8/height,1);
+    const obj=item("image",{asset,w:width*k,h:height*k,x:(doc.width-width*k)/2,y:(doc.height-height*k)/2});
+    try{
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        d.media[asset]=data;target.items.push(obj);
+      });
+      setClipSource(null);setResultFiles(null);st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
+  function applyStatistics(rows:string[][]){
+    try{
+      const data=makeTable(rows.length,rows[0].length);
+      rows.forEach((row,r)=>row.forEach((text,c)=>{
+        data.cells[r][c]={text,...(r===0?{bold:true,fill:"#e5ede6"}:{})};
+      }));
+      const obj=item("table",{table:data,w:doc.width*.94,h:Math.min(doc.height*.82,Math.max(125,rows.length*44)),x:doc.width*.03,y:doc.height*.08,size:Math.max(10,Math.min(23,doc.width/56))});
+      if(obj.w>doc.width||obj.h>doc.height)throw Error("Die Ergebnistabelle ist zu groß. Bitte weniger Messreihen auswählen.");
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(obj);
+      });
+      setStatsSource(null);st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
+  function applyOCR(text:string){
+    try{
+      if(!text.trim()||text.length>12000)throw Error("Text ist leer oder zu lang.");
+      const obj=item("text",{html:escapeMaterialText(text),x:doc.width*.1,y:doc.height*.08,w:doc.width*.8,h:doc.height*.25,size:28,align:"left"});
+      growText(obj);
+      const k=Math.min(1,doc.height*.84/obj.h,doc.width*.8/obj.w);
+      if(k<1){obj.w*=k;obj.h*=k;obj.size=Math.max(1,obj.size!*k);}
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(obj);
+      });
+      setClipSource(null);setResultFiles(null);st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
+  const [request, setRequest] = useState<{
+    title: string;
+    action: string;
+    fields: Field[];
+    detail?: string;
+    done: (v: Record<string, string> | null) => void;
+  } | null>(null);
+  const ask: Ask = (title, action, fields = [], detail) =>
+    new Promise((done) => setRequest({ title, action, fields, detail, done }));
+  const [fitScale, setFitScale] = useState(1),
+    area = useRef<HTMLDivElement>(null),
+    images = useRef<HTMLInputElement>(null),
+    pdfFile = useRef<HTMLInputElement>(null),
+    printRoot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // During a file drag the canvas must receive the drop, even above an embedded lesson.
+    const clear = () =>
+      document.documentElement.classList.remove("folio-file-drag");
+    const enter = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files"))
+        document.documentElement.classList.add("folio-file-drag");
+    };
+    const leave = (e: DragEvent) => {
+      if (!e.relatedTarget) clear();
+    };
+    window.addEventListener("dragenter", enter, true);
+    window.addEventListener("dragleave", leave, true);
+    window.addEventListener("drop", clear, true);
+    window.addEventListener("dragend", clear, true);
+    window.addEventListener("blur", clear);
+    return () => {
+      clear();
+      window.removeEventListener("dragenter", enter, true);
+      window.removeEventListener("dragleave", leave, true);
+      window.removeEventListener("drop", clear, true);
+      window.removeEventListener("dragend", clear, true);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  const focusSlide = useRef(false);
+  useLayoutEffect(() => {
+    if (!library && focusSlide.current) {
+      focusSlide.current = false;
+      area.current
+        ?.querySelector<HTMLElement>(".paper")
+        ?.focus({ preventScroll: true });
+    }
+  }, [library]);
+  const liveMode = !!live;
+  const liveObjects = liveMode && !blackout && !maxApp && !panning && boardTool === "select";
+  const [external, setExternal] = useState(false);
+  useEffect(() => {
+    if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
+    const api = window.folioDesktop;
+    if (!api?.changed) return;
+    let active = true;
+    async function check() {
+      try {
+        const changed = await api!.changed();
+        if (active) setExternal(changed);
+      } catch (e) {
+        if (active) report(e);
+      }
+    }
+    const timer = setInterval(check, 5000);
+    window.addEventListener("focus", check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+  }, []);
+
+  const [tablet, setTablet] = useState(window.innerWidth < 1040);
+  useEffect(() => {
+    const m = matchMedia("(max-width: 1039px)");
+    const cb = () => setTablet(m.matches);
+    m.addEventListener("change", cb);
+    return () => m.removeEventListener("change", cb);
+  }, []);
+  const showProps = liveMode ? tools : (props ?? !tablet);
+  const [context, setContext] = useState<{
+    type: "item" | "slide";
+    slideId?: string;
+    quick?: boolean;
+    hits: string[];
+    x: number;
+    y: number;
+  } | null>(null);
+  const chosen =
+    context?.type === "slide" &&
+    context.slideId &&
+    !normalChosen.includes(context.slideId)
+      ? [context.slideId]
+      : normalChosen;
+  function openContext(
+    type: "item" | "slide",
+    x: number,
+    y: number,
+    slideId?: string,
+    quickId?: string,
+  ) {
+    setMenu("");
+    const hits = [
+      ...new Set(
+        document
+          .elementsFromPoint(x, y)
+          .map(
+            (el) => el.closest<HTMLElement>(".paper [data-item]")?.dataset.item,
+          )
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    setContext({
+      type, x, y, slideId,
+      hits: quickId ? [...new Set([quickId, ...hits])] : hits,
+      quick: !!quickId,
+    });
+  }
+  function closeObjectContext() {
+    setContext(null);
+    area.current
+      ?.querySelector<HTMLElement>(".paper .slide-surface")
+      ?.focus({ preventScroll: true });
+  }
+  function contextAction(a: string) {
+    action(a);
+    closeObjectContext();
+  }
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const measure = () =>
+      setFitScale(
+        Math.max(
+          0.01,
+          Math.min(el.clientWidth / doc.width, el.clientHeight / doc.height),
+        ),
+      );
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [doc.width, doc.height, liveMode]);
+  const menuAnchor = useRef<HTMLElement | null>(null);
+  const pop = (n: string, anchor: HTMLElement) => {
+    menuAnchor.current = anchor;
+    setMenu(menu === n ? "" : n);
+  };
+  function reveal() {
+    setPanning(false);panDrag.current=null;
+    setPalette(false);
+    setBoardTool("select");
+    setTools((v) => !v);
+    setMenu("");
+    st.clear();
+  }
+  const acknowledgedReadability = useRef<Doc | null>(null);
+  const [qualityReview,setQualityReview]=useState<Review|null>(null);
+  const reviewAbort=useRef<AbortController|null>(null);
+  function closeQualityReview(){
+    reviewAbort.current?.abort();reviewAbort.current=null;setQualityReview(null);
+  }
+  useEffect(()=>{
+    closeQualityReview();
+    return()=>{reviewAbort.current?.abort();reviewAbort.current=null;};
+  },[doc.id,!!live,st.session.current]);
+  async function manualQualityReview(){
+    if(reviewAbort.current)return false;
+    const controller=new AbortController(),ticket=st.session.current,snapshot=doc;
+    reviewAbort.current=controller;setQualityReview({status:"checking"});
+    const signal=controller.signal;
+    const findings:QualityFinding[]=[];
+    const active=()=>!signal.aborted&&ticket===st.session.current&&reviewAbort.current===controller;
+    try{
+      const resources=await bounded(checkLesson(snapshot),20000,"Die Ressourcenprüfung",signal);
+      signal.throwIfAborted();
+      resources.forEach(message=>findings.push({severity:"problem",message}));
+      await bounded(readabilityIssues(snapshot,signal,finding=>findings.push(finding)),25000,"Die Lesbarkeitsprüfung",signal);
+      signal.throwIfAborted();
+      projectionHints(snapshot,finding=>findings.push(finding));
+      if(active())setQualityReview({status:"ready",findings});
+      return !findings.some(f=>f.severity==="problem");
+    }catch(error){
+      if(active())setQualityReview({status:"error",message:error instanceof Error?error.message:String(error)});
+      return false;
+    }finally{
+      if(reviewAbort.current===controller){reviewAbort.current=null;controller.abort();}
+    }
+  }
+  function jumpToFinding(finding:QualityFinding){
+    const target=doc.slides.findIndex(sl=>sl.id===finding.slideId);
+    closeQualityReview();
+    if(target<0)return;
+    const obj=stackItems(doc,doc.slides[target]).find(i=>i.id===finding.itemId);
+    go(target);
+    if(obj&&!obj.hidden&&(!live||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,0)))){
+      if(live){setPanning(false);panDrag.current=null;setPalette(false);setBoardTool("select");setTools(true);}
+      else setProps(true);
+      st.selectIds([obj.id]);
+    }
+  }
+  async function readiness(start = false, signal?: AbortSignal) {
+    if(!start)return manualQualityReview();
+    try {
+      if (start) liveMark("Ressourcenprüfung beginnt");
+      const resourceIssues = start
+        ? await bounded(
+            checkLesson(doc),
+            20000,
+            "Die Ressourcenprüfung",
+            signal,
+          )
+        : await checkLesson(doc);
+      if (start) liveMark("Ressourcenprüfung beendet");
+      if (
+        start &&
+        !resourceIssues.length &&
+        acknowledgedReadability.current === doc
+      )
+        return true;
+      if (start) liveMark("Lesbarkeit beginnt");
+      const readability = signal
+        ? await bounded(
+            readabilityIssues(doc, signal),
+            25000,
+            "Die Lesbarkeitsprüfung",
+            signal,
+          )
+        : await readabilityIssues(doc);
+      signal?.throwIfAborted();
+      if (start) liveMark("Lesbarkeit beendet");
+      const issues = [...resourceIssues, ...readability];
+      if (!issues.length) return true;
+      setBusy("");
+      liveMark("Warnung angefordert");
+      const accepted = !!(await ask(
+        resourceIssues.length
+          ? "Unterrichtsmaterial unvollständig"
+          : "Lesbarkeit vor dem Start",
+        "Trotzdem präsentieren",
+        [],
+        issues.join("\n"),
+      ));
+      liveMark("Warnung beantwortet");
+      if (accepted && !resourceIssues.length)
+        acknowledgedReadability.current = doc;
+      return accepted;
+    } catch (error) {
+      if (start) throw error;
+      report(error);
+      return false;
+    }
+  }
+  const preparing = useRef<AbortController | null>(null),
+    finishing = useRef(false),
+    screenRequest = useRef(0);
+  function presentationScreen(
+    mode: "enter" | "leave" | "toggle",
+  ): Promise<boolean> {
+    ++screenRequest.current;
+    const native = window.folioDesktop?.presentationScreen;
+    if (native) return native(mode);
+    const enter =
+      mode === "enter" || (mode === "toggle" && !document.fullscreenElement);
+    if (
+      enter &&
+      !document.fullscreenElement &&
+      document.documentElement.requestFullscreen
+    )
+      return document.documentElement.requestFullscreen().then(
+        () => true,
+        () => false,
+      );
+    if (!enter && document.fullscreenElement)
+      return document.exitFullscreen().then(() => false);
+    return Promise.resolve(false);
+  }
+  async function present() {
+    if (preparing.current || finishing.current) return;
+    const controller = new AbortController();
+    preparing.current = controller;
+    let entered = false,
+      stale = false,
+      started = false;
+    liveMark("Startanforderung");
+    try {
+      setBusy("Präsentation wird vorbereitet …");
+      liveMark("Vollbild angefordert");
+      const pending = presentationScreen("enter");
+      const request = screenRequest.current;
+      const transition = pending.then((active) => {
+        entered = active;
+        if (active && stale && request === screenRequest.current)
+          void presentationScreen("leave").catch(() => {});
+      });
+      await bounded(transition, 4500, "Der Vollbildwechsel", controller.signal);
+      liveMark("Vollbild bereit");
+      controller.signal.throwIfAborted();
+      const ready = await readiness(true, controller.signal);
+      controller.signal.throwIfAborted();
+      if (!ready) return;
+      setLibrary(false);
+      setMenu("");
+      setTools(false);
+      setPalette(false);
+      setBoardTool("select");
+      setBlackout(false);
+      liveMark("Sitzung wird erstellt");
+      st.begin();
+      started = true;
+      liveMark("Sitzung erstellt");
+    } catch (error) {
+      if (!controller.signal.aborted) report(error);
+      liveMark(
+        controller.signal.aborted
+          ? "Vorbereitung abgebrochen"
+          : "Vorbereitung fehlgeschlagen",
+      );
+    } finally {
+      stale = !started;
+      controller.abort();
+      // Native enter/leave are ordered commands. Undo the enter even if its reply is pending.
+      if (!started && (entered || window.folioDesktop?.presentationScreen))
+        await bounded(
+          presentationScreen("leave"),
+          3500,
+          "Die Vollbildrückkehr",
+        ).catch(() => {});
+      setBusy("");
+      preparing.current = null;
+    }
+  }
+  async function finish(result: "apply" | "discard" | "copy") {
+    if (finishing.current) return;
+    let name: string | undefined;
+    if (result === "copy") {
+      const r = await ask("Unterrichtsfassung speichern", "Speichern", [
+        {
+          name: "name",
+          label: "Name der Unterrichtsfassung",
+          initial: doc.name + " – Unterrichtsfassung",
+        },
+      ]);
+      if (!r) return;
+      name = r.name;
+    }
+    if (pilotMode()) {
+      location.reload();
+      return;
+    }
+    finishing.current = true;
+    liveMark("Beenden angefordert");
+    try {
+      setExit(false);
+      setBusy("Präsentation wird beendet …");
+      if (window.folioDesktop?.presentationScreen || document.fullscreenElement)
+        await bounded(
+          presentationScreen("leave"),
+          3500,
+          "Die Vollbildrückkehr",
+        ).then(
+          () => liveMark("Vollbildrückkehr bestätigt"),
+          () => liveMark("Vollbildrückkehr ohne Bestätigung"),
+        );
+      setPalette(false);
+      setBoardTool("select");
+      setBlackout(false);
+      st.finish(result, name);
+      setPresenter(null);
+      setExit(false);
+      setTools(false);
+      setMenu("");
+
+      liveMark("Rückkehr in den Editor");
+    } finally {
+      finishing.current = false;
+      setBusy("");
+    }
+  }
+  function refView() {
+    if (presenter && !presenter.closed) {
+      presenter.focus();
+      return;
+    }
+    const win = window.open(
+      "about:blank",
+      "folio-referent",
+      "popup,width=920,height=680",
+    );
+    if (win) setPresenter(win);
+    else report("Das Referentenfenster konnte nicht geöffnet werden.");
+  }
+  function add(kind: Item["kind"], shape?: Shape) {
+    const obj = item(kind, {
+      x: Math.round(doc.width * 0.16),
+      y: Math.round(doc.height * 0.22),
+      ...(shape ? { shape } : {}),
+      ...(["line", "arrow"].includes(shape ?? "")
+        ? { h: 32, strokeWidth: 5 }
+        : {}),
+    });
+    styleItem(obj, doc.design);
+    st.editSlide((s) => s.items.push(placeItem(obj, s, doc)));
+    st.selectIds([obj.id]);
+    setMenu("");
+    if (kind === "text") st.setEditing(obj.id);
+  }
+  async function importImages(files: File[], background = false) {
+    if (!files.length) return;
+    try {
+      const session = st.session.current;
+      const assets: Record<string, string> = {},
+        items: Item[] = [];
+      for (const file of files) {
+        const { src, element } = await imageResource(file, doc);
+        if (session !== st.session.current)
+          throw Error(
+            "Bildimport abgebrochen. Die Präsentation oder Unterrichtssitzung hat gewechselt.",
+          );
+        assets[element.asset!] = src;
+        element.x = element.y = 80 + items.length * 20;
+        items.push(element);
+      }
+      st.change((d) => {
+        Object.assign(d.media, assets);
+        const target = d.slides.find((sl) => sl.id === s.id);
+        if (!target) throw Error("Die Zielfolie ist nicht mehr geöffnet.");
+        if (background) target.bgAsset = items[0].asset;
+        else target.items.push(...items);
+      });
+      if (background) st.clear();
+      else {
+        if (liveMode) setTools(true);
+        st.selectIds(items.map((i) => i.id));
+      }
+    } catch (e) {
+      report(e);
+    }
+  }
+  async function importPDF(file: File) {
+    try {
+      const result = await pdfResources(file, doc, ask, false);
+      if (!result) return;
+      st.change((d) => {
+        const target = d.slides.findIndex((sl) => sl.id === s.id);
+        if (target < 0) throw Error("Zielfolie nicht mehr verfügbar.");
+        Object.assign(d.media, result.media);
+        d.slides[target].items.push(...result.items);
+        d.slides.splice(target + 1, 0, ...result.slides);
+      });
+      if (result.slides.length) go(index + 1);
+      else st.selectIds(result.items.map((it) => it.id));
+    } catch (error) {
+      report(error);
+    }
+  }
+  async function importWorksheet(file: File) {
+    try {
+      const session=st.session.current;
+      const check=()=>{
+        if(session!==st.session.current)throw Error("Arbeitsblattimport abgebrochen: Sitzung gewechselt.");
+      };
+      let result: Awaited<ReturnType<typeof worksheetImageResources>> | null=null;
+      if(/\.goodnotes$/i.test(file.name)){
+        throw Error("In Goodnotes als PDF exportieren; ganze Ordner können als PDF-ZIP importiert werden.");
+      }else if(/\.zip$/i.test(file.name)){
+        result=await readPDFBundle(file,doc,check,true);
+      }else if(/\.pptx$/i.test(file.name)){
+        result=await importPowerPoint(file,doc,ask,check);
+      }else if(/\.docx$/i.test(file.name)){
+        if(!(await ask("Word-Inhalte übernehmen","Importieren",[],
+          "Absätze, Tabellenwerte und unterstützte Bilder werden als editierbare Bausteine übernommen, nicht das ursprüngliche Seitenlayout. Für Layouttreue PDF verwenden.")))return;
+        check();result=await wordResources(file,doc,check);
+      }else if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
+        const pdf=await openPDF(file);
+        try{
+          const answer=await ask("Arbeitsblatt zerlegen","Importieren",[
+            {name:"pages",label:"Seiten (leer für alle)",optional:true,initial:""},
+            {name:"as",label:"Bausteine",initial:"tiles",options:[
+              {value:"tiles",label:"Visuelle Ausschnitte (Original erhalten)"},
+              {value:"text",label:"Editierbare PDF-Textbausteine (Original erhalten)"},
+            ]},
+          ],file.name+" · "+pdf.numPages+" Seiten");
+          if(!answer)return;
+          check();
+          result=await worksheetPDFResources(pdf,file.name,answer.pages,doc,answer.as==="text"?"text":"tiles",check);
+        }finally{await pdf.destroy()}
+      }else{
+        const {src}=await imageResource(file,doc);
+        check();result=await worksheetImageResources(src,file.name,doc);
+      }
+      check();
+      if(!result)return;
+      const output=result;
+      st.change(d=>{
+        const target=d.slides.findIndex(sl=>sl.id===s.id);
+        if(d.id!==doc.id||target<0)throw Error("Zielfolie nicht mehr verfügbar.");
+        Object.assign(d.media,output.media);
+        d.slides.splice(target+1,0,...output.slides);
+      });
+      if(output.slides.length)go(index+1);
+    }catch(error){report(error)}
+  }
+  async function dropFiles(
+    files: DropFile[],
+    position: { x: number; y: number },
+  ) {
+    try {
+      const ticket = st.session.current;
+      const check = () => {
+        if (ticket !== st.session.current)
+          throw Error(
+            "Dateiablage abgebrochen. Die Präsentation oder Unterrichtssitzung hat gewechselt.",
+          );
+      };
+      const result = await readDrop(files, doc, ask, position, check);
+      check();
+      if (!result) return;
+      st.change((d) => {
+        const target = d.slides.findIndex((sl) => sl.id === s.id);
+        if (d.id !== doc.id || target < 0)
+          throw Error("Die Zielfolie ist nicht mehr geöffnet.");
+        Object.assign(d.media, result.media);
+        d.slides[target].items.push(...result.items);
+        d.slides.splice(target + 1, 0, ...result.slides);
+      });
+      if (result.items.length) {
+        if (liveMode) setTools(true);
+        st.clear();
+        st.selectIds(result.items.map((it) => it.id));
+      } else if (result.slides.length) go(index + 1);
+    } catch (error) {
+      report(error);
+    }
+  }
+  async function exportPDF(d: Doc, initial = "") {
+    setMenu("");
+    try {
+      const r = await ask(
+        "Als PDF exportieren",
+        "Exportieren",
+        [
+          {
+            name: "pages",
+            label: "Folien (leer für alle)",
+            optional: true,
+            initial,
+          },
+          {name:"edition",label:"Fassung",initial:"full",options:[
+            {value:"full",label:"Vollständig / Lösungsfassung"},
+            {value:"student",label:"Schülerfassung (verdeckte Lösungen auslassen)"},
+          ]},
+          ...(window.folioDesktop?.renderPDF?[{name:"layout",label:"Seitenlayout",initial:"1",options:[
+            {value:"1",label:"Eine Folie pro Seite"},
+            {value:"2",label:"Handout – zwei Folien auf A4"},
+            {value:"4",label:"Handout – vier Folien auf A4"},
+          ]}]:[]),
+        ],
+        [
+          d.name + " · " + d.slides.length + " Folien",
+          ...(await readabilityIssues(d)),
+        ].join("\n"),
+      );
+      if (!r) return;
+      const pages = slideNumbers(r.pages, d.slides.length);
+      const handout=r.layout==="2"?2:r.layout==="4"?4:1;
+      if(r.edition==="student")d=await sealExportImages(studentPDF(d));
+      if(handout!==1)d={...d,name:d.name+" – Handout"};
+      async function render(document: Doc, indices: number[]) {
+        flushSync(() => setPrint({ doc: document, pages: indices }));
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        if (!printRoot.current)
+          throw Error("Druckansicht konnte nicht aufgebaut werden.");
+        await printReady(printRoot.current);
+      }
+      const api = window.folioDesktop;
+      if (
+        api?.printLayers &&
+        d.slides.some((sl) =>
+          sl.items.some((it) => it.pdfAsset || it.ink?.tool === "marker"),
+        )
+      ) {
+        let bytes: Uint8Array | undefined;
+        try {
+          const { planPrint, compose } = await import("./pdf-compose");
+          const plan = planPrint(d, pages);
+          // Each DOM slice contains the resolved stack, including inherited items.
+          const slices = plan.slices.map((sl) => ({
+            ...sl,
+            items: sl.items.map((it) => ({ ...it, global: false })),
+          }));
+          await render(
+            { ...d, slides: slices },
+            slices.map((_, i) => i),
+          );
+          bytes = await compose(d, plan, await api.printLayers());
+        } catch (error) {
+          await render(d, pages);
+          report(
+            "Diese PDF-Auswahl verwendet für importierte Seiten die hochauflösende Vorschau." +
+              (error instanceof Error ? " " + error.message : ""),
+          );
+        }
+        if(handout!==1)bytes=await imposeHandout(bytes??await api.renderPDF(),handout,d.name);
+        await api.savePDF(d.name, bytes);
+      } else {
+        await render(d, pages);
+        if (api) await api.savePDF(d.name,handout!==1?await imposeHandout(await api.renderPDF(),handout,d.name):undefined);
+        else window.print();
+      }
+    } catch (e) {
+      report(e);
+    } finally {
+      setPrint(null);
+    }
+  }
+  async function slideAction(a: string) {
+    setContext(null);
+    setMenu("");
+    const first = doc.slides.findIndex((sl) => chosen.includes(sl.id));
+    const last = doc.slides
+      .map((sl) => chosen.includes(sl.id))
+      .lastIndexOf(true);
+    if (a === "template") {
+      const result = await ask(
+        "Folie als Vorlage speichern",
+        "Speichern",
+        templateFields(doc.slides[first].name),
+        "Links zu anderen Folien werden für diese einzelne Vorlage gelöst.",
+      );
+      if (result) {
+        const saved = makeTemplate(
+          doc,
+          doc.slides[first].id,
+          result.name,
+          result.category,
+        );
+        st.update((w) => ({
+          ...w,
+          entries: [
+            ...w.entries,
+            { doc: saved, touched: Date.now(), folder: "", favorite: false },
+          ],
+        }));
+      }
+      return;
+    }
+    if (a === "templates") {
+      setTemplates(true);
+      return;
+    }
+    const label = chosen.length === 1 ? "Folie" : "Folien";
+    if (a === "copy") {
+      slideClip.current = captureSlides(doc, chosen);
+      clipKind.current = "slides";
+      menuCopy.current = true;
+      try {
+        document.execCommand("copy");
+      } finally {
+        menuCopy.current = false;
+      }
+    }
+    if (a === "duplicate") pasteSlides(captureSlides(doc, chosen), last + 1);
+    if (a === "paste" && slideClip.current)
+      pasteSlides(slideClip.current, last + 1);
+    if (a === "project")
+      await exportProject(selectionProject(captureSlides(doc, chosen))).catch(
+        report,
+      );
+    if (a === "pdf")
+      await exportPDF(
+        doc,
+        doc.slides
+          .flatMap((sl, n) => (chosen.includes(sl.id) ? [n + 1] : []))
+          .join(","),
+      );
+    if (
+      a === "delete" &&
+      chosen.length < doc.slides.length &&
+      (await ask(
+        label + " löschen?",
+        "Löschen",
+        [],
+        chosen.length +
+          " " +
+          label +
+          ". Verweise auf gelöschte Folien werden gelöst. Rückgängig stellt beides wieder her.",
+      ))
+    ) {
+      st.change((d) => removeSlides(d, chosen));
+      go(Math.min(first, doc.slides.length - chosen.length - 1));
+    }
+    if (a === "up" && first > 0) relocate(chosen, first - 1);
+    if (a === "down" && last < doc.slides.length - 1)
+      relocate(chosen, last - chosen.length + 2);
+  }
+  function format(cmd: string) {
+    if (editing) {
+      document.execCommand(cmd);
+      return;
+    }
+    if (!it || it.locked) return;
+    const html = it.html ?? "";
+    const tag = (
+      {
+        bold: "b",
+        italic: "i",
+        underline: "u",
+        insertUnorderedList: "ul",
+      } as Record<string, string>
+    )[cmd];
+    if (!tag) return;
+    const open = "<" + tag + ">",
+      close = "</" + tag + ">";
+    let next =
+      html.startsWith(open) && html.endsWith(close)
+        ? html.slice(open.length, -close.length)
+        : open + (tag === "ul" ? "<li>" + html + "</li>" : html) + close;
+    st.patch({ html: cleanHTML(next) });
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (
+        request ||
+        library ||
+        exit ||
+        keys ||
+        busy ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      const target = e.target as HTMLElement;
+      if (context || target.closest(".floating")) return;
+      if (
+        target.closest("audio,video") &&
+        [" ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+      )
+        return;
+      if (target.closest("button") && (e.key === " " || e.key === "Enter"))
+        return;
+      if (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      ) {
+        if (e.key === "Escape") target.blur();
+        return;
+      }
+      if (
+        !liveMode &&
+        it?.kind === "shape" &&
+        !it.locked &&
+        selected.length === 1 &&
+        !blackout &&
+        boardTool === "select" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.isComposing &&
+        [...e.key].length === 1 &&
+        (!target.closest(".filmstrip,.inspector,dialog,.context-menu") ||
+          !!target.closest(".insert-tools"))
+      ) {
+        e.preventDefault();
+        labelSeed.current = true;
+        st.setEditing(it.id);
+        const first = document.createElement("span");
+        first.textContent = e.key;
+        st.editText(it.id, first.innerHTML);
+        return;
+      }
+      const command =
+        liveMode && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing
+          ? presentationKey(e.key)
+          : undefined;
+      if (command === "blackout") {
+        e.preventDefault();
+        if (!e.repeat) setBlackout((v) => !v);
+        return;
+      }
+      if (blackout) {
+        e.preventDefault();
+        setBlackout(false);
+        return;
+      }
+      if (panning && e.key === "Escape") {
+        e.preventDefault();
+        setPanning(false);panDrag.current=null;setMenu("");
+        return;
+      }
+      if (palette && e.key === "Escape") {
+        e.preventDefault();
+        setBoardTool("select");
+        setPalette(false);
+        return;
+      }
+      const movingObject =
+        (tools || liveObjects) && selected.length > 0 && e.key.startsWith("Arrow");
+      if (!movingObject && (command === "next" || command === "previous")) {
+        e.preventDefault();
+        advance(command === "previous" ? -1 : 1);
+        return;
+      }
+      if (e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        go(e.key === "Home" ? 0 : doc.slides.length - 1);
+        return;
+      }
+      const cmd = e.metaKey || e.ctrlKey,
+        k = e.key.toLowerCase();
+      if (liveMode && e.key === "Escape") {
+        e.preventDefault();
+        setExit(true);
+        return;
+      }
+      if (command === "tools") {
+        e.preventDefault();
+        if (!e.repeat) reveal();
+        return;
+      }
+      if (liveMode && (!liveObjects || (!tools && !selected.length))) {
+        if (cmd && (k === "z" || k === "y")) {
+          e.preventDefault();
+          st.undo(e.shiftKey || k === "y");
+        }
+        return;
+      }
+      if (!liveMode && e.key === "F5") {
+        e.preventDefault();
+        present();
+        return;
+      }
+      if (e.key === "Escape") {
+        st.clear();
+        setMenu("");
+        return;
+      }
+      const onThumb = !!target.closest(".filmstrip");
+      if (onThumb && (k === "delete" || k === "backspace")) {
+        e.preventDefault();
+        void slideAction("delete");
+        return;
+      }
+      if (cmd && k === "g" && selected.length) {
+        e.preventDefault();
+        action(e.shiftKey ? "ungroup" : "group");
+        return;
+      }
+      if (cmd && (k === "v" || k === "c")) return; // The native paste event carries screenshot bytes.
+      if (cmd && ["d", "a"].includes(k) && onThumb) {
+        e.preventDefault();
+        if (k === "a") setPicked(doc.slides.map((sl) => sl.id));
+        else void slideAction("duplicate");
+        return;
+      }
+      if (cmd && ["z", "y", "d", "a"].includes(k)) {
+        e.preventDefault();
+        if (k === "z" || k === "y") st.undo(e.shiftKey || k === "y");
+        else if (k === "a") {
+          const revealed = liveMode ? new Set(st.uncovered) : undefined;
+          st.selectMany(
+            st.stack
+              .filter((i) => shownAt(i, liveMode ? step : undefined) && !concealed(i, revealed))
+              .map((i) => i.id),
+            false,
+          );
+        } else action("duplicate");
+        return;
+      }
+      if (selected.length) {
+        if (["Backspace", "Delete"].includes(e.key)) {
+          e.preventDefault();
+          action("delete");
+          return;
+        }
+        if (e.key === "Enter" && it?.kind === "text" && !it.locked) {
+          e.preventDefault();
+          st.setEditing(it.id);
+          return;
+        }
+        if (e.key.startsWith("Arrow")) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          st.move(
+            (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0) *
+              step,
+            (e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0) * step,
+          );
+          return;
+        }
+      }
+      if (
+        !liveMode &&
+        ["ArrowRight", "PageDown", "ArrowLeft", "PageUp"].includes(e.key)
+      ) {
+        e.preventDefault();
+        advance(["ArrowLeft", "PageUp"].includes(e.key) ? -1 : 1);
+      }
+    };
+    const copy = (e: ClipboardEvent) => {
+      if (liveMode && !liveObjects) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (
+        !menuCopy.current &&
+        (library ||
+          exit ||
+          request ||
+          keys ||
+          busy ||
+          applications ||
+          el?.closest("input,textarea,select,[contenteditable=true]"))
+      )
+        return;
+      if (!menuCopy.current) {
+        if (el?.closest(".filmstrip")) {
+          slideClip.current = captureSlides(doc, chosen);
+          clipKind.current = "slides";
+        } else if (selected.length) {
+          action("copy");
+          clipKind.current = "items";
+        } else return;
+      }
+      clipToken.current = uid();
+      e.clipboardData?.setData(
+        "application/x-folio-selection",
+        clipToken.current,
+      );
+      e.clipboardData?.setData(
+        "text/plain",
+        clipKind.current === "slides"
+          ? doc.name
+          : it?.html?.replace(/<[^>]+>/g, "") ||
+              it?.app?.name ||
+              "Folio-Element",
+      );
+      e.preventDefault();
+    };
+    const paste = (e: ClipboardEvent) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (
+        library ||
+        exit ||
+        request ||
+        keys ||
+        busy ||
+        applications ||
+        document.querySelector("dialog[open]") ||
+        target?.closest("input,textarea,select")
+      )
+        return;
+      const data = e.clipboardData,
+        transferred = Array.from(data?.files ?? []);
+      const files = (
+        transferred.length
+          ? transferred
+          : Array.from(data?.items ?? [])
+              .filter((i) => i.kind === "file")
+              .map((i) => i.getAsFile())
+      ).filter((f): f is File => !!f && !!imageType(f));
+      const editTarget = target?.closest("[contenteditable=true]");
+      const folioSelection =
+        !!clipToken.current &&
+        data?.getData("application/x-folio-selection") === clipToken.current;
+      const macPaste =
+        e.isTrusted && !editTarget && !folioSelection
+          ? window.folioDesktop?.pasteImages
+          : undefined;
+      if (files.length) e.preventDefault();
+      if (files.length || macPaste) {
+        const session = st.session.current;
+        void (async () => {
+          let native: File[] = [];
+          try {
+            native = ((await macPaste?.()) ?? []).map(
+              ({ name, mime, data }) => new File([data], name, { type: mime }),
+            );
+          } catch (error) {
+            if (!files.length) report(error);
+          }
+          if (
+            session !== st.session.current ||
+            (!native.length && !files.length)
+          )
+            return;
+          if (editing) st.setEditing(null);
+          await importImages(native.length ? native : files);
+        })();
+        return;
+      }
+      if ((liveMode && !liveObjects) || editTarget || !folioSelection) return;
+      if (clipKind.current === "slides" && slideClip.current) {
+        e.preventDefault();
+        void slideAction("paste");
+      } else if (clipKind.current === "items") {
+        e.preventDefault();
+        action("paste");
+      }
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("paste", paste);
+    window.addEventListener("copy", copy);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("paste", paste);
+      window.removeEventListener("copy", copy);
+    };
+  });
+  const edit = {
+    selected,
+    select: st.select,
+    selectMany: st.selectMany,
+    transform: (changes: import("./transform").Changes) =>
+      st.editElements((items) => {
+        if (items.some((i) => changes.has(i.id) && i.locked)) return;
+        for (const it of items) {
+          const patch = changes.get(it.id);
+          if (patch) Object.assign(it, patch);
+        }
+      }),
+    pasteMenu: (x: number, y: number) => openContext("item", x, y),
+    clear: st.clear,
+    move: st.move,
+    text: st.editText,
+    editing,
+    setEditing: st.setEditing,
+    menu: (id: string, x: number, y: number, quick = false) => {
+      if (!selected.includes(id)) st.select(id);
+      if (quick) st.setEditing(null);
+      openContext("item", x, y, undefined, quick ? id : undefined);
+    },
+    snap,
+  };
+  const scale = fitScale * (liveMode ? liveZoom : zoom);
+  const fileActions = (
+    <>
+      <button
+        onClick={() => {
+          setMenu("");
+          void readiness();
+        }}
+      >
+        <Check />
+        Unterrichtsbereitschaft prüfen
+      </button>{" "}
+      <button onClick={() => exportPDF(doc)}>
+        <FileDown />
+        PDF exportieren
+      </button>
+      <button
+        onClick={() => {
+          void exportProject(doc).catch(report);
+          setMenu("");
+        }}
+      >
+        <Download />
+        Projekt exportieren
+      </button>
+    </>
+  );
+  const slideMenu = (
+    <div className="slide-actions">
+      <button onClick={() => slideAction("copy")}>
+        <Copy />
+        {chosen.length === 1 ? "Folie kopieren" : "Folien kopieren"}
+      </button>
+      {slideClip.current && (
+        <button onClick={() => slideAction("paste")}>Folien einfügen</button>
+      )}
+      <button onClick={() => slideAction("duplicate")}>
+        <Copy />
+        {chosen.length === 1 ? "Folie duplizieren" : "Folien duplizieren"}
+      </button>
+      <button
+        disabled={chosen.includes(doc.slides[0].id)}
+        onClick={() => slideAction("up")}
+      >
+        <ArrowUp />
+        Nach links
+      </button>
+      <button
+        disabled={chosen.includes(doc.slides.at(-1)!.id)}
+        onClick={() => slideAction("down")}
+      >
+        <ArrowDown />
+        Nach rechts
+      </button>
+      {!live && (
+        <>
+          <button
+            disabled={chosen.length !== 1}
+            onClick={() => slideAction("template")}
+          >
+            Als Vorlage speichern
+          </button>
+          <button onClick={() => slideAction("templates")}>
+            Vorlage einfügen
+          </button>
+        </>
+      )}
+      <details>
+        <summary>Auswahl exportieren</summary>
+        <button onClick={() => slideAction("pdf")}>Als PDF</button>
+        <button onClick={() => slideAction("project")}>
+          Als Folio-Projekt
+        </button>
+      </details>
+      <button
+        disabled={chosen.length === doc.slides.length}
+        onClick={() => slideAction("delete")}
+      >
+        <Trash2 />
+        {chosen.length === 1 ? "Folie löschen" : "Folien löschen"}
+      </button>
+    </div>
+  );
+  const [opacityPreview, setOpacityPreview] = useState<number | null>(null);
+  const [cell, setCell] = useState<CellSelection | null>(null);
+  const selectedTable =
+    cell && selected.includes(cell.id)
+      ? st.stack.find((i) => i.id === cell.id)?.table
+      : null;
+  const activeCell =
+    cell && selectedTable ? validRange(cell, selectedTable) : null;
+  useLayoutEffect(() => {
+    if (
+      cell &&
+      (!activeCell || JSON.stringify(cell) !== JSON.stringify(activeCell))
+    )
+      setCell(activeCell);
+  }, [cell, selectedTable, selected]);
+  useEffect(() => {
+    if (!liveMode || tools || !activeCell) return;
+    const away = (e: PointerEvent) => {
+      if (
+        !(e.target instanceof Element) ||
+        e.target.closest(".table-object,.floating,.transform-frame,.object-quick,.app-grip")
+      )
+        return;
+      const previous = document.activeElement;
+      if (
+        previous instanceof HTMLTextAreaElement &&
+        previous.closest(".table-object")
+      )
+        previous.blur();
+      setCell(null);
+      st.clear();
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [liveMode, tools, activeCell?.id]);
+  const [picker, setPicker] = useState<{
+    anchor: HTMLElement;
+    table?: Item;
+    editId?: string;
+    range?: CellSelection | null;
+  } | null>(null);
+  const [mapping, setMapping] = useState<{
+    type: ChartType;
+    rows: number[];
+    cols: number[];
+    fixed: boolean;
+    initial: Mapping;
+  } | null>(null);
+  const [panel, setPanel] = useState<{ id: string; field?: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    setPanel(null);
+    setPicker(null);
+    setMapping(null);
+  }, [doc.id, s.id, liveMode, boardTool]);
+  const editingChart =
+    panel && st.stack.find((i) => i.id === panel.id && !i.locked);
+  const chartAnchor =
+    editingChart &&
+    area.current?.querySelector<HTMLElement>(
+      '[data-item="' + CSS.escape(editingChart.id) + '"]',
+    );
+  const closePicker = () => {
+    setMapping(null);
+    setPicker(null);
+  };
+  function remapSource() {
+    if (!editingChart?.chart?.source || !chartAnchor) return;
+    const c = editingChart.chart,
+      b = c.source!,
+      src = doc.slides.flatMap((sl) => sl.items).find((o) => o.id === b.table),
+      t = src?.table;
+    if (!t?.rowIds || !t.colIds) return;
+    const header = t.rowIds.indexOf(b.header ?? ""),
+      rows = t.rowIds.flatMap((id, k) =>
+        k !== header && (!b.rows || b.rows.includes(id)) ? [k] : [],
+      );
+    if (header >= 0) rows.unshift(header);
+    if (!rows.length) return;
+    setPanel(null);
+    setPicker({ anchor: chartAnchor, table: src, editId: editingChart.id });
+    setMapping({
+      type: c.type,
+      rows,
+      cols: t.cols.map((_, k) => k),
+      fixed: !!b.rows,
+      initial: {
+        header: header >= 0,
+        x: t.colIds.indexOf(b.x),
+        series: b.series.map((id) => t.colIds!.indexOf(id)),
+        numeric: numericX(c),
+      },
+    });
+  }
+  function insertChart(
+    type: ChartType,
+    m?: Mapping,
+    rows?: number[],
+    fixed = false,
+  ) {
+    const srcId = picker?.table?.id,
+      obj = item("chart");
+    styleItem(obj, doc.design);
+    st.change((d) => {
+      const sl = d.slides[index],
+        src = d.slides.flatMap((s) => s.items).find((o) => o.id === srcId);
+      if (src?.table && m && rows) {
+        obj.chart = bind(
+          src,
+          type,
+          m.x,
+          m.series,
+          m.header ? rows[0] : undefined,
+          fixed ? rows : undefined,
+          type === "scatter" || m.numeric,
+        );
+        obj.chart.xScale =
+          mapping && type === "line"
+            ? m.numeric
+              ? "numeric"
+              : "category"
+            : m.header && identifierHeading(obj.chart.data[0][0])
+              ? "category"
+              : "auto";
+        if (picker?.editId) {
+          const existing = d.slides
+              .flatMap((sl) => sl.items)
+              .find((i) => i.id === picker.editId),
+            old = existing?.chart,
+            b = old?.source;
+          if (!old || !b || !existing || existing.locked) return;
+          const prev = [b.x, ...b.series],
+            now = obj.chart.source!,
+            ids = [now.x, ...now.series];
+          if (!m.header)
+            obj.chart.data[0] = ids.map(
+              (id) => old.data[0][prev.indexOf(id)] ?? "",
+            );
+          const colors =
+            old.colors &&
+            now.series.map((id) => old.colors![b.series.indexOf(id)] ?? "");
+          Object.assign(old, obj.chart, {
+            xLabel: b.x === now.x ? old.xLabel : undefined,
+            yLabel:
+              b.series.join() === now.series.join() ? old.yLabel : undefined,
+            unitGroup: undefined,
+            visibleSeries: undefined,
+            colors: colors?.every(Boolean) ? colors : undefined,
+          });
+          return;
+        }
+        const right = src.x + src.w + 16;
+        obj.x = Math.max(
+          0,
+          Math.min(
+            d.width - obj.w,
+            right + obj.w <= d.width ? right : src.x - obj.w - 16,
+          ),
+        );
+        obj.y = Math.max(0, Math.min(d.height - obj.h, src.y));
+      } else {
+        obj.chart = emptyChart(type);
+        Object.assign(obj, placeItem(obj, sl, d));
+      }
+      sl.items.push(obj);
+    });
+    closePicker();
+    setCell(null);
+    st.selectIds([picker?.editId ?? obj.id]);
+    if (picker?.editId) setPanel({ id: picker.editId });
+    if (!srcId) setPanel({ id: obj.id });
+  }
+  function chooseChart(type: ChartType) {
+    if (!picker?.table?.table) {
+      insertChart(type);
+      return;
+    }
+    const t = picker.table.table,
+      range = picker.range;
+    let rows = t.rows.map((_, i) => i),
+      cols = t.cols.map((_, i) => i);
+    const multi =
+      range &&
+      (range.axis ||
+        (range.cells && range.cells.length > 1) ||
+        (range.anchor &&
+          (range.anchor[0] !== range.r || range.anchor[1] !== range.c)));
+    if (multi && range) {
+      rows = rows.filter((r) => cols.some((c) => inRange(range, r, c)));
+      cols = cols.filter((c) => rows.some((r) => inRange(range, r, c)));
+      if (rows.some((r) => cols.some((c) => !inRange(range, r, c)))) {
+        closePicker();
+        report(
+          "Bitte einen rechteckigen Zellbereich, ganze Zeilen oder Spalten auswählen.",
+        );
+        return;
+      }
+    }
+    if (cols.length < 2) {
+      closePicker();
+      report(
+        "Das Diagramm braucht eine Spalte für X oder Kategorien und mindestens eine Messreihe.",
+      );
+      return;
+    }
+    const guess = suggest(t, rows, cols, type),
+      fixed = !!multi && range?.axis !== "cols";
+    if (guess.ambiguous)
+      setMapping({ type, rows, cols, fixed, initial: guess.mapping });
+    else insertChart(type, guess.mapping, rows, fixed);
+  }
+  function patchChart(id: string, patch: Partial<Chart>) {
+    st.change((d) => {
+      const items = d.slides.flatMap((s) => s.items),
+        obj = items.find((i) => i.id === id);
+      if (!obj?.chart || obj.locked) return;
+      const c = obj.chart,
+        b = c.source,
+        source = b && items.find((i) => i.id === b.table),
+        t = source?.table;
+      if (patch.data && source?.locked) return;
+      if (patch.data && b && t?.rowIds && t.colIds) {
+        const ids = [b.x, ...b.series],
+          rs = t.rowIds.filter(
+            (r) => r !== b.header && (!b.rows || b.rows.includes(r)),
+          );
+        if (!b.header) c.data[0] = [...patch.data[0]];
+        patch.data.forEach((row, y) => {
+          const r = t.rowIds!.indexOf(y === 0 ? (b.header ?? "") : rs[y - 1]);
+          if (r >= 0)
+            row.forEach((v, k) => {
+              const x = t.colIds!.indexOf(ids[k]);
+              if (x >= 0) t.cells[r][x].text = v;
+            });
+        });
+      } else Object.assign(c, patch);
+    });
+  }
+  const tableControls: TableControls = {
+    diagram: (table, anchor) => {
+      setMapping(null);
+      setPicker({ table, anchor, range: activeCell });
+    },
+    live: liveMode,
+    cell: activeCell,
+    clear: () => {
+      setCell(null);
+      st.clear();
+    },
+    select: (id, r, c, range) => {
+      if (!selected.includes(id)) st.select(id);
+      setCell({ ...range, id, r, c });
+    },
+    save: (id, table) =>
+      st.editElements((items) => {
+        const target = items.find((i) => i.id === id);
+        if (target && !target.locked) target.table = table;
+      }),
+    report,
+  };
+  async function addTable(custom = false) {
+    const a = custom
+      ? await ask("Tabelle einfügen", "Einfügen", [
+          { name: "rows", label: "Zeilen", initial: "3" },
+          { name: "cols", label: "Spalten", initial: "3" },
+        ])
+      : { rows: "3", cols: "3" };
+    if (!a) return;
+    try {
+      const t = item("table", {
+        table: makeTable(Number(a.rows), Number(a.cols)),
+      });
+      styleItem(t, doc.design);
+      st.editSlide((sl) => sl.items.push(placeItem(t, sl, doc)));
+      st.selectIds([t.id]);
+      setCell({ id: t.id, r: 0, c: 0 });
+    } catch (e) {
+      report(e);
+    }
+  }
+  const stills = React.useMemo(
+    () => new Map<string, import("./camera/DocumentCamera").FrozenView>(),
+    [st.session.current, doc.id],
+  );
+  const collection = useCollection(report);
+  async function insertPicture(
+    pic: Picture,
+    pos = { x: doc.width * 0.16, y: doc.height * 0.2 },
+  ) {
+    try {
+      const session = st.session.current,
+        src = await pictureSource(collection, pic.id);
+      if (session !== st.session.current) return;
+      const asset =
+          Object.keys(doc.media).find((k) => doc.media[k] === src) ?? uid(),
+        k = Math.min(1, (doc.width * 0.7) / pic.w, (doc.height * 0.7) / pic.h);
+      const img = item("image", { asset, ...pos, w: pic.w * k, h: pic.h * k });
+      st.change((d) => {
+        const target = d.slides.find((sl) => sl.id === s.id);
+        if (!target || d.id !== doc.id)
+          throw Error("Zielfolie nicht mehr geöffnet.");
+        d.media[asset] = src;
+        target.items.push(img);
+      });
+      st.selectIds([img.id]);
+      await collection.update("use", { id: pic.id });
+    } catch (e) {
+      report(e);
+    }
+  }
+  function clipSelected(){
+    if(!it||it.hidden||(liveMode&&(concealed(it,new Set(st.uncovered))||!shownAt(it,step))))return;
+    try{
+      const src=it.kind==="image"&&it.asset?doc.media[it.asset]:
+        it.kind==="camera"?stills.get(it.id)?.frame.toDataURL("image/png"):undefined;
+      if(!src)throw Error("Bitte zuerst ein Bild wählen oder die Dokumentenkamera einfrieren.");
+      setContext(null);setClipSource(src);
+    }catch(e){report(e);}
+  }
+  const compareImages=st.stack.filter(obj=>selected.includes(obj.id)&&obj.kind==="image"&&obj.asset&&!obj.hidden&&(!liveMode||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,step))));
+  async function insertQR(){
+    const api=window.folioDesktop;
+    if(!api?.generateQR)return;
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    try{
+      const answer=await ask("QR-Code für eine Webadresse","Einfügen",[{name:"url",label:"Vollständige Webadresse (http/https)",initial:""}],"Der QR-Code wird auf dem Mac erzeugt und zurückgelesen. Es wird keine Website aufgerufen. Wer den Code scannt, erhält die eingegebene Adresse.");
+      if(!answer)return;
+      const bytes=await api.generateQR(answer.url.trim());
+      const src=await dataUrl(new Blob([bytes],{type:"image/png"}));
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      const size=Math.round(Math.min(doc.width,doc.height)*.42),asset=uid(),obj=item("image",{asset,w:size,h:size,fit:"contain"});
+      st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");d.media[asset]=src;target.items.push(placeItem(obj,target,d));});
+      st.selectIds([obj.id]);
+    }catch(e){report(e);}
+  }
+  async function insertTeachingWidget(){
+    const api=window.folioDesktop?.apps;
+    if(!api?.builtin)return;
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    let token:string|undefined;
+    try{
+      const names:Record<string,string>={stoppuhr:"Stoppuhr",arbeitsphasen:"Arbeitsphasen",sozialform:"Sozialform",gruppen:"Namens- und Gruppenauswahl"};
+      const fields:Field[]=[{name:"widget",label:"Werkzeug",initial:"stoppuhr",options:Object.entries(names).map(([value,label])=>({value,label}))}];
+      if(liveMode)fields.push({name:"scope",label:"Einfügen",initial:"temporary",options:[{value:"temporary",label:"Nur diese Unterrichtsstunde"},{value:"slide",label:"Auf dieser Folie"},{value:"global",label:"Auf allen Folien"}]});
+      const answer=await ask("Unterrichtswerkzeuge","Einfügen",fields,"Werkzeuge laufen lokal. Eingaben in den Werkzeugen werden nicht im Projekt gespeichert.");
+      if(!answer||!Object.hasOwn(names,answer.widget))return;
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      const result=await api.builtin(answer.widget);
+      if(!result)return;
+      token=result.token;
+      const entry=answer.widget+".html";
+      if(!result.pages.includes(entry))throw Error("Werkzeug konnte nicht geladen werden.");
+      await api.embed([{token,entry}]);
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      const viewport={w:480,h:answer.widget==="gruppen"?430:answer.widget==="arbeitsphasen"?360:240};
+      const width=Math.min(doc.width*.60,doc.height*.72*viewport.w/viewport.h);
+      const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,global:answer.scope==="global",temporary:answer.scope==="temporary"});
+      st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");target.items.push(placeItem(obj,target,d));});
+      st.selectIds([obj.id]);
+    }catch(e){report(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
+  }
+  async function insertBoardTemplate(){
+    const ticket=st.session.current,slideId=s.id,docId=doc.id;
+    try{
+      const answer=await ask("Tafelbausteine","Weiter",[{name:"kind",label:"Baustein",initial:"coordinates",options:[
+        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},
+      ]}]);
+      if(!answer)return;
+      let objects:Item[];
+      if(answer.kind==="coordinates"){
+        const v=await ask("Koordinatensystem","Einfügen",[
+          {name:"xmin",label:"X von",initial:"0"},{name:"xmax",label:"X bis",initial:"10"},
+          {name:"ymin",label:"Y von",initial:"0"},{name:"ymax",label:"Y bis",initial:"10"},
+          {name:"ticks",label:"Abschnitte je Achse",initial:"5"},{name:"x",label:"X-Achse / Einheit",initial:"x",optional:true},
+          {name:"y",label:"Y-Achse / Einheit",initial:"y",optional:true},
+        ]);if(!v)return;
+        const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
+        objects=coordinateBoard(doc,{xmin:num("xmin"),xmax:num("xmax"),ymin:num("ymin"),ymax:num("ymax"),ticks:num("ticks"),xLabel:v.x,yLabel:v.y});
+      }else if(answer.kind==="timeline"){
+        const v=await ask("Zeitstrahl","Einfügen",[
+          {name:"start",label:"Beginn",initial:"1900"},{name:"end",label:"Ende",initial:"2000"},
+          {name:"ticks",label:"Abschnitte",initial:"5"},{name:"label",label:"Achsenbeschriftung",initial:"Jahr",optional:true},
+        ]);if(!v)return;
+        const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
+        objects=timeBoard(doc,num("start"),num("end"),num("ticks"),v.label);
+      }else objects=relationBoard(doc);
+      if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
+        target.items.push(...objects);
+      });
+      st.selectIds(objects.map(obj=>obj.id));
+    }catch(e){report(e);}
+  }
+  const mediaInput = useRef<HTMLInputElement>(null);
+  const mysteryInput = useRef<HTMLInputElement>(null);
+  const worksheetInput = useRef<HTMLInputElement>(null);
+  const toolBar = (
+    <div className="insert-tools" role="toolbar" aria-label="Element einfügen">
+      <button className="tool" title="Schülerergebnisse zeigen" onClick={()=>openResults()}>
+        <FileText/><span>Ergebnisse</span>
+      </button>
+      <button className="tool" title="Tafelbausteine einfügen" onClick={()=>void insertBoardTemplate()}><Shapes/><span>Tafelbausteine</span></button>
+      {window.folioDesktop?.apps?.builtin&&<button className="tool" title="Unterrichtswerkzeuge einfügen" onClick={()=>void insertTeachingWidget()}><Timer/><span>Werkzeuge</span></button>}
+      {window.folioDesktop?.generateQR&&<button className="tool" title="QR-Code einfügen" onClick={()=>void insertQR()}><span aria-hidden="true" style={{fontWeight:700,fontSize:13}}>QR</span><span>QR-Code</span></button>}
+      <button
+        className="tool"
+        title="Text hinzufügen"
+        onClick={() => add("text")}
+      >
+        <Type />
+        <span>Text</span>
+      </button>
+      <div className="popup-host">
+        <button
+          className="tool"
+          title="Form hinzufügen"
+          onClick={(e) => pop("shapes", e.currentTarget)}
+        >
+          <Shapes />
+          <span>Form</span>
+        </button>
+        {menu === "shapes" && menuAnchor.current && (
+          <Floating
+            anchor={menuAnchor.current}
+            close={() => setMenu("")}
+            className="popup shape-popup"
+            label="Form auswählen"
+          >
+            {Object.entries(shapeNames).map(([v, n]) => (
+              <button key={v} onClick={() => add("shape", v as Shape)}>
+                {v === "ellipse" ? (
+                  <Circle />
+                ) : v === "triangle" ? (
+                  <Triangle />
+                ) : v === "arrow" ? (
+                  <ArrowRight />
+                ) : v === "line" ? (
+                  <Minus />
+                ) : (
+                  <Square />
+                )}
+                {n}
+              </button>
+            ))}
+          </Floating>
+        )}
+      </div>
+      <button
+        className="tool"
+        title="Bild importieren"
+        onClick={() => images.current?.click()}
+      >
+        <ImageIcon />
+        <span>Bild</span>
+      </button>
+      {!pilotMode() && (
+        <PictureShelf
+          doc={doc}
+          store={collection}
+          insert={(i) => void insertPicture(i)}
+          report={report}
+        />
+      )}
+      <button
+        className="tool"
+        title="Countdown hinzufügen"
+        onClick={() => add("timer")}
+      >
+        <Timer />
+        <span>Timer</span>
+      </button>
+      <button
+        className="tool"
+        title="Tafelwerkzeuge öffnen"
+        aria-pressed={palette}
+        onClick={toggleBoard}
+      >
+        <Pencil />
+        <span>Zeichnen</span>
+      </button>
+      <button
+        className="tool"
+        title="Tabelle hinzufügen"
+        aria-description="Standardtabelle mit drei Zeilen und Spalten. Rechtsklick für andere Startmaße."
+        onContextMenu={(e) => {
+          e.preventDefault();
+          void addTable(true);
+        }}
+        onClick={() => void addTable()}
+      >
+        <Table2 />
+        <span>Tabelle</span>
+      </button>
+      <button
+        className="tool"
+        title="Diagramm hinzufügen"
+        onClick={(e) => {
+          setMapping(null);
+          setPicker({ anchor: e.currentTarget });
+        }}
+      >
+        <ChartLine />
+        <span>Diagramm</span>
+      </button>
+      {window.folioDesktop?.apps && (
+        <>
+          <button
+            className="tool"
+            title="Audio oder Video importieren"
+            onClick={() => mediaInput.current?.click()}
+          >
+            <Monitor />
+            <span>Medien</span>
+          </button>
+          <input
+            hidden
+            ref={mediaInput}
+            type="file"
+            aria-label="Mediendateien"
+            multiple
+            accept={mediaAccept}
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? [], (file) => ({
+                file,
+              }));
+              e.target.value = "";
+              if (files.length)
+                void dropFiles(files, {
+                  x: doc.width * 0.16,
+                  y: doc.height * 0.2,
+                });
+            }}
+          />
+        </>
+      )}
+      {!pilotMode() && (
+        <button
+          className="tool"
+          title="Dokumentenkamera hinzufügen"
+          onClick={() => add("camera")}
+        >
+          <Camera />
+          <span>Kamera</span>
+        </button>
+      )}
+
+      {window.folioDesktop?.apps && (
+        <button
+          className="tool"
+          title="Anwendung einfügen"
+          onClick={() => setApplications("insert")}
+        >
+          <Square />
+          <span>Anwendung</span>
+        </button>
+      )}
+      <button
+        className="tool"
+        title="MysteryBoard importieren"
+        onClick={() => mysteryInput.current?.click()}
+      >
+        <FileText />
+        <span>Mystery</span>
+      </button>
+      <input hidden ref={mysteryInput} type="file" aria-label="MysteryBoard-Datei"
+        accept=".mysteryboard,.png,image/png"
+        onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";
+          if(file)void dropFiles([{file}],{x:doc.width*.16,y:doc.height*.2});
+        }}/>
+      <button className="tool" title="Arbeitsblatt zerlegen" onClick={()=>worksheetInput.current?.click()}>
+        <FileText />
+        <span>Bausteine</span>
+      </button>
+      <input hidden ref={worksheetInput} type="file" aria-label="Arbeitsblatt-Datei" accept={imageAccept+",.pdf,application/pdf,.docx,.pptx,.zip,.goodnotes"}
+        onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";
+          if(file)void importWorksheet(file);
+        }}/>
+      <button
+        className="tool"
+        title="PDF importieren"
+        onClick={() => pdfFile.current?.click()}
+      >
+        <FileText />
+        <span>PDF</span>
+      </button>
+    </div>
+  );
+  return (
+    <PersonalColors.Provider value={collection.data.colors}>
+      <Palette
+        store={collection}
+        design={doc.design?.palette}
+        report={report}
+      />
+      {picker &&
+        (mapping && picker.table?.table ? (
+          <MapColumns
+            anchor={picker.anchor}
+            t={picker.table.table}
+            rows={mapping.rows}
+            cols={mapping.cols}
+            type={mapping.type}
+            initial={mapping.initial}
+            editing={!!picker.editId}
+            done={(m) =>
+              insertChart(mapping.type, m, mapping.rows, mapping.fixed)
+            }
+            close={closePicker}
+          />
+        ) : (
+          <ChartPicker
+            anchor={picker.anchor}
+            close={closePicker}
+            choose={chooseChart}
+          />
+        ))}
+      {editingChart?.chart && chartAnchor && (
+        <ChartPanel
+          key={editingChart.id}
+          anchor={chartAnchor}
+          c={editingChart.chart}
+          remap={remapSource}
+          sourceLocked={doc.slides.some((sl) =>
+            sl.items.some(
+              (i) => i.id === editingChart.chart?.source?.table && i.locked,
+            ),
+          )}
+          field={panel?.field}
+          palette={doc.design?.palette}
+          update={(p) => patchChart(editingChart.id, p)}
+          close={() => setPanel(null)}
+          report={report}
+        />
+      )}
+      <div
+        className={"studio " + (liveMode ? "live" : "editor")}
+        data-mode={liveMode ? "live" : "editor"}
+      >
+        {!liveMode && (
+          <header className="appbar">
+            <Brand />
+            <i className="divider" />
+            <button className="breadcrumb" onClick={() => setLibrary(true)}>
+              <FolderOpen />
+              Materialbibliothek
+            </button>
+            {external && (
+              <button
+                className="sync-notice"
+                onClick={async () => {
+                  if (await st.flush()) window.location.reload();
+                }}
+              >
+                Dateiänderungen laden
+              </button>
+            )}
+            <ChevronRight className="crumb-sep" />
+            <button
+              className="crumb-doc"
+              title="Präsentation umbenennen"
+              onClick={async () => {
+                const r = await ask("Präsentation umbenennen", "Speichern", [
+                  { name: "name", label: "Name", initial: doc.name },
+                ]);
+                if (r) st.change((d) => (d.name = r.name.trim()));
+              }}
+            >
+              {doc.name}
+            </button>
+            <div className="header-end">
+              {st.saved.includes("fehl") ? (
+                <button
+                  className="save-status error"
+                  onClick={() => void st.flush()}
+                >
+                  {st.saved}
+                </button>
+              ) : (
+                <span
+                  className="save-mark"
+                  title={st.saved}
+                  aria-label={st.saved}
+                >
+                  <CheckCheck />
+                </span>
+              )}
+              {!nav && (
+                <IconButton
+                  title="Foliennavigation einblenden"
+                  onClick={() => setNav(true)}
+                >
+                  <PanelBottomOpen />
+                </IconButton>
+              )}
+              {!showProps && (
+                <IconButton
+                  title="Seitenleiste einblenden"
+                  onClick={() => setProps(true)}
+                >
+                  <PanelRightOpen />
+                </IconButton>
+              )}
+              <i className="divider" />
+              <button className="primary present-btn" onClick={present}>
+                <Play fill="currentColor" />
+                Live präsentieren
+              </button>
+              <div className="popup-host">
+                <IconButton
+                  title="Mehr"
+                  onClick={(e) => pop("more", e.currentTarget)}
+                >
+                  <MoreHorizontal />
+                </IconButton>
+                {menu === "more" && menuAnchor.current && (
+                  <Floating
+                    anchor={menuAnchor.current}
+                    close={() => setMenu("")}
+                    className="popup main-menu"
+                    label="Weitere Befehle"
+                  >
+                    <button
+                      disabled={!st.history.current.past.length}
+                      onClick={() => {
+                        st.undo();
+                        setMenu("");
+                      }}
+                    >
+                      <Undo2 />
+                      Rückgängig
+                    </button>
+                    <button
+                      disabled={!st.history.current.future.length}
+                      onClick={() => {
+                        st.undo(true);
+                        setMenu("");
+                      }}
+                    >
+                      <Redo2 />
+                      Wiederholen
+                    </button>
+                    {fileActions}
+                    <button
+                      onClick={() => {
+                        setNotes(!notes);
+                        setMenu("");
+                      }}
+                    >
+                      <StickyNote />
+                      Notizen
+                    </button>
+                    <button
+                      onClick={() => {
+                        setKeys(true);
+                        setMenu("");
+                      }}
+                    >
+                      <Keyboard />
+                      Tastenkürzel
+                    </button>
+                    <label className="toggle menu-toggle">
+                      Ausrichtungshilfen
+                      <input
+                        type="checkbox"
+                        checked={snap}
+                        onChange={(e) => setSnap(e.target.checked)}
+                      />
+                    </label>
+                    <div className="zoom-row">
+                      <IconButton
+                        title="Verkleinern"
+                        disabled={zoom <= 0.5}
+                        onClick={() => setZoom(Math.max(0.5, zoom - 0.1))}
+                      >
+                        <Minus />
+                      </IconButton>
+                      <button
+                        title="An Fenster anpassen"
+                        onClick={() => setZoom(1)}
+                      >
+                        {Math.round(scale * 100)} %
+                      </button>
+                      <IconButton
+                        title="Vergrößern"
+                        disabled={zoom >= 1.8}
+                        onClick={() => setZoom(Math.min(1.8, zoom + 0.1))}
+                      >
+                        <Plus />
+                      </IconButton>
+                    </div>
+                  </Floating>
+                )}
+              </div>
+            </div>
+          </header>
+        )}
+        <div className="workrow">
+          <main className="workspace">
+            <div
+              ref={canvasRegion}
+              className={"canvas-region"+(liveMode&&liveZoom>1?" zoomed-board":"")}
+              onDragOver={(e) => {
+                if (
+                  e.dataTransfer.types.includes("Files") ||
+                  e.dataTransfer.types.includes(pictureDrop)
+                ) {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "copy";
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const el = e.currentTarget.querySelector(
+                  ".paper .slide-surface",
+                );
+                if (!el) return;
+                const r = el.getBoundingClientRect(),
+                  pos = slidePoint(
+                    e.clientX,
+                    e.clientY,
+                    r,
+                    doc.width,
+                    doc.height,
+                  );
+                if (
+                  pos.x < 0 ||
+                  pos.y < 0 ||
+                  pos.x > doc.width ||
+                  pos.y > doc.height
+                )
+                  return;
+                const pid = e.dataTransfer.getData(pictureDrop);
+                if (pid) {
+                  const i = collection.data.images.find((i) => i.id === pid);
+                  if (i) void insertPicture(i, pos);
+                  return;
+                }
+                const data = Array.from(e.dataTransfer.items).filter(
+                  (i) => i.kind === "file",
+                );
+                const files = data.length
+                  ? data.flatMap((i) => {
+                      const file = i.getAsFile();
+                      return file
+                        ? [
+                            {
+                              file,
+                              directory: i.webkitGetAsEntry?.()?.isDirectory,
+                            },
+                          ]
+                        : [];
+                    })
+                  : Array.from(e.dataTransfer.files, (file) => ({ file }));
+                if (files.length) void dropFiles(files, pos);
+              }}
+            >
+              <div className="canvas-measure" ref={area}>
+                <div
+                  className="paper"
+                  tabIndex={-1}
+                  style={{
+                    width: doc.width * scale,
+                    height: doc.height * scale,
+                  }}
+                >
+                  <div
+                    className="scale-layer"
+                    style={
+                      {
+                        transform: `scale(${scale})`,
+                        "--screen-pixel": 1 / scale + "px",
+                      } as React.CSSProperties
+                    }
+                  >
+                    <SlideSurface
+                      doc={doc}
+                      slide={s}
+                      contextControls={!blackout && !maxApp && boardTool === "select" ? edit : undefined}
+                      edit={!liveMode || liveObjects ? edit : undefined}
+                      quickControls={liveObjects}
+                      step={liveMode ? step : undefined}
+                      boardInput={
+                        boardTool === "select"
+                          ? undefined
+                          : {
+                              tool: boardTool,
+                              color: inkColor,
+                              width: (inkKind === "marker"
+                                ? [10, 20, 36]
+                                : [2, 5, 10])[weight - 1],
+                              commit: (stroke, removed) =>
+                                st.applyInk(s.id, stroke, removed),
+                            }
+                      }
+                      onLink={
+                        liveMode && !tools && !blackout && !palette && !maxApp
+                          ? (id) => {
+                              const target = doc.slides.findIndex(
+                                (sl) => sl.id === id,
+                              );
+                              if (target >= 0) go(target);
+                            }
+                          : undefined
+                      }
+                      onChartEdit={(id, field) => setPanel({ id, field })}
+                      tableControls={tableControls}
+                      uncovered={liveMode ? st.uncovered : undefined}
+                      uncover={
+                        liveMode && !palette && !blackout && !maxApp
+                          ? st.uncover
+                          : undefined
+                      }
+                      editorMarks={!liveMode || tools}
+                      opacityPreview={opacityPreview}
+                      shapeEditing={{
+                        selected: it?.kind === "shape",
+                        id: editing,
+                        seed: labelSeed.current,
+                        select: (id) => st.select(id),
+                        start: (id) => {
+                          labelSeed.current = false;
+                          st.select(id);
+                          st.setEditing(id);
+                        },
+                        input: st.editText,
+                        finish: () => st.setEditing(null),
+                      }}
+                      camera={
+                        pilotMode()
+                          ? undefined
+                          : {
+                              session: st.session.current,
+                              stills,
+                              adopt: (source, data, view, aspect) => {
+                                const asset = uid(),
+                                  image = item("image", {
+                                    asset,
+                                    x:
+                                      source.x +
+                                      (source.w -
+                                        (aspect
+                                          ? Math.min(
+                                              source.w,
+                                              source.h * aspect,
+                                            )
+                                          : source.w)) /
+                                        2,
+                                    y:
+                                      source.y +
+                                      (source.h -
+                                        (aspect
+                                          ? Math.min(
+                                              source.h,
+                                              source.w / aspect,
+                                            )
+                                          : source.h)) /
+                                        2,
+                                    w: aspect
+                                      ? Math.min(source.w, source.h * aspect)
+                                      : source.w,
+                                    h: aspect
+                                      ? Math.min(source.h, source.w / aspect)
+                                      : source.h,
+                                    ...(view ? { cropRect: view } : {}),
+                                    rotation: source.rotation,
+                                    fit: "contain",
+                                  });
+                                st.change((d) => {
+                                  const target = d.slides.find(
+                                    (sl) => sl.id === s.id,
+                                  );
+                                  if (!target) return;
+                                  d.media[asset] = data;
+                                  target.items.push(image);
+                                });
+                                if (liveMode) setTools(true);
+                                st.selectIds([image.id]);
+                              },
+                            }
+                      }
+                      clocks={clocks}
+                      applications={{
+                        session: st.session.current,
+                        blanked: liveMode && blackout,
+                        generation,
+                        max: maxApp,
+                        tools: !liveMode || tools,
+                      }}
+                      operate={st.timer}
+                    />
+                  </div>
+                  {liveMode&&panning&&liveZoom>1&&<div className="pan-shield" aria-label="Ansicht verschieben"
+                    onPointerDown={e=>{
+                      const region=canvasRegion.current;
+                      if(!region||e.button!==0||panDrag.current||!e.isPrimary)return;
+                      e.preventDefault();e.stopPropagation();
+                      panDrag.current={id:e.pointerId,x:e.clientX,y:e.clientY,left:region.scrollLeft,top:region.scrollTop};
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    }}
+                    onPointerMove={e=>{
+                      const g=panDrag.current,region=canvasRegion.current;
+                      if(!g||g.id!==e.pointerId||!region)return;
+                      region.scrollLeft=g.left+g.x-e.clientX;region.scrollTop=g.top+g.y-e.clientY;
+                    }}
+                    onPointerUp={e=>{if(panDrag.current?.id===e.pointerId)panDrag.current=null;}}
+                    onPointerCancel={e=>{if(panDrag.current?.id===e.pointerId)panDrag.current=null;}}
+                    onLostPointerCapture={e=>{if(panDrag.current?.id===e.pointerId)panDrag.current=null;}}/>}
+                </div>
+              </div>
+            </div>
+
+            {!liveMode && notes && (
+              <label className="notes">
+                <StickyNote />
+                Referentennotizen
+                <textarea
+                  key={s.id}
+                  defaultValue={s.notes}
+                  onBlur={(e) =>
+                    st.editSlide((s) => (s.notes = e.target.value))
+                  }
+                />
+              </label>
+            )}
+          </main>
+          {showProps && (!liveMode || tools) && (
+            <Inspector
+              editChart={() => it?.chart && setPanel({ id: it.id })}
+              design={doc.design}
+              slides={doc.slides}
+              setDesign={
+                !live
+                  ? (patch) =>
+                      st.change((d) => {
+                        d.design = { ...d.design, ...patch };
+                      })
+                  : undefined
+              }
+              transferDesign={() => st.change(applyDesign)}
+              s={s}
+              it={it}
+              previewOpacity={setOpacityPreview}
+              count={selected.length}
+              coverSelection={st.stack.filter(obj => selected.includes(obj.id))}
+              backgroundImage={(file) => void importImages([file], true)}
+              updateSlide={(p) => st.editSlide((s) => Object.assign(s, p))}
+              patch={st.patch}
+              tools={toolBar}
+              hidden={st.stack.filter((i) => i.hidden)}
+              reveal={(id) =>
+                st.editElements((items) => {
+                  const obj = items.find((i) => i.id === id);
+                  if (obj) obj.hidden = false;
+                })
+              }
+              close={() => {
+                if (liveMode) reveal();
+                else setProps(false);
+              }}
+              action={action}
+              cell={activeCell}
+              appControls={
+                it?.kind === "video" ? (
+                  <button
+                    onClick={() => setMaxApp(maxApp === it.id ? "" : it.id)}
+                  >
+                    {maxApp === it.id ? "Größe wiederherstellen" : "Maximieren"}
+                  </button>
+                ) : (
+                  it?.kind === "app" && (
+                    <div className="app-actions">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!it.proportional}
+                          onChange={(e) =>
+                            st.patch({
+                              proportional: e.target.checked,
+                              appViewport: e.target.checked
+                                ? { w: it.w, h: it.h }
+                                : undefined,
+                            })
+                          }
+                        />
+                        Seitenverhältnis beibehalten
+                      </label>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!it.global}
+                          onChange={(e) =>
+                            st.patch({ global: e.target.checked })
+                          }
+                        />
+                        Auf allen Folien
+                      </label>
+                      <button
+                        onClick={() => setMaxApp(maxApp === it.id ? "" : it.id)}
+                      >
+                        {maxApp === it.id
+                          ? "Größe wiederherstellen"
+                          : "Maximieren"}
+                      </button>
+                      <button
+                        onClick={() =>
+                          setGeneration((g) => ({
+                            ...g,
+                            [it.id]: (g[it.id] ?? 0) + 1,
+                          }))
+                        }
+                      >
+                        Neu starten · Freigaben widerrufen
+                      </button>
+                      <button onClick={() => action("delete")}>
+                        Anwendung schließen
+                      </button>
+                    </div>
+                  )
+                )
+              }
+              format={format}
+            />
+          )}
+        </div>
+        {!liveMode && nav && (
+          <Filmstrip
+            doc={doc}
+            index={index}
+            go={go}
+            add={() => st.newSlide()}
+            chosen={chosen}
+            choose={choose}
+            move={(from, to) => {
+              const ids = chosen.includes(doc.slides[from].id)
+                ? chosen
+                : [doc.slides[from].id];
+              if (ids.includes(doc.slides[to].id)) return;
+              const before = doc.slides
+                .slice(0, to)
+                .filter((sl) => !ids.includes(sl.id)).length;
+              relocate(ids, before + (from < to ? 1 : 0));
+            }}
+            close={() => setNav(false)}
+            context={(x, y, n) => openContext("slide", x, y, doc.slides[n].id)}
+          />
+        )}
+        {palette && (
+          <BoardPalette
+            tool={boardTool}
+            choose={(t) => {
+              setBoardTool(t);
+              if (t === "select") setPalette(false);
+            }}
+            color={inkColor}
+            weight={weight}
+            setColor={(c, completed) => {
+              setInkColors((prev) => ({ ...prev, [inkKind]: c }));
+              if (completed && !pilotMode())
+                void collection.update("color", { color: c }).catch(report);
+            }}
+            setWeight={(n) =>
+              setInkWeights((prev) => ({ ...prev, [inkKind]: n }))
+            }
+            undo={st.undo}
+            hasUndo={!!st.history.current.past.length}
+            hasRedo={!!st.history.current.future.length}
+          />
+        )}
+        {blackout && liveMode && (
+          <button
+            autoFocus
+            className="blackout"
+            aria-label="Präsentation wieder einblenden"
+            onClick={() => setBlackout(false)}
+          />
+        )}
+        {context && (
+          <ContextMenu
+            x={context.x}
+            y={context.y}
+            close={() => setContext(null)}
+            quick={context.quick && !!it}
+          >
+            {context.quick && it ? (
+              <>
+                <button className="quick-props" onClick={() => {
+                  setTools(true);
+                  setContext(null);
+                }}>
+                  <PanelRightOpen aria-hidden />
+                  Eigenschaften
+                </button>
+                <button className="quick-copy" onClick={() => contextAction("duplicate")}>
+                  <Copy aria-hidden />
+                  Duplizieren
+                </button>
+                <button className="quick-more" onClick={() => setContext((c) => c && { ...c, quick: false })}>
+                  <MoreHorizontal aria-hidden />
+                  Mehr
+                </button>
+                <button className="quick-lock" onClick={() => contextAction("lock")}>
+                  <Check aria-hidden />
+                  {it.locked ? "Entsperren" : "Fixieren"}
+                </button>
+                <button className="quick-delete"
+                  disabled={st.stack.some((obj) => selected.includes(obj.id) && obj.locked)}
+                  onClick={() => contextAction("delete")}>
+                  <Trash2 aria-hidden />
+                  Löschen
+                </button>
+              </>
+            ) : context.type === "slide" ? (
+              slideMenu
+            ) : (
+              <>
+                {" "}
+                {!it && (
+                  <button
+                    onClick={() => {
+                      setContext(null);
+                      add("text");
+                    }}
+                  >
+                    Text hinzufügen
+                  </button>
+                )}
+                {clipKind.current === "items" && (
+                  <button onClick={() => contextAction("paste")}>
+                    Einfügen
+                  </button>
+                )}{" "}
+                {st.stack.some((obj) => obj.hidden) && (
+                  <details>
+                    <summary>Ausgeblendete Elemente</summary>
+                    {st.stack
+                      .filter((obj) => obj.hidden)
+                      .map((obj) => (
+                        <button
+                          key={obj.id}
+                          onClick={() => {
+                            st.editElements((items) => {
+                              const target = items.find((i) => i.id === obj.id);
+                              if (target) target.hidden = false;
+                            });
+                            st.selectIds([obj.id]);
+                            setContext(null);
+                          }}
+                        >
+                          Einblenden ·{" "}
+                          {obj.html?.replace(/<[^>]+>/g, " ").slice(0, 30) ||
+                            obj.kind}
+                        </button>
+                      ))}
+                  </details>
+                )}
+                {it && (
+                  <>
+                    {selected.length===1&&(it.kind==="image"||it.kind==="camera")&&
+                      <button onClick={clipSelected}>Ausschnitt / Text erkennen</button>}
+                    {selected.length===2&&compareImages.length===2&&
+                      <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
+                    {it.kind==="table"&&it.table&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
+                      <button onClick={()=>{setContext(null);setStatsSource(structuredClone(it.table!));}}>Messwerte auswerten</button>}
+                    {it.chart && !it.locked && (
+                      <>
+                        <button
+                          onClick={() => {
+                            setContext(null);
+                            setPanel({ id: it.id });
+                          }}
+                        >
+                          Diagrammdaten bearbeiten
+                        </button>
+                        {it.chart.source && (
+                          <button
+                            onClick={() => {
+                              patchChart(it.id, { source: undefined });
+                              setContext(null);
+                            }}
+                          >
+                            Verbindung zur Tabelle lösen
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {context.hits.length > 1 && (
+                      <details>
+                        <summary>Element hier auswählen</summary>
+                        {context.hits.map((id, n) => {
+                          const obj = st.stack.find((i) => i.id === id);
+                          if (!obj) return null;
+                          const label =
+                            obj.kind === "text"
+                              ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
+                              : {
+                                  shape: "Form",
+                                  ink: "Zeichnung",
+                                  chart: "Diagramm",
+                                  table: "Tabelle",
+                                  audio: "Audio",
+                                  video: "Video",
+                                  camera: "Dokumentenkamera",
+                                  app: "Anwendung",
+                                  timer: "Countdown",
+                                  image: obj.pdfAsset ? "PDF-Seite" : "Bild",
+                                }[obj.kind];
+                          return (
+                            <button
+                              key={id}
+                              onClick={() => {
+                                st.select(id);
+                                setContext(null);
+                              }}
+                            >
+                              {n + 1} · {label}
+                            </button>
+                          );
+                        })}
+                      </details>
+                    )}
+                    <button
+                      onClick={() => {
+                        action("copy");
+                        clipKind.current = "items";
+                        menuCopy.current = true;
+                        try {
+                          document.execCommand("copy");
+                        } finally {
+                          menuCopy.current = false;
+                        }
+                        closeObjectContext();
+                      }}
+                    >
+                      Kopieren
+                    </button>
+                    {selected.length > 1 && (
+                      <button onClick={() => contextAction("group")}>
+                        Gruppieren
+                      </button>
+                    )}
+                    {it.group && (
+                      <button onClick={() => contextAction("ungroup")}>
+                        Gruppe auflösen
+                      </button>
+                    )}
+                    {selected.length > 1 &&
+                      !st.stack.some(
+                        (i) => selected.includes(i.id) && i.locked,
+                      ) && (
+                        <div className="selection-commands">
+                          {[
+                            ["left", "Links ausrichten"],
+                            ["center", "Horizontal zentrieren"],
+                            ["right", "Rechts ausrichten"],
+                            ...(selected.length >= 3
+                              ? [
+                                  ["distribute", "Horizontal verteilen"],
+                                  ["distributeY", "Vertikal verteilen"],
+                                ]
+                              : []),
+                          ].map(([cmd, label]) => (
+                            <button
+                              key={cmd}
+                              onClick={() => contextAction(cmd)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    {!["app", "audio", "video", "timer"].includes(it.kind) && (
+                      <button
+                        disabled={it.locked}
+                        onClick={() => {
+                          st.patch({ global: !it.global });
+                          setContext(null);
+                        }}
+                      >
+                        {it.global
+                          ? "Nur auf dieser Folie"
+                          : "Auf allen Folien"}
+                      </button>
+                    )}
+                    <button
+                      disabled={it.locked}
+                      onClick={() => {
+                        st.patch({ hidden: true });
+                        setContext(null);
+                      }}
+                    >
+                      Ausblenden
+                    </button>
+                    {selected.length === 1 && (
+                      <details>
+                        <summary>Einblendschritt und Folienlink</summary>
+                        <label>
+                          Einblendschritt{" "}
+                          <input
+                            type="number"
+                            min={0}
+                            max={999}
+                            disabled={it.locked}
+                            value={it.reveal ?? 0}
+                            onChange={(e) =>
+                              st.patch({
+                                reveal: Math.min(
+                                  999,
+                                  Math.max(
+                                    0,
+                                    Math.round(Number(e.target.value) || 0),
+                                  ),
+                                ),
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          Folienlink{" "}
+                          <select
+                            aria-label="Zielfolie"
+                            disabled={it.locked}
+                            value={it.link ?? ""}
+                            onChange={(e) =>
+                              st.patch({ link: e.target.value || undefined })
+                            }
+                          >
+                            <option value="">Kein Link</option>
+                            {doc.slides
+                              .filter((sl) => sl.id !== s.id)
+                              .map((sl) => (
+                                <option key={sl.id} value={sl.id}>
+                                  {sl.name || "Ohne Titel"}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      </details>
+                    )}
+                    <LayerButtons locked={it.locked} act={contextAction} />
+                    <button
+                      disabled={
+                        !!brush && (brush.kind !== it.kind || it.locked)
+                      }
+                      onClick={() => {
+                        if (brush) {
+                          st.editElements((items) =>
+                            items
+                              .filter((i) => selected.includes(i.id))
+                              .forEach((i) => applyFormat(i, brush)),
+                          );
+                          setBrush(null);
+                        } else setBrush(captureFormat(it));
+                        setContext(null);
+                      }}
+                    >
+                      {brush ? "Format anwenden" : "Format aufnehmen"}
+                    </button>
+                    {brush && (
+                      <button
+                        onClick={() => {
+                          setBrush(null);
+                          setContext(null);
+                        }}
+                      >
+                        Formatübertragung beenden
+                      </button>
+                    )}
+                    <button onClick={() => contextAction("lock")}>
+                      {it.locked ? "Entsperren" : "Fixieren"}
+                    </button>
+                    <button onClick={() => contextAction("duplicate")}>
+                      Duplizieren
+                    </button>
+                    <button
+                      disabled={it.locked}
+                      onClick={() => contextAction("delete")}
+                    >
+                      Löschen
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </ContextMenu>
+        )}
+        {liveMode && (
+          <div className={"live-overlay " + (tools ? "expanded" : "")+(panning?" panning":"")}>
+            <div className="live-navigation">
+              <IconButton
+                title="Vorherige Folie"
+                disabled={!index && !step}
+                onClick={() => advance(-1)}
+              >
+                <ChevronLeft />
+              </IconButton>
+              <span>
+                {index + 1} / {doc.slides.length}
+              </span>
+              <IconButton
+                title="Nächste Folie"
+                disabled={
+                  index === doc.slides.length - 1 &&
+                  !order.some((n) => n > step)
+                }
+                onClick={() => advance(1)}
+              >
+                <ChevronRight />
+              </IconButton>
+              <i />
+              <IconButton title="Schülerergebnisse zeigen" onClick={()=>openResults()}
+                onDragOver={e=>{if(e.dataTransfer.types.includes("Files")){e.preventDefault();e.dataTransfer.dropEffect="copy";}}}
+                onDrop={e=>{e.preventDefault();e.stopPropagation();const files=Array.from(e.dataTransfer.files);if(files.length)openResults(files);}}>
+                <FileText/>
+              </IconButton>
+              {liveZoom>1&&<><IconButton title="Ansicht verschieben" aria-pressed={panning} active={panning} onClick={togglePan}><Maximize2/></IconButton>
+                <IconButton title="Zur Gesamtansicht" onClick={()=>zoomLive(1)}><Minus/></IconButton></>}
+              <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
+                <Pencil />
+              </IconButton>
+              <IconButton
+                title="Bildschirm ausblenden (B)"
+                onClick={() => setBlackout(true)}
+              >
+                <MonitorOff />
+              </IconButton>
+              <IconButton
+                title={tools ? "Werkzeuge ausblenden" : "Werkzeuge einblenden"}
+                active={tools}
+                onClick={reveal}
+              >
+                {tools ? <PanelRightClose /> : <Plus />}
+              </IconButton>
+              <IconButton
+                title="Rückgängig"
+                disabled={!st.history.current.past.length}
+                onClick={() => st.undo()}
+              >
+                <Undo2 />
+              </IconButton>
+              {tools && (
+                <>
+                  <div className="popup-host">
+                    <IconButton title="Tafelansicht" onClick={e=>pop("live-view",e.currentTarget)}><Maximize2/></IconButton>
+                    {menu==="live-view"&&menuAnchor.current&&<Floating anchor={menuAnchor.current} close={()=>setMenu("")} className="popup live-view-menu" label="Tafelansicht">
+                      <div className="zoom-row"><IconButton title="Ansicht verkleinern" disabled={liveZoom<=1} onClick={()=>zoomLive(liveZoom/1.5)}><Minus/></IconButton>
+                      <button title="Gesamtansicht" onClick={()=>zoomLive(1)}>{Math.round(liveZoom*100)} %</button>
+                      <IconButton title="Ansicht vergrößern" disabled={liveZoom>=4} onClick={()=>zoomLive(liveZoom*1.5)}><Plus/></IconButton></div>
+                      <button disabled={!selected.length} onClick={focusSelection}>Auswahl vergrößern</button>
+                      <button disabled={liveZoom<=1} onClick={togglePan}>{panning?"Objekte wieder bearbeiten":"Ansicht verschieben"}</button>
+                    </Floating>}
+                  </div>
+                  <div className="popup-host">
+                    <IconButton
+                      title="Dateiausgabe"
+                      onClick={(e) => pop("live-files", e.currentTarget)}
+                    >
+                      <MoreHorizontal />
+                    </IconButton>
+                    {menu === "live-files" && menuAnchor.current && (
+                      <Floating
+                        anchor={menuAnchor.current}
+                        close={() => setMenu("")}
+                        className="popup live-files"
+                        label="Dateiausgabe"
+                      >
+                        {fileActions}
+                      </Floating>
+                    )}
+                  </div>
+                  <IconButton title="Neue Folie" onClick={() => st.newSlide()}>
+                    <Plus />
+                  </IconButton>
+                  <IconButton
+                    title="Referentenansicht öffnen"
+                    onClick={refView}
+                  >
+                    <Monitor />
+                  </IconButton>
+                  <IconButton
+                    title="Vollbild"
+                    onClick={() =>
+                      void presentationScreen("toggle").catch(report)
+                    }
+                  >
+                    <Maximize2 />
+                  </IconButton>
+                </>
+              )}
+              <IconButton
+                title="Live-Präsentation beenden"
+                onClick={() => setExit(true)}
+              >
+                <LogOut />
+              </IconButton>
+            </div>
+          </div>
+        )}
+        <input
+          ref={images}
+          hidden
+          type="file"
+          accept={imageAccept}
+          multiple
+          onChange={(e) => {
+            void importImages([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={pdfFile}
+          hidden
+          type="file"
+          accept="application/pdf,.pdf"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void importPDF(f);
+            e.target.value = "";
+          }}
+        />
+        {library && !liveMode && (
+          <Library
+            templates={() => setTemplates(true)}
+            applications={() => setApplications("manage")}
+            external={external}
+            flush={st.flush}
+            w={w}
+            update={st.update}
+            close={() => setLibrary(false)}
+            open={async (id) => {
+              if (await st.open(id)) {
+                focusSlide.current = true;
+                setLibrary(false);
+              }
+            }}
+            ask={ask}
+            pdf={exportPDF}
+            error={report}
+          />
+        )}
+        {templates && !liveMode && (
+          <Templates
+            w={w}
+            source={doc}
+            slideId={s.id}
+            ask={ask}
+            update={st.update}
+            report={report}
+            close={() => setTemplates(false)}
+            insert={(snapshot) => {
+              pasteSlides(snapshot, index + 1);
+              setTemplates(false);
+              setLibrary(false);
+            }}
+          />
+        )}
+        {applications && (
+          <Applications
+            live={liveMode}
+            close={() => setApplications(null)}
+            ask={ask}
+            insert={
+              applications === "insert"
+                ? (card, scope) => {
+                    const obj = item("app", {
+                      app: {
+                        id: card.id,
+                        rev: card.rev,
+                        entry: card.entry,
+                        name: card.name,
+                        preview: card.preview,
+                      },
+                      global: scope !== "slide",
+                      temporary: scope === "temporary",
+                      w: doc.width * 0.6,
+                      h: doc.height * 0.65,
+                    });
+                    st.editSlide((s) => s.items.push(placeItem(obj, s, doc)));
+                    st.selectIds([obj.id]);
+                    setApplications(null);
+                  }
+                : undefined
+            }
+          />
+        )}
+        {qualityReview&&<QualityReview review={qualityReview} doc={doc} close={closeQualityReview} jump={jumpToFinding}/>}
+        {statsSource&&<StatisticsDialog table={statsSource} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
+        {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}
+        {compareSources&&<ImageCompare sources={compareSources} close={()=>setCompareSources(null)}/>}
+        {clipSource&&<ClipMaterial src={clipSource} close={()=>setClipSource(null)} adopt={applyClip} adoptText={applyOCR}/>}
+        {exit && (
+          <Modal title="Live-Präsentation beenden" close={() => setExit(false)}>
+            {pilotMode() ? (
+              <button onClick={() => void finish("discard")}>
+                Präsentation von vorne starten
+              </button>
+            ) : (
+              <>
+                <p>
+                  Wie möchtest du die Änderungen dieser Unterrichtsstunde
+                  speichern?
+                </p>
+                <div className="exit-options">
+                  <button className="primary" onClick={() => finish("apply")}>
+                    <Check />
+                    Änderungen übernehmen
+                  </button>
+                  <button onClick={() => finish("copy")}>
+                    <Copy />
+                    Als Unterrichtsfassung speichern
+                  </button>
+                  <button onClick={() => finish("discard")}>
+                    <Trash2 />
+                    Änderungen verwerfen
+                  </button>
+                </div>
+              </>
+            )}
+          </Modal>
+        )}
+        {keys && (
+          <Modal title="Tastenkürzel" close={() => setKeys(false)}>
+            <dl className="shortcuts">
+              {[
+                ["Live präsentieren", "F5"],
+                ["Live-Werkzeuge", "T"],
+                ["Einblendung oder Folie wechseln", "← / → · Bild auf / ab"],
+                ["Bildschirm aus- und einblenden", "B / ."],
+                ["Gruppieren / Gruppe auflösen", "⌘G / ⌘⇧G"],
+                ["Element verschieben", "Pfeiltasten"],
+                ["Mehrfachauswahl", "Umschalt + Klick"],
+                ["Text bearbeiten", "Enter / Doppelklick"],
+                ["Kopieren / Einfügen", "⌘ / Strg + C / V"],
+                ["Rückgängig", "⌘ / Strg + Z"],
+                ["Live-Präsentation beenden", "Esc"],
+              ].map(([a, b]) => (
+                <React.Fragment key={a}>
+                  <dt>{a}</dt>
+                  <dd>{b}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          </Modal>
+        )}
+        {request && (
+          <FormDialog
+            request={request}
+            finish={(v) => {
+              request.done(v);
+              setRequest(null);
+            }}
+          />
+        )}
+        {busy && (
+          <Modal title={busy} close={() => preparing.current?.abort()}>
+            <progress />
+            {preparing.current && (
+              <footer>
+                <button onClick={() => preparing.current?.abort()}>
+                  Vorbereitung abbrechen
+                </button>
+              </footer>
+            )}
+          </Modal>
+        )}
+        {st.notice && (
+          <Modal title="Hinweis" close={() => st.setNotice("")}>
+            <p role="alert">{st.notice}</p>
+            <footer>
+              <button onClick={() => st.setNotice("")}>Schließen</button>
+            </footer>
+          </Modal>
+        )}
+        {presenter && liveMode && (
+          <Presenter
+            uncovered={st.uncovered}
+            win={presenter}
+            doc={doc}
+            index={index}
+            clocks={clocks}
+            step={step}
+            blanked={blackout}
+            advance={advance}
+            closed={() => setPresenter(null)}
+          />
+        )}
+      </div>
+      {print && (
+        <div className="print-root" ref={printRoot}>
+          <style>
+            {"@page {size:" +
+              print.doc.width +
+              "px " +
+              print.doc.height +
+              "px; margin:0}"}
+          </style>
+          {print.pages.map((n) => (
+            <div key={n} className="print-page">
+              <SlideSurface doc={print.doc} slide={print.doc.slides[n]} />
+            </div>
+          ))}
+        </div>
+      )}
+    </PersonalColors.Provider>
+  );
+}

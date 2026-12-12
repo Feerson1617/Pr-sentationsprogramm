@@ -1,0 +1,1377 @@
+import { sideCrop } from "./image-crop";
+import { concealed as isConcealed, coverBatches, shownAt, canTransformSelection } from "./cover";
+import { startList } from "./auto-list";
+import { ImageFrame } from "./ImageFrame";
+import { outsideSlide } from "./geometry";
+import { captionClipped } from "./text-fit";
+import { labelBox } from "./shape-label";
+import {
+  connector,
+  isLine,
+  dragEnd,
+  resolveLine,
+  vertices,
+  arrowTip,
+} from "./connectors";
+import { ChartArt } from "./ChartArt";
+import { TableElement, type TableControls } from "./TableElement";
+import { LocalPlayback } from "./LocalPlayback";
+import { DocumentCamera } from "./camera/DocumentCamera";
+import {
+  grips,
+  gripPoint,
+  resizeSelection,
+  rotateSelection,
+  selectionFrame,
+  type Grip,
+  type Changes,
+  type Guides,
+} from "./transform";
+import { BoardInput, type BoardInputProps } from "./BoardInput";
+import { inkColor, linePath } from "./board";
+import {
+  bounds,
+  outerBox,
+  limitTranslation,
+  snapAxis,
+  overlaps,
+  slidePoint,
+  type Box,
+} from "./geometry";
+import { Application } from "./Application";
+import { excludesTouchMenu, useTouchMenu } from "./useTouchMenu";
+import { stackItems } from "./layers";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link2, LockKeyhole, RotateCw, Eye, EyeOff, Plus } from "lucide-react";
+import { type Doc, type Slide, type Item, type Clock } from "./model";
+import { cleanHTML } from "./storage";
+
+import { Countdown, type TimerOp } from "./Countdown";
+export type { TimerOp } from "./Countdown";
+type Edit = {
+  selected: string[];
+  select: (id: string, multi: boolean) => void;
+  clear: () => void;
+  selectMany: (ids: string[], add: boolean) => void;
+  transform: (changes: Changes) => void;
+  pasteMenu?: (x: number, y: number) => void;
+  move: (dx: number, dy: number, id: string) => void;
+
+  text: (id: string, html: string) => void;
+  editing: string | null;
+  setEditing: (id: string | null) => void;
+  snap: boolean;
+  menu: (id: string, x: number, y: number, quick?: boolean) => void;
+};
+export function useFit(width: number, height: number) {
+  const ref = useRef<HTMLDivElement>(null),
+    [scale, set] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () =>
+      set(Math.min(el.clientWidth / width, el.clientHeight / height));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width, height]);
+  return { ref, scale };
+}
+function ShapeArt({ it }: { it: Item }) {
+  const w = it.w,
+    h = it.h,
+    p = (it.strokeWidth ?? 0) / 2;
+  const props = {
+    fill: it.fill,
+    stroke: it.stroke ?? it.color,
+    strokeWidth: it.strokeWidth,
+  };
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" aria-hidden>
+      {it.shape === "ellipse" ? (
+        <ellipse
+          {...props}
+          cx={w / 2}
+          cy={h / 2}
+          rx={Math.max(1, w / 2 - p)}
+          ry={Math.max(1, h / 2 - p)}
+        />
+      ) : it.shape === "triangle" ? (
+        <polygon
+          {...props}
+          points={`${w / 2},${p} ${w - p},${h - p} ${p},${h - p}`}
+        />
+      ) : it.shape === "line" || it.shape === "arrow" ? (
+        <g
+          stroke={it.stroke || it.fill}
+          strokeWidth={it.strokeWidth || 4}
+          fill="none"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        >
+          {(() => {
+            const pts = vertices(it),
+              head = connector(it).head;
+            const path = (p: typeof pts) =>
+              p.map((v) => v.x + "," + v.y).join(" ");
+            const tip = (p: typeof pts) =>
+              arrowTip(
+                p[0],
+                p.find((v) => Math.hypot(v.x - p[0].x, v.y - p[0].y) > 0.001) ??
+                  p[0],
+                it.strokeWidth || 4,
+              );
+            return (
+              <>
+                <polyline points={path(pts)} />
+                {["start", "both"].includes(head) && (
+                  <polyline points={path(tip(pts))} />
+                )}
+                {["end", "both"].includes(head) && (
+                  <polyline points={path(tip([...pts].reverse()))} />
+                )}
+              </>
+            );
+          })()}
+        </g>
+      ) : (
+        <rect
+          {...props}
+          x={p}
+          y={p}
+          width={Math.max(1, w - 2 * p)}
+          height={Math.max(1, h - 2 * p)}
+          rx={it.shape === "round" ? Math.min(w, h) * 0.12 : 0}
+        />
+      )}
+    </svg>
+  );
+}
+export function TextBody({
+  it,
+  editing,
+  onInput,
+  onFinish,
+  caretEnd = false,
+  editorMarks = false,
+}: {
+  it: Item;
+  editing: boolean;
+  onInput?: (html: string) => void;
+  onFinish?: () => void;
+  caretEnd?: boolean;
+  editorMarks?: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (!editing && el.innerHTML !== it.html) el.innerHTML = it.html ?? "";
+  }, [it.id, it.html, editing]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (editing && el.innerHTML !== it.html) el.innerHTML = it.html ?? "";
+    if (editing) {
+      el.focus();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      if (caretEnd) range.collapse(false);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    }
+  }, [it.id, editing]);
+  const [overflow, setOverflow] = useState(false);
+  useLayoutEffect(() => {
+    const body = ref.current,
+      el = body?.parentElement;
+    if (!editorMarks || !el || !(body instanceof HTMLElement)) return;
+    const check = () => setOverflow(captionClipped(body));
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(body);
+    ro.observe(el);
+    const fonts = document.fonts;
+    fonts.addEventListener("loadingdone", check);
+    return () => {
+      ro.disconnect();
+      fonts.removeEventListener("loadingdone", check);
+    };
+  }, [
+    it.html,
+    it.font,
+    it.size,
+    it.leading,
+    it.weight,
+    it.w,
+    it.h,
+    editing,
+    editorMarks,
+  ]);
+  return (
+    <>
+      <div
+        ref={ref}
+        className="text-body"
+        contentEditable={editing}
+        suppressContentEditableWarning
+        role={editing ? "textbox" : undefined}
+        aria-label={
+          editing
+            ? it.kind === "shape"
+              ? "Formbeschriftung"
+              : "Text auf der Folie"
+            : undefined
+        }
+        onKeyDown={(e) => {
+          if (
+            editing &&
+            e.key === " " &&
+            !e.nativeEvent.isComposing &&
+            startList(e.currentTarget)
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+        onBeforeInput={(e) => {
+          if (editing && e.data === " " && startList(e.currentTarget))
+            e.preventDefault();
+        }}
+        onPaste={(e) => {
+          if (editing) {
+            e.preventDefault();
+            const html = e.clipboardData.getData("text/html");
+            document.execCommand(
+              html ? "insertHTML" : "insertText",
+              false,
+              html ? cleanHTML(html) : e.clipboardData.getData("text/plain"),
+            );
+          }
+        }}
+        onInput={(e) => {
+          if (editing)
+            onInput?.(
+              it.kind === "shape" &&
+                !e.currentTarget.textContent?.trim() &&
+                !e.currentTarget.innerText.trim() &&
+                !e.currentTarget.querySelector("li")
+                ? ""
+                : cleanHTML(e.currentTarget.innerHTML),
+            );
+        }}
+        onBlur={onFinish}
+        style={{
+          fontFamily:
+            JSON.stringify(it.font || "DM Sans") +
+            ', "STIX Two Text", sans-serif',
+          fontSize: it.size ?? (it.kind === "shape" ? 26 : undefined),
+          fontWeight: it.weight,
+          lineHeight: it.leading,
+          color: it.color,
+          background: it.kind === "shape" ? undefined : it.fill,
+          textAlign: it.align ?? (it.kind === "shape" ? "center" : undefined),
+        }}
+      />
+      {editorMarks && overflow && !editing && (
+        <span
+          className="label-overflow"
+          title="Text abgeschnitten. Zum Bearbeiten doppelklicken oder den Rahmen vergrößern."
+          aria-label={
+            it.kind === "text" ? "Textfeld gekürzt" : "Beschriftung gekürzt"
+          }
+        >
+          …
+        </span>
+      )}
+    </>
+  );
+}
+interface ShapeEditing {
+  selected: boolean;
+  id: string | null;
+  seed: boolean;
+  start: (id: string) => void;
+  input: (id: string, html: string) => void;
+  finish: () => void;
+  select: (id: string) => void;
+}
+export function ShapeLabel({
+  it,
+  editing,
+  controls,
+  editorMarks = false,
+}: {
+  it: Item;
+  editing: boolean;
+  editorMarks?: boolean;
+  controls?: ShapeEditing;
+}) {
+  const box = labelBox(it);
+  return (
+    <div
+      className={"shape-label" + (isLine(it) ? " line-label" : "")}
+      style={{
+        justifyContent:
+          it.verticalAlign === "top"
+            ? "flex-start"
+            : it.verticalAlign === "bottom"
+              ? "flex-end"
+              : "center",
+        left: box.x,
+        top: box.y,
+        width: box.w,
+        height: box.h,
+        transform: isLine(it) ? "rotate(" + -it.rotation + "deg)" : undefined,
+      }}
+    >
+      <TextBody
+        it={it}
+        editing={editing}
+        editorMarks={editorMarks}
+        caretEnd={controls?.seed}
+        onInput={(html) => controls?.input(it.id, html)}
+        onFinish={controls?.finish}
+      />
+    </div>
+  );
+}
+export function SlideSurface({
+  doc,
+  slide,
+  edit,
+  clocks = {},
+  operate,
+  applications,
+  boardInput,
+  onLink,
+  tableControls,
+  onChartEdit,
+  contextControls,
+  quickControls = false,
+  uncovered,
+  uncover,
+  editorMarks = false,
+  opacityPreview,
+  shapeEditing,
+  camera,
+  step,
+}: {
+  doc: Doc;
+  slide: Slide;
+  edit?: Edit;
+  clocks?: Record<string, Clock>;
+  applications?: {
+    generation: Record<string, number>;
+    max: string;
+    tools: boolean;
+    blanked?: boolean;
+    session?: number;
+  };
+  onLink?: (id: string) => void;
+  tableControls?: TableControls;
+  onChartEdit?: (id: string, field?: string) => void;
+  contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
+  quickControls?: boolean;
+  uncovered?: string[];
+  uncover?: (id: string) => void;
+  editorMarks?: boolean;
+  opacityPreview?: number | null;
+  shapeEditing?: ShapeEditing;
+  camera?: {
+    session: number;
+    stills?: Map<string, import("./camera/DocumentCamera").FrozenView>;
+    adopt: (
+      it: Item,
+      data: string,
+      view?: Item["cropRect"],
+      aspect?: number,
+    ) => void;
+  };
+  step?: number;
+  boardInput?: Omit<BoardInputProps, "items">;
+  operate?: (id: string, op: TimerOp, delta?: number) => void;
+}) {
+  const board = useRef<HTMLDivElement>(null);
+  const drag = useRef<{
+    parts: Item[];
+    grip?: Grip;
+    pointer: number;
+    start: { x: number; y: number };
+    started: boolean;
+  } | null>(null);
+  const [preview, setPreview] = useState<Changes>(new Map());
+  const [guides, setGuides] = useState<Guides>({});
+  const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number } | null>(
+    null,
+  );
+  const turning = useRef<{
+    pointer: number;
+    parts: Item[];
+    cx: number;
+    cy: number;
+    angle: number;
+  } | null>(null);
+  const items = stackItems(doc, slide);
+  const draftItems = items.map((it) =>
+    preview.has(it.id) ? { ...it, ...preview.get(it.id) } : it,
+  );
+  const byId = new Map(draftItems.map((it) => [it.id, it]));
+  const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
+
+  const revealed = uncovered === undefined ? undefined : new Set(uncovered);
+  const concealed = (it: Item) => isConcealed(it, revealed);
+  const visible = (it: Item) => !concealed(it) && shownAt(it, step);
+  const targets = new Map(
+    coverBatches(items, revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
+  );
+  const picked = items.filter((it) => edit?.selected.includes(it.id));
+  const frame = canTransformSelection(picked, revealed, step)
+    ? selectionFrame(picked.map((it) => drawn.get(it.id)!))
+    : null;
+  const [marquee, setMarquee] = useState<{
+    x: number;
+    y: number;
+    endX: number;
+    endY: number;
+    add: boolean;
+    pointer: number;
+  } | null>(null);
+  const rect = marquee
+    ? {
+        x: Math.min(marquee.x, marquee.endX),
+        y: Math.min(marquee.y, marquee.endY),
+        w: Math.abs(marquee.x - marquee.endX),
+        h: Math.abs(marquee.y - marquee.endY),
+      }
+    : null;
+  const selectedTable = items.find(
+    (i) =>
+      i.kind === "table" &&
+      (edit?.selected.includes(i.id) || tableControls?.cell?.id === i.id),
+  );
+  const tableBounds = selectedTable ? outerBox(selectedTable) : null;
+  const scrollTable =
+    !!tableBounds &&
+    (tableBounds.x + tableBounds.w > doc.width + 0.5 ||
+      tableBounds.y + tableBounds.h > doc.height + 0.5);
+  useLayoutEffect(() => {
+    if (!scrollTable) board.current?.scrollTo(0, 0);
+  }, [scrollTable, slide.id]);
+  function point(e: React.PointerEvent) {
+    const pt = slidePoint(
+      e.clientX,
+      e.clientY,
+      board.current!.getBoundingClientRect(),
+      doc.width,
+      doc.height,
+    );
+    return {
+      x: pt.x + (board.current?.scrollLeft ?? 0),
+      y: pt.y + (board.current?.scrollTop ?? 0),
+    };
+  }
+
+  const z = new Map(items.map((it, index) => [it.id, index + 1]));
+  const containsApp = items.some((it) => !!it.app);
+  const paint = containsApp
+    ? [...items].sort((a, b) => a.id.localeCompare(b.id))
+    : items;
+  const menus = contextControls ?? edit;
+  const suppressed = useRef(0);
+  function openAt(target: Element, x: number, y: number) {
+    if (
+      !menus ||
+      target.closest(
+        "textarea,input,select,[contenteditable=true],video,audio,iframe,.app-running,.camera-tools,.local-playback,.media-tools",
+      )
+    )
+      return false;
+    const owner = target.closest<HTMLElement>("[data-item],[data-concealed],[data-quick-for]");
+    const id =
+      owner?.dataset.item ??
+      owner?.dataset.concealed ??
+      owner?.dataset.quickFor ??
+      (target.closest(".transform-frame") ? edit?.selected[0] : undefined);
+    cancel();
+    if (id) menus.menu(id, x, y);
+    else {
+      menus.clear();
+      menus.pasteMenu?.(x, y);
+    }
+    return true;
+  }
+  const touchMenu = useTouchMenu((target, x, y) => {
+    if (drag.current?.started || turning.current || endpoint.current) return;
+    if (openAt(target, x, y)) suppressed.current = performance.now() + 1200;
+  }, [doc.id, slide.id, !!edit, !!boardInput, step].join(":"));
+  // Chromium may also emit a native contextmenu for a long touch.
+  // Never reinterpret a teaching control's touch as a secondary click.
+  function controlTouchContext(e: React.MouseEvent) {
+    return "pointerType" in e.nativeEvent &&
+      e.nativeEvent.pointerType === "touch" &&
+      excludesTouchMenu(e.target as Element);
+  }
+  function cancel() {
+    endpoint.current = null;
+    turning.current = null;
+    drag.current = null;
+    setPreview(new Map());
+    setGuides({});
+    setMarquee(null);
+  }
+  useEffect(() => {
+    cancel();
+    const blur = () => cancel();
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", blur);
+    return () => {
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", blur);
+    };
+  }, [doc.id, slide.id, !!edit, !!boardInput, step]);
+  // Only one pointer owns a geometry gesture. A second finger or a
+  // cancelled unrelated pointer must not commit or discard that gesture.
+  function canStart(e: React.PointerEvent) {
+    return e.button === 0 &&
+      (e.pointerType !== "touch" || e.isPrimary) &&
+      !drag.current && !turning.current && !endpoint.current && !marquee;
+  }
+  function ownsPointer(id: number) {
+    return drag.current?.pointer === id || turning.current?.pointer === id ||
+      endpoint.current?.pointer === id || marquee?.pointer === id;
+  }
+  function down(e: React.PointerEvent, it: Item, grip?: Grip) {
+    if (!edit || edit.editing === it.id || !canStart(e))
+      return;
+    e.stopPropagation();
+    const multi = !grip && (e.shiftKey || e.ctrlKey || e.metaKey);
+    const already = edit.selected.includes(it.id);
+    if (multi || !already) edit.select(it.id, multi);
+    const parts = already
+      ? picked
+      : items.filter(
+          (i) => i.id === it.id || (!!it.group && i.group === it.group),
+        );
+    if (multi || parts.some((i) => i.locked || i.id === applications?.max) ||
+        (revealed !== undefined && !canTransformSelection(parts, revealed, step)))
+      return;
+    if (grip) {
+      e.preventDefault();
+      (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { parts, grip, pointer: e.pointerId, start: point(e), started: false };
+  }
+  function calculate(e: React.PointerEvent) {
+    const gesture = drag.current;
+    if (!gesture || gesture.pointer !== e.pointerId || !board.current) return;
+    const { parts, grip, start } = gesture,
+      p = point(e),
+      delta = { x: p.x - start.x, y: p.y - start.y };
+    const scale = board.current.getBoundingClientRect().width / doc.width;
+    // Touch panels sometimes report a mouse pointer. Ignore a tiny live-mode
+    // wobble instead of moving a selected object or adding an undo entry.
+    if (!gesture.started) {
+      const threshold = quickControls ? (e.pointerType === "mouse" ? 3 : 6) : 0;
+      if (Math.hypot(delta.x, delta.y) * scale <= threshold) return;
+      gesture.started = true;
+    }
+    const snap =
+      edit?.snap && !e.altKey && Math.hypot(delta.x, delta.y) * scale > 3;
+    const ids = new Set(parts.map((i) => i.id));
+    const others = snap
+      ? items.filter((i) => !ids.has(i.id) && visible(i)).map(outerBox)
+      : [];
+    if (grip) {
+      const resized = resizeSelection(
+        parts,
+        grip,
+        delta,
+        snap
+          ? {
+              width: doc.width,
+              height: doc.height,
+              others,
+              tolerance: 6 / scale,
+            }
+          : undefined,
+      );
+      if (
+        grip.length !== 1 ||
+        parts.length !== 1 ||
+        parts[0].kind !== "image" ||
+        parts[0].pdfAsset
+      )
+        return resized;
+      const it = parts[0],
+        image = board.current.querySelector<HTMLImageElement>(
+          '[data-item="' + CSS.escape(it.id) + '"] .image-frame img',
+        );
+      if (!image?.naturalWidth) return { changes: new Map(), guides: {} };
+      const [hx, hy] = grips[grip],
+        before = gripPoint(it, hx, hy),
+        next = gripPoint({ ...it, ...resized.changes.get(it.id) }, hx, hy);
+      const patch = sideCrop(
+        it,
+        grip,
+        next.x - before.x,
+        next.y - before.y,
+        image.naturalWidth,
+        image.naturalHeight,
+      );
+      const actual = gripPoint({ ...it, ...patch }, hx, hy);
+      for (const axis of ["x", "y"] as const)
+        if (Math.abs(actual[axis] - next[axis]) > 0.01)
+          delete resized.guides[axis];
+      return { changes: new Map([[it.id, patch]]), guides: resized.guides };
+    }
+    const guides: Guides = {};
+    if (snap) {
+      const box = bounds(parts);
+      for (const axis of ["x", "y"] as const) {
+        const dim = axis === "x" ? "w" : "h",
+          across = axis === "x" ? "y" : "x",
+          span = axis === "x" ? "h" : "w",
+          start = box[across] + delta[across];
+        const project = (b: Box) => ({ start: b[axis], size: b[dim] });
+        const neighbors = others.filter(
+          (o) => o[across] < start + box[span] && o[across] + o[span] > start,
+        );
+        const match = snapAxis(
+          box[axis] + delta[axis],
+          box[dim],
+          axis === "x" ? doc.width : doc.height,
+          others.map(project),
+          6 / scale,
+          false,
+          neighbors.map(project),
+          Math.min(doc.width, doc.height) * 0.05,
+        );
+        if (match) {
+          delta[axis] += match.delta;
+          guides[axis] = match.line;
+          if (match.gaps)
+            (guides.gaps ??= []).push(
+              ...match.gaps.map(([a, b]) => ({
+                axis,
+                a,
+                b,
+                at: start + box[span] / 2,
+              })),
+            );
+        }
+      }
+    }
+    const shift = limitTranslation(parts, delta.x, delta.y);
+    for (const axis of ["x", "y"] as const)
+      if (shift[axis] !== delta[axis]) delete guides[axis];
+    const changes: Changes = new Map(
+      parts.map((it) => [it.id, { x: it.x + shift.x, y: it.y + shift.y }]),
+    );
+    return { changes, guides };
+  }
+  function motion(e: React.PointerEvent) {
+    if (turning.current?.pointer === e.pointerId) {
+      const t = turning.current,
+        p = point(e),
+        angle = Math.atan2(p.y - t.cy, p.x - t.cx);
+      setPreview(
+        rotateSelection(
+          t.parts,
+          ((angle - t.angle) * 180) / Math.PI,
+          !!edit?.snap && !e.altKey,
+        ).changes,
+      );
+      return;
+    }
+    if (endpoint.current?.pointer === e.pointerId) {
+      const { item, n } = endpoint.current;
+      setPreview(
+        new Map([[item.id, dragEnd(item, n, point(e), items.filter(visible))]]),
+      );
+      return;
+    }
+    if (marquee) {
+      if (marquee.pointer !== e.pointerId) return;
+      const p = point(e);
+      setMarquee({ ...marquee, endX: p.x, endY: p.y });
+      return;
+    }
+    const next = calculate(e);
+    if (next) {
+      setPreview(next.changes);
+      setGuides(next.guides);
+    }
+  }
+  function finish(e: React.PointerEvent) {
+    if (turning.current?.pointer === e.pointerId) {
+      const t = turning.current,
+        p = point(e),
+        angle = Math.atan2(p.y - t.cy, p.x - t.cx),
+        next = rotateSelection(
+          t.parts,
+          ((angle - t.angle) * 180) / Math.PI,
+          !!edit?.snap && !e.altKey,
+        );
+      if (Math.abs(next.delta) > 1e-6) edit?.transform(next.changes);
+      cancel();
+      return;
+    }
+    if (endpoint.current?.pointer === e.pointerId) {
+      const { item, n } = endpoint.current;
+      edit?.transform(
+        new Map([[item.id, dragEnd(item, n, point(e), items.filter(visible))]]),
+      );
+      cancel();
+      return;
+    }
+    if (rect && marquee && edit) {
+      if (marquee.pointer !== e.pointerId) return;
+      if (rect.w + rect.h > 2)
+        edit.selectMany(
+          items
+            .filter(
+              (i) =>
+                visible(i) && overlaps(rect, outerBox(i)),
+            )
+            .map((i) => i.id),
+          marquee.add,
+        );
+      setMarquee(null);
+    }
+
+    if (drag.current?.pointer !== e.pointerId) return;
+    const parts = drag.current.parts,
+      next = calculate(e);
+    if (
+      next &&
+      parts.some((it) =>
+        Object.entries(next.changes.get(it.id) ?? {}).some(
+          ([k, v]) =>
+            typeof v === "number" &&
+            Math.abs(v - Number(it[k as keyof Item])) > 1e-7,
+        ),
+      )
+    )
+      edit?.transform(next.changes);
+    cancel();
+  }
+  return (
+    <div
+      {...touchMenu}
+      onPointerDownCapture={(e) => {
+        if (e.pointerType === "touch" && !e.isPrimary) return;
+        if (
+          e.button === 0 &&
+          e.ctrlKey &&
+          openAt(e.target as Element, e.clientX, e.clientY)
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressed.current = performance.now() + 900;
+          return;
+        }
+        suppressed.current = 0;
+        touchMenu.onPointerDownCapture(e);
+        if (
+          !edit &&
+          (tableControls?.cell || shapeEditing?.selected) &&
+          !(e.target as Element).closest(
+            ".table-object,.context-menu,[data-kind=shape]",
+          )
+        ) {
+          const active = document.activeElement;
+          if (
+            active instanceof HTMLTextAreaElement &&
+            active.closest(".table-object")
+          )
+            active.blur();
+          tableControls?.clear();
+        }
+      }}
+      ref={board}
+      tabIndex={edit ? -1 : undefined}
+      className={"slide-surface" + (scrollTable ? " scroll-table" : "")}
+      style={{
+        width: doc.width,
+        height: doc.height,
+        background: slide.bg,
+        touchAction: edit && !scrollTable ? "none" : undefined,
+      }}
+      onPointerDown={(e) => {
+        if (
+          !edit ||
+          !canStart(e) ||
+          !(
+            e.target === e.currentTarget ||
+            (e.target as Element).classList.contains("slide-backdrop")
+          )
+        )
+          return;
+        e.preventDefault();
+        e.currentTarget.focus({ preventScroll: true });
+        const add = e.shiftKey || e.ctrlKey || e.metaKey;
+        if (!add) edit.clear();
+        const pt = point(e);
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setMarquee({ ...pt, endX: pt.x, endY: pt.y, add, pointer: e.pointerId });
+      }}
+      onClickCapture={(e) => {
+        if (performance.now() < suppressed.current || e.ctrlKey) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      onContextMenu={(e) => {
+        if (controlTouchContext(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        if (openAt(e.target as Element, e.clientX, e.clientY)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      onPointerMove={motion}
+      onPointerUp={finish}
+      onPointerCancel={(e) => {
+        if (ownsPointer(e.pointerId)) cancel();
+      }}
+      onLostPointerCapture={(e) => {
+        if (ownsPointer(e.pointerId)) cancel();
+      }}
+    >
+      {slide.bgAsset && (
+        <img
+          className="slide-backdrop"
+          alt=""
+          draggable={false}
+          src={doc.media[slide.bgAsset]}
+        />
+      )}
+      {paint
+        .filter(
+          (it) =>
+            !it.hidden ||
+            (it.kind === "app" && applications) ||
+            (it.kind === "camera" && camera),
+        )
+        .map((original) => {
+          const it = drawn.get(original.id)!;
+          const selected = !!edit?.selected.includes(it.id);
+          if (concealed(it)) {
+            const batch = targets.get(it.id);
+            if (!batch) return null;
+            const box = bounds(batch.map(obj => drawn.get(obj.id)!));
+            const label = batch.length > 1 ? "Gruppe aufdecken" : "Element aufdecken";
+            const center = (n: number) =>
+              "clamp(calc(22 * var(--screen-pixel,1px)), " + n +
+              "px, calc(100% - 22 * var(--screen-pixel,1px)))";
+            return (
+              <button
+                key={it.id}
+                type="button"
+                className="reveal-eye"
+                data-concealed={it.id}
+                data-cover-count={batch.length}
+                aria-label={label}
+                title={label}
+                disabled={!uncover || !!boardInput}
+                style={{
+                  left: center(box.x + box.w / 2),
+                  top: center(box.y + box.h / 2),
+                  zIndex: items.length + (z.get(it.id) ?? 1),
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onKeyDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!e.ctrlKey) uncover?.(it.id);
+                }}
+              >
+                <Eye aria-hidden />
+              </button>
+            );
+          }
+          return (
+            <div
+              key={it.id}
+              tabIndex={edit ? 0 : undefined}
+              onFocus={(e) => {
+                if (
+                  edit &&
+                  e.target === e.currentTarget &&
+                  e.currentTarget.matches(":focus-visible") &&
+                  !edit.selected.includes(it.id)
+                )
+                  edit.select(it.id, false);
+              }}
+              data-item={it.id}
+              data-kind={it.kind}
+              data-cover={it.cover || undefined}
+              data-line={isLine(it) || undefined}
+              className={
+                "element" +
+                (selected ? " selected" : "") +
+                (edit && !it.locked ? " movable" : "")
+              }
+              style={{
+                display:
+                  it.hidden || (step !== undefined && (it.reveal ?? 0) > step)
+                    ? "none"
+                    : undefined,
+                mixBlendMode: it.ink?.tool === "marker" ? "darken" : undefined,
+                zIndex: containsApp ? z.get(it.id) : undefined,
+                left: it.x,
+                top: it.y,
+                width: it.w,
+                height: it.h,
+                transform: `rotate(${it.rotation}deg)`,
+                ...(it.id === applications?.max
+                  ? {
+                      zIndex: items.length + 1,
+                      left: 0,
+                      top: 0,
+                      width: doc.width,
+                      height: doc.height,
+                      transform: "none",
+                    }
+                  : {}),
+                touchAction: edit ? "none" : undefined,
+              }}
+              onPointerDown={(e) => {
+                if ((e.target as Element).closest("button,input,textarea,select,video,audio,iframe,.app-viewport,.camera-tools,.local-playback"))
+                  return;
+                if (
+                  shapeEditing?.id === it.id &&
+                  (e.target as Element).closest("[contenteditable=true]")
+                )
+                  return;
+                if (
+                  e.button === 0 &&
+                  !e.ctrlKey &&
+                  !edit &&
+                  !boardInput &&
+                  it.kind === "shape" &&
+                  !it.locked &&
+                  !(e.target as Element).closest("button")
+                )
+                  shapeEditing?.select(it.id);
+                down(e, it);
+              }}
+              onDoubleClick={(e) => {
+                if (it.chart && !it.locked && !boardInput)
+                  onChartEdit?.(
+                    it.id,
+                    document
+                      .elementFromPoint(e.clientX, e.clientY)
+                      ?.closest("[data-field]")
+                      ?.getAttribute("data-field") ?? undefined,
+                  );
+                if (edit && it.kind === "text" && !it.locked)
+                  edit.setEditing(it.id);
+                if (
+                  shapeEditing &&
+                  !boardInput &&
+                  (it.kind === "shape" || it.kind === "text") &&
+                  !it.locked
+                )
+                  shapeEditing.start(it.id);
+              }}
+            >
+              <div
+                className="element-body"
+                style={{
+                  opacity:
+                    selected && opacityPreview != null
+                      ? opacityPreview
+                      : it.opacity,
+                }}
+              >
+                {it.kind === "text" ? (
+                  <TextBody
+                    it={it}
+                    editorMarks={editorMarks}
+                    editing={(edit?.editing ?? shapeEditing?.id) === it.id}
+                    onInput={(html) =>
+                      (edit?.text ?? shapeEditing?.input)?.(it.id, html)
+                    }
+                    onFinish={() => {
+                      if (edit?.editing === it.id) edit.setEditing(null);
+                      else if (shapeEditing?.id === it.id)
+                        shapeEditing.finish();
+                    }}
+                  />
+                ) : it.kind === "chart" ? (
+                  <ChartArt it={it} palette={doc.design?.palette} />
+                ) : it.kind === "table" ? (
+                  <TableElement
+                    editorMarks={editorMarks}
+                    beyondSlide={outsideSlide(it, doc.width, doc.height)}
+                    palette={doc.design?.palette}
+                    selected={
+                      edit
+                        ? selected && edit.selected.length === 1
+                        : tableControls?.cell?.id === it.id
+                    }
+                    it={it}
+                    controls={boardInput ? undefined : tableControls}
+                  />
+                ) : it.kind === "image" ? (
+                  <ImageFrame
+                    it={it}
+                    src={doc.media[it.asset!]}
+                    editable={!!edit && !boardInput}
+                    commit={(values) =>
+                      edit?.transform(new Map([[it.id, values]]))
+                    }
+                  />
+                ) : (it.kind === "audio" || it.kind === "video") && it.app ? (
+                  <LocalPlayback
+                    key={applications?.session}
+                    it={it}
+                    active={
+                      !!applications && visible(it) && !applications.blanked
+                    }
+                  />
+                ) : it.kind === "camera" ? (
+                  <DocumentCamera
+                    visible={visible(it)}
+                    memory={camera?.stills}
+                    id={it.id}
+                    key={camera?.session}
+                    adopt={
+                      camera
+                        ? (data, view, aspect) =>
+                            camera.adopt(it, data, view, aspect)
+                        : undefined
+                    }
+                  />
+                ) : it.kind === "app" && it.app ? (
+                  <Application
+                    viewport={it.proportional ? it.appViewport : undefined}
+                    refData={it.app}
+                    interactive={!!applications}
+                    generation={applications?.generation[it.id] ?? 0}
+                  />
+                ) : it.kind === "ink" && it.ink ? (
+                  <svg
+                    viewBox={`0 0 ${it.ink.width} ${it.ink.height}`}
+                    preserveAspectRatio="none"
+                    aria-label={
+                      it.ink.tool === "marker" ? "Markierung" : "Stiftstrich"
+                    }
+                  >
+                    <path
+                      d={linePath(it.ink.points)}
+                      fill="none"
+                      stroke={inkColor(it.color, it.ink.tool === "marker")}
+                      strokeOpacity={it.ink.tool === "marker" ? 0.7 : 1}
+                      strokeWidth={it.strokeWidth}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      pointerEvents={edit ? "visibleStroke" : "none"}
+                    />
+                  </svg>
+                ) : it.kind === "shape" ? (
+                  <>
+                    <ShapeArt it={it} />
+                    {(it.html || shapeEditing?.id === it.id) && (
+                      <ShapeLabel
+                        it={it}
+                        editing={shapeEditing?.id === it.id}
+                        editorMarks={editorMarks}
+                        controls={shapeEditing}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <Countdown
+                    it={it}
+                    clock={clocks[it.id]}
+                    operate={
+                      operate
+                        ? (op, delta) => operate(it.id, op, delta)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+              {it.link && onLink && !boardInput && (
+                <button
+                  className="slide-link"
+                  title={
+                    "Springen zu Folie " +
+                    (doc.slides.findIndex((sl) => sl.id === it.link) + 1) +
+                    " · " +
+                    (doc.slides.find((sl) => sl.id === it.link)?.name ||
+                      "Ohne Titel")
+                  }
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onLink(it.link!);
+                  }}
+                >
+                  <Link2 />
+                </button>
+              )}
+              {(it.app || it.kind === "table" || (quickControls && it.kind === "camera")) &&
+                edit &&
+                (applications?.tools || quickControls) && (
+                  <button
+                    className="app-grip"
+                    style={
+                      it.kind === "table" && it.y < 55
+                        ? { bottom: "auto", top: 0, right: 0 }
+                        : undefined
+                    }
+                    title={
+                      "Auswählen oder verschieben · " +
+                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : "Tabelle"))
+                    }
+                    onPointerDown={(e) => down(e, it)}
+                  >
+                    ⠿
+                  </button>
+                )}
+              {editorMarks && uncovered === undefined && it.cover && (
+                <EyeOff
+                  className="cover-mark"
+                  aria-label="Zu Beginn verdeckt"
+                />
+              )}
+              {selected && it.locked && <LockKeyhole className="lock-mark" />}
+            </div>
+          );
+        })}
+      {quickControls && edit && menus && !boardInput &&
+        paint.filter(visible).map((obj) => {
+          const it = drawn.get(obj.id)!;
+          const box = outerBox(it);
+          const inset = (n: number) =>
+            "clamp(calc(22 * var(--screen-pixel,1px)), calc(" + n +
+            "px - 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))";
+          return (
+            <button
+              key={"quick-" + it.id}
+              type="button"
+              className="object-quick"
+              data-quick-for={it.id}
+              aria-label="Elementaktionen öffnen"
+              title="Elementaktionen öffnen"
+              style={{ left: inset(box.x + box.w), top: inset(box.y + box.h) }}
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                menus.menu(it.id, r.left + r.width / 2, r.top + r.height / 2, true);
+              }}
+            >
+              <Plus aria-hidden />
+            </button>
+          );
+        })}
+      {frame &&
+        edit &&
+        !boardInput &&
+        !picked.some((i) => i.locked || i.id === applications?.max) && (
+          <div
+            className="transform-frame"
+            onContextMenu={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!controlTouchContext(e))
+                edit.menu(picked[0].id, e.clientX, e.clientY);
+            }}
+            style={{
+              left: frame.x,
+              top: frame.y,
+              width: frame.w,
+              height: frame.h,
+              transform: "rotate(" + frame.rotation + "deg)",
+            }}
+          >
+            {["top", "right", "bottom", "left"].map((edge) => (
+              <span
+                key={edge}
+                className={"frame-edge " + edge}
+                onPointerDown={(e) => down(e, picked[0])}
+              />
+            ))}
+            {!(
+              picked.length === 1 &&
+              isLine(picked[0]) &&
+              picked[0].connection?.ends.some((e) => e.target)
+            ) && (
+              <button
+                className={"turn-grip" + (frame.y < 45 ? " inset" : "")}
+                aria-label="Auswahl drehen"
+                title="Ziehen zum Drehen · Alt ohne Einrasten"
+                onPointerDown={(e) => {
+                  if (!canStart(e)) return;
+                  e.stopPropagation();
+                  e.preventDefault();
+                  e.currentTarget.focus({ preventScroll: true });
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  const f = selectionFrame(picked),
+                    cx = f.x + f.w / 2,
+                    cy = f.y + f.h / 2,
+                    p = point(e);
+                  turning.current = {
+                    pointer: e.pointerId,
+                    parts: picked,
+                    cx,
+                    cy,
+                    angle: Math.atan2(p.y - cy, p.x - cx),
+                  };
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    edit.transform(
+                      rotateSelection(
+                        picked,
+                        (e.key === "ArrowLeft" ? -1 : 1) * (e.altKey ? 1 : 15),
+                        false,
+                      ).changes,
+                    );
+                  }
+                }}
+              >
+                <RotateCw />
+              </button>
+            )}
+            {picked.length === 1 &&
+              isLine(picked[0]) &&
+              connector(drawn.get(picked[0].id)!).ends.map((end, n) => (
+                <button
+                  key={n}
+                  className="line-endpoint"
+                  data-endpoint={n}
+                  title={
+                    n === 0
+                      ? "Linienanfang verschieben"
+                      : "Linienende verschieben"
+                  }
+                  style={{
+                    left: end.x * 100 + "%",
+                    top:
+                      "calc(" +
+                      end.y * 100 +
+                      "% - 10 * var(--screen-pixel,1px))",
+                  }}
+                  onPointerDown={(e) => {
+                    if (!canStart(e)) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    endpoint.current = {
+                      item: picked[0],
+                      n: n as 0 | 1,
+                      pointer: e.pointerId,
+                    };
+                  }}
+                />
+              ))}
+            {(Object.keys(grips) as Grip[]).map((grip) => {
+              const [hx, hy] = grips[grip];
+              const label =
+                (hx && hy ? "Proportional skalieren" : "Größe ändern") +
+                " · " +
+                {
+                  nw: "oben links",
+                  n: "oben",
+                  ne: "oben rechts",
+                  e: "rechts",
+                  se: "unten rechts",
+                  s: "unten",
+                  sw: "unten links",
+                  w: "links",
+                }[grip];
+              return (
+                <button
+                  key={grip}
+                  className="resize"
+                  data-grip={grip}
+                  title={label}
+                  aria-label={label}
+                  style={{
+                    left: (hx + 1) * 50 + "%",
+                    top: (hy + 1) * 50 + "%",
+                    cursor:
+                      {
+                        nw: "nwse",
+                        ne: "nesw",
+                        sw: "nesw",
+                        se: "nwse",
+                        n: "ns",
+                        s: "ns",
+                        w: "ew",
+                        e: "ew",
+                      }[grip] + "-resize",
+                  }}
+                  onPointerDown={(e) => down(e, picked[0], grip)}
+                />
+              );
+            })}
+          </div>
+        )}
+      {rect && (
+        <div
+          className="selection-rect"
+          style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+        />
+      )}
+      {boardInput && (
+        <BoardInput
+          key={slide.id + boardInput.tool}
+          {...boardInput}
+          items={items.filter(visible)}
+        />
+      )}
+      {guides.gaps?.map(({ axis, at, a, b }, i) => (
+        <span
+          key={i}
+          className={"space-guide " + axis}
+          style={
+            axis === "x"
+              ? { left: a, top: at, width: b - a }
+              : { left: at, top: a, height: b - a }
+          }
+        >
+          <b>{Math.round(b - a)}</b>
+        </span>
+      ))}
+      {guides.x != null && (
+        <i className="guide vertical" style={{ left: guides.x }} />
+      )}
+      {guides.y != null && (
+        <i className="guide horizontal" style={{ top: guides.y }} />
+      )}
+    </div>
+  );
+}
+export function FittedSlide(props: React.ComponentProps<typeof SlideSurface>) {
+  const { ref, scale } = useFit(props.doc.width, props.doc.height);
+  return (
+    <div ref={ref} className="fitted">
+      <div
+        className="scale-layer"
+        style={{
+          width: props.doc.width,
+          height: props.doc.height,
+          transform: `scale(${scale})`,
+        }}
+      >
+        <SlideSurface {...props} />
+      </div>
+    </div>
+  );
+}

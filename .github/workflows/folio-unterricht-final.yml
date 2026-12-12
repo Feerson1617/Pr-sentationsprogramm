@@ -1,0 +1,197 @@
+name: Folio Unterricht Plus – reguläre macOS-Freigabe
+on:
+  push:
+    branches: [vorbereitung/folio-unterricht-plus]
+    paths: [.github/workflows/folio-unterricht-final.yml]
+permissions:
+  contents: read
+# One production build; publish only after all checks pass.
+concurrency:
+  group: folio-unterricht-plus-final
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Eine regulaere Folio-App bauen und vollstaendig pruefen
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      FOLIO_SOURCE_COMMIT: ${{ github.sha }}
+      FOLIO_CHANNEL: release
+      FOLIO_NAME: Folio
+      FOLIO_ZIP: Folio-macOS-arm64.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          clean: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Exakten Quellstand kompilieren und alle Regressionstests ausfuehren
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-unterricht-plus
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$FOLIO_SOURCE_COMMIT"
+          npm ci --no-audit --no-fund
+          npm run build
+          npm test
+          node --test tests/updater-safety.test.mjs tests/teaching-widgets.test.mjs tests/scorm-bundle.test.mjs
+      - name: Regulaere App signieren, paketieren und rueckentpacken
+        shell: bash
+        run: |
+          set -euo pipefail
+          export FOLIO_PACKAGE_OUT="$RUNNER_TEMP/folio-package"
+          node scripts/package-mac.mjs
+          app="$FOLIO_PACKAGE_OUT/Folio-darwin-arm64/Folio.app"
+          verify() {
+            local bundle="$1"
+            local plist="$bundle/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = de.folio.unterricht
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioBuildVariant' "$plist")" = release
+            test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$plist")" = "$FOLIO_SOURCE_COMMIT"
+            /usr/bin/codesign --verify --deep --strict "$bundle"
+            /usr/bin/lipo "$bundle/Contents/MacOS/Folio" -verify_arch arm64
+            /usr/bin/lipo "$bundle/Contents/Resources/folio-mac-image" -verify_arch arm64
+          }
+          verify "$app"
+          mkdir -p "$RUNNER_TEMP/folio-download" "$RUNNER_TEMP/folio-unzipped" "$RUNNER_TEMP/folio-evidence"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/folio-download/$FOLIO_ZIP"
+          /usr/bin/ditto -x -k "$RUNNER_TEMP/folio-download/$FOLIO_ZIP" "$RUNNER_TEMP/folio-unzipped"
+          extracted="$RUNNER_TEMP/folio-unzipped/Folio.app"
+          verify "$extracted"
+          echo "FOLIO_APP=$extracted" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP/folio-download"
+          shasum -a 256 "$FOLIO_ZIP" > "$FOLIO_ZIP.sha256"
+          shasum -a 256 -c "$FOLIO_ZIP.sha256"
+      - name: Nativer Start der tatsaechlichen Folio.app und alle Live-Interaktionstests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { _electron } from 'playwright-core';
+          import { mkdtemp, mkdir, realpath, rm } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { tmpdir } from 'node:os';
+          import { liveInteractionChecks } from './tests/live-interaction-ci.mjs';
+          import { materialToolsChecks, teachingWidgetChecks, qrChecks, pptxChecks, boardAndPDFChecks } from './tests/material-tools-ci.mjs';
+          const temp = await realpath(await mkdtemp(join(tmpdir(), 'folio-final-ci-')));
+          const home = join(temp, 'home'), profile = join(temp, 'profile'), documents = join(temp, 'documents');
+          const evidence = join(process.env.RUNNER_TEMP, 'folio-evidence');
+          for (const dir of [join(home, 'Library/Application Support'), profile, documents, evidence]) await mkdir(dir, {recursive:true});
+          let app,page;
+          try {
+            app = await _electron.launch({
+              executablePath: join(process.env.FOLIO_APP, 'Contents/MacOS/Folio'),
+              args: ['--user-data-dir='+profile],
+              env: {...process.env, HOME:home, CFFIXED_USER_HOME:home, FOLIO_TEST_DOCUMENTS:documents},
+              timeout:30000,
+            });
+            page = await app.firstWindow({timeout:30000});
+            await page.locator('.paper').waitFor({timeout:30000});
+            assert.equal(await app.evaluate(({app})=>app.getPath('userData')), profile);
+            assert.equal(await app.evaluate(({app})=>app.getName()), 'Folio');
+            const library = await page.evaluate(async()=>{const r=await window.folioDesktop.open(); return {path:r.path, count:r.workspace.entries.length};});
+            assert.equal(library.path, join(documents, 'Folio-Materialbibliothek'));
+            assert.ok(library.count>0);
+            await page.screenshot({path:join(evidence,'01-start.png')});
+            await liveInteractionChecks(page);
+            await materialToolsChecks(page);
+            await page.screenshot({path:join(evidence,'02-material.png')});
+            await boardAndPDFChecks(page,app);
+            await page.screenshot({path:join(evidence,'03-tafel-und-pdf.png')});
+            await teachingWidgetChecks(page);
+            await page.screenshot({path:join(evidence,'03b-unterrichtswerkzeuge.png')});
+            await qrChecks(page);
+            await pptxChecks(page);
+            // The unvalidated general SCORM export is not a shipped feature.
+            assert.equal(await page.evaluate(()=>typeof window.folioDesktop.saveSCORM),'undefined');
+            console.log('PASS: experimenteller allgemeiner SCORM-Export nicht freigegeben; native Schnittstelle nicht vorhanden.');
+            await page.screenshot({path:join(evidence,'03c-import-und-werkzeuge.png')});
+            assert.ok(await page.evaluate(()=>window.folioFlushForClose()));
+            await page.screenshot({path:join(evidence,'04-nach-laufzeittests.png')});
+            console.log('PASS: Regulaeres Folio-Bundle, isoliertes Profil, Live-Bedienung, Importe und Speichern.');
+          } catch(error) {
+            // Diagnostics do not replace or suppress a failed interaction test.
+            if(page) await page.screenshot({path:join(evidence,'FEHLER.png'),timeout:5000}).catch(()=>{});
+            throw error;
+          } finally {
+            await app?.close();
+            await rm(temp,{recursive:true,force:true});
+          }
+          JS
+      - name: Getrennter Unterrichts- und Qualitätslauf mit synthetischer Bibliothek
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Keep the independent full quality scenario mandatory; include its
+          # actual initial viewport and inspector state in diagnostics.
+          node --import tsx tests/quality-ci.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: folio-final-${{ github.sha }}
+          path: ${{ runner.temp }}/folio-download/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: sichtpruefung-folio-final-${{ github.sha }}
+          path: ${{ runner.temp }}/folio-evidence/*
+          if-no-files-found: warn
+          retention-days: 7
+  publish:
+    name: Nur die fertige regulaere Folio-Version veroeffentlichen
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: folio-final-${{ github.sha }}
+          path: download
+      - name: Vollstaendigen Download pruefen, veroeffentlichen und Freigabe aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          EXPECTED_RELEASE: '06a0eef0f2bc0ac868dbcb178edae22f8d3a8ebb'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/vorbereitung/folio-unterricht-plus
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/vorbereitung/folio-unterricht-plus" --jq .object.sha)" = "$SOURCE_SHA"
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/freigabe/folio" --jq .object.sha)
+          if [[ "$current" != "$EXPECTED_RELEASE" && "$current" != "$SOURCE_SHA" ]]; then
+            echo "Freigabe wurde zwischenzeitlich geaendert. Keine automatische Veroeffentlichung."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/compare/$EXPECTED_RELEASE...$SOURCE_SHA" --jq .merge_base_commit.sha | grep -Fx "$EXPECTED_RELEASE"
+          cd download
+          sha256sum --check Folio-macOS-arm64.zip.sha256
+          tag="folio-$SOURCE_SHA"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" Folio-macOS-arm64.zip Folio-macOS-arm64.zip.sha256 \
+              -R "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --latest \
+              --title "Folio Unterricht Plus – $(printf '%.8s' "$SOURCE_SHA")" \
+              --notes "Regulaere Folio.app fuer Apple Silicon. Unterricht Plus A–G: Materialvergleich, Ausschnitt und lokale Vision-Texterkennung, Schueler-PDF und A4-Handout, Statistik und Trendlinien, Tafelansicht, Unterrichtswerkzeuge, QR, begrenzter PPTX-Grundimport. Exakter Quellcommit $SOURCE_SHA. Build, Regressionstests, Signatur, ZIP-Rueckentpackung, nativer Start und automatisierte Interaktionstests bestanden. Allgemeiner SCORM-Export bewusst nicht freigegeben: zweifach kein nachgewiesener Klick im separaten nativen LMS-Fenster. Exportfunktion und IPC entfernt; der bisherige separate SCORM-Pilot bleibt unveraendert. Keine itslearning-Abnahme. Keine native Goodnotes-Konvertierung, keine Geraetekopplung, keine Mikrofonmessung. PPTX-Layout kann abweichen. Ad-hoc-signiert, nicht Apple-notarisiert. Vor dem Austausch bisherige App beenden und separat sichern. Bibliothek und Einstellungen bleiben im bisherigen regulaeren Profil; ein App-Download ist kein Material-Backup. Kein Test-App-Download. Qualitaetsaudit: Tafelnavigation, vertrauliche Importfehler, gezielte Unterrichtsbereitschaft, gesicherte Bildausschnitte und optionale individuelle Timer-Namen und Farben. Separater Unterrichtslauf mit synthetischen Daten. Details: docs/Unterricht-Plus.md und docs/Qualitaetspruefung-Unterricht.md."
+          fi
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets | jq -e '.isDraft == false and .isPrerelease == false and ([.assets[] | select(.name == "Folio-macOS-arm64.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "Folio-macOS-arm64.zip.sha256" and .size > 0)] | length == 1)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq 'select(.object.type=="commit") | .object.sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/vorbereitung/folio-unterricht-plus" --jq .object.sha)" = "$SOURCE_SHA"
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/freigabe/folio" --jq .object.sha)
+          if [[ "$current" == "$EXPECTED_RELEASE" ]]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/freigabe/folio" -f sha="$SOURCE_SHA" -F force=false >/dev/null
+          elif [[ "$current" != "$SOURCE_SHA" ]]; then
+            echo "Freigabe wurde zwischenzeitlich geaendert."
+            exit 1
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/freigabe/folio" --jq .object.sha)" = "$SOURCE_SHA"
+          echo "Folio: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Folio-macOS-arm64.zip"

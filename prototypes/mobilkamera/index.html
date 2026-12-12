@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Folio · Mobile Dokumentenkamera</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/client.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Mobile Dokumentenkamera</h1>
+      <p role="status">Einladung öffnen.</p>
+      <div class="actions">
+        <button id="invite" hidden>Gerät einladen</button
+        ><button id="join" hidden>Verbindung anfragen</button
+        ><button id="approve" hidden>Gerät zulassen</button
+        ><button id="start" hidden>Kamera freigeben</button
+        ><button id="freeze" hidden>Bild einfrieren</button
+        ><button id="end" hidden>Verbindung beenden</button>
+      </div>
+      <figure hidden>
+        <img alt="QR-Code zur einmaligen Kopplung" />
+        <figcaption>
+          <a id="link">Einladungslink</a> · zwei Minuten gültig
+        </figcaption>
+      </figure>
+      <video muted playsinline autoplay hidden></video
+      ><canvas aria-label="Flüchtiges Standbild" hidden></canvas>
+    </main>
+  </body>
+</html>
