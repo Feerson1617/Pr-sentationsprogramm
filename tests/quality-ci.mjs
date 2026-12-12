@@ -55,11 +55,22 @@ const color=id=>object(id).locator(".countdown").evaluate(e=>getComputedStyle(e)
 const btn=name=>page.getByRole("button",{name,exact:true});
 const title=name=>page.getByTitle(name,{exact:true});
 async function nameTimer(id,name,colorName){
-  await object(id).click({position:{x:12,y:12}});
-  const field=page.getByRole("textbox",{name:"Timername",exact:true});
+  // On the CI Mac the usable window may be narrower than 1040 CSS pixels.
+  // Folio deliberately hides the inspector at that width. Use the actual
+  // exposed toolbar command, not a DOM override or an enlarged test viewport.
+  const sidebar=page.locator(".inspector");
+  if(!await sidebar.isVisible()){
+    await title("Seitenleiste einblenden").click();
+    await sidebar.waitFor({state:"visible"});
+  }
+  // Match the already passing native timer test: click the display, not a
+  // transport button or resize edge, then verify the real selection.
+  await clock(id).click({position:{x:12,y:12}});
+  await page.waitForFunction(id=>document.querySelector('.paper [data-item="'+id+'"]')?.classList.contains("selected"),id);
+  const field=sidebar.getByRole("textbox",{name:"Timername",exact:true});
   await field.fill(name);await field.press("Enter");
   await caption(id).getByText(name,{exact:true}).waitFor();
-  if(colorName)await page.locator(".inspector").getByRole("button",{name:"Farbe "+colorName,exact:true}).click();
+  if(colorName)await sidebar.getByRole("button",{name:"Farbe "+colorName,exact:true}).click();
 }
 async function snapshot(id){
   return object(id).evaluate(el=>({x:el.style.left,y:el.style.top,w:el.style.width,h:el.style.height}));
@@ -80,6 +91,8 @@ async function lesson(){
 try{
   metrics.initialLaunchMs=await launch();
   metrics.initialMemoryMiB=await memory();
+  metrics.initialViewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight,inspectorVisible:!!document.querySelector(".inspector")}));
+  console.log("Qualitätslauf Start:",JSON.stringify(metrics.initialViewport));
   const originalA=await snapshot("timer-a");
   assert.equal(await caption("timer-a").count(),0);
   await nameTimer("timer-a","Gruppe 1","Blau");
@@ -118,7 +131,6 @@ try{
   // Real repeated navigation while one timer stays global and continues.
   const before=await clock("timer-a").getAttribute("aria-label");
   for(let i=0;i<24;i++){
-    const from=i%12<6?i%6:i%6;
     const direction=i%12<6?"Nächste Folie":"Vorherige Folie";
     const old=await nav().locator(":scope>span").textContent(),start=performance.now();
     await nav().getByTitle(direction,{exact:true}).click();

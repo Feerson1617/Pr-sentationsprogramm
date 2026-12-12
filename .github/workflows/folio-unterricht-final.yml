@@ -128,6 +128,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Keep the independent full quality scenario mandatory; include its
+          # actual initial viewport and inspector state in diagnostics.
           node --import tsx tests/quality-ci.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
