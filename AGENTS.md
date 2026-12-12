@@ -23,3 +23,7 @@ Die geprüfte native Entwicklungsfassung mit `npm run mac:entwicklung` am festen
 Der allgemeine SCORM-Export (Paket H) ist bis zu einer nachweislich funktionierenden LMS-Interaktion zurückgestellt. Keine Nutzeroberfläche, keine native Export-IPC in der regulären Version. Experimentelle ZIP-/Modelltests und der getrennte vorhandene Pilot bleiben erhalten. Nicht durch Überspringen eines Tests als geprüft ausgeben.
 
 Live-Modus: keine Eigenschaften-Seitenleiste, Einfügen bleibt Einfügen. Timername, -farbe und Signalton ausschließlich über die kompakte Objekt-Plus-Einstellung; Zeit direkt an der Uhr. Verzweigungen und Messwerte mit minimalem Bedienweg; Einheiten niemals ohne fachlich korrekte Umrechnung mischen. Die reguläre Freigabe vom 12.12.2026 (ae110698) bleibt bis zu einer vollständig geprüften Nachkorrektur verfügbar.
+
+## Konsolidierungsrevision (12.12.2026)
+
+Der neue vom Nutzer ausdrücklich beauftragte begrenzte Revisionsumfang ist auf `revision/folio-konsolidierung-chatgpt` umgesetzt bzw. zur nativen Fertigstellung vorbereitet. Die verbindliche Übergabe samt offenen Aufgaben und Prüfbedingungen steht in [docs/Revision-Konsolidierung.md](docs/Revision-Konsolidierung.md). Die Freigabe-, Datenschutz-, Datenbestands- und SCORM-Regeln oben gelten unverändert; die ältere Beschränkung auf eine einzige neue Timerbeschriftung gehört zum vorherigen Qualitätsauftrag. Keine zusätzlichen Funktionen außerhalb der Konsolidierung.
