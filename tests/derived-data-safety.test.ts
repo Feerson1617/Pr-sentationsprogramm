@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {blank,item,copyItems,liveChanges,startLive,type Workspace,slide} from "../src/model";
 import {bind,numberValue,numericCellText,syncCharts,validChart} from "../src/chart";
 import {makeTable,validTable,structure} from "../src/table";
-import {bindStatistics,statisticsRows,syncStatistics,statisticsDisplay,displayedTableCell,measurementStats} from "../src/statistics";
+import {bindStatistics,statisticsRows,syncStatistics,statisticsDisplay,displayedTableCell,measurementStats,changeExplanation} from "../src/statistics";
 import {studentPDF} from "../src/pdf-editions";
 import {hiddenDataSources,inheritedProtection} from "../src/cover";
 import {captureSlides,selectionProject} from "../src/slide-transfer";
@@ -69,6 +69,12 @@ test("Finite mean near MAX_VALUE and large signed relative changes stay mathemat
   assert.equal(measurementStats(Array(7).fill(max)).mean,Number.MAX_VALUE);
   assert.equal(measurementStats(["1e308","-1e308"]).change,-200);
   assert.ok(Math.abs(measurementStats(["2000","2001"]).change!-.05)<1e-14);
+});
+test("Statistics preserve small residuals and use the same ungrouped reference values in explanations",()=>{
+  assert.equal(measurementStats(["1e18","3","-1e18"]).mean,1);
+  assert.equal(measurementStats(["1e308","1","-1e308"]).mean,1/3);
+  assert.equal(measurementStats(["5e-324","5e-324"]).mean,Number.MIN_VALUE);
+  assert.match(changeExplanation(measurementStats(["2000","2001"])),/2000 → letzter gültiger Wert 2001.*2000\./);
 });
 test("Removing a selected header cannot silently reinterpret chart data; restoring it recovers binding",()=>{
   const d=blank(),raw=item("table",{table:makeTable(3,2)});

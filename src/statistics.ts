@@ -1,4 +1,4 @@
-import {numberValue,formatNumber,identify,numericCellText,identifierHeading} from "./chart";
+import {numberValue,identify,numericCellText,identifierHeading} from "./chart";
 import type {Doc,Item} from "./model";
 import {makeTable} from "./table";
 import type {TableData,TableCell} from "./table";
@@ -8,9 +8,16 @@ export function measurementStats(values:string[]):MeasurementStats{
   const missing=values.filter(v=>!v.trim()).length,invalid=values.length-n-missing;
   if(!n)return {n,missing,invalid,min:null,max:null,mean:null,change:null,first:null,last:null};
   const min=Math.min(...numbers),max=Math.max(...numbers);
-  const scale=Math.max(...numbers.map(Math.abs),Number.MIN_VALUE);
-  // Keep the scaled sum in its mathematical bounds even at Number.MAX_VALUE.
-  const mean=scale*Math.max(min/scale,Math.min(max/scale,numbers.reduce((sum,v)=>sum+v/scale/n,0)));
+  // Neumaier summation keeps small residuals when large opposite readings
+  // cancel. Scale by a power of two only when the sum risks overflow.
+  const scale=Math.max(Math.abs(min),Math.abs(max))>=Number.MAX_VALUE/n?2**Math.ceil(Math.log2(n)):1;
+  let sum=0,correction=0;
+  for(const value of numbers){
+    const term=value/scale,next=sum+term;
+    correction+=Math.abs(sum)>=Math.abs(term)?(sum-next)+term:(term-next)+sum;
+    sum=next;
+  }
+  const mean=Math.max(min,Math.min(max,(sum+correction)/n*scale));
   const first=numbers[0],last=numbers[n-1],delta=last-first;
   // Difference before division avoids cancellation in small relative changes.
   // If subtraction overflows, the ratio form can still yield a finite result.
@@ -44,7 +51,7 @@ export function statisticsDisplay(text:string){
 export function displayedTableCell(cell:TableCell,derived=false){
   return cell.numberFormat==="statistics"||derived?statisticsDisplay(cell.text):cell.text;
 }
-const fmt=(n:number|null)=>n===null?"—":formatNumber(n);
+const fmt=(n:number|null)=>n===null?"—":statisticsDisplay(numericCellText(n));
 const stored=(n:number|null)=>n===null?"—":numericCellText(n);
 const fmtChange=(n:number|null)=>n===null?"n. b.":numericCellText(n);
 const headings=["Messreihe","n","Minimum","Maximum","Mittelwert","Start → Ende (%)","Leer / ungültig"];

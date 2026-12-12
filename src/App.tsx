@@ -370,10 +370,14 @@ export function App({ initial }: { initial: Workspace }) {
   function applyStatistics(rows:string[][],options:{linked:boolean;header:boolean;cols:number[]}){
     try{
       const data=makeTable(rows.length,rows[0].length);
+      // The count fits in two digits. Give the longer headings room to
+      // wrap without clipping, keeping the values at their regular size.
+      data.cols=[1.15,.36,1.05,1.05,1.05,1.19,1.15];
+      data.rows[0]=1.72;
       rows.forEach((row,r)=>row.forEach((text,c)=>{
         data.cells[r][c]={text,...(statisticsColumn(r,c)?{numberFormat:"statistics" as const}:{}),...(r===0?{bold:true,fill:"#e5ede6"}:{})};
       }));
-      const obj=item("table",{table:data,w:doc.width*.94,h:Math.min(doc.height*.82,Math.max(125,rows.length*44)),x:doc.width*.03,y:doc.height*.08,size:Math.max(10,Math.min(23,doc.width/56))});
+      const obj=item("table",{table:data,w:doc.width*.94,h:Math.min(doc.height*.82,Math.max(125,rows.length*44+32)),x:doc.width*.03,y:doc.height*.08,size:Math.max(10,Math.min(23,doc.width/56))});
       if(obj.w>doc.width||obj.h>doc.height)throw Error("Die Ergebnistabelle ist zu groß. Bitte weniger Messreihen auswählen.");
       st.change(d=>{
         const target=d.slides.find(sl=>sl.id===s.id);

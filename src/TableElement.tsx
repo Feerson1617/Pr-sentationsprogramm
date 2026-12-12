@@ -240,6 +240,7 @@ export function TableElement({
         {t.cells.map((row, r) =>
           row.map((cell, c) => {
             const key = keyFor(r, c),
+              display = displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,c)),
               active = writable && current && inRange(current, r, c);
             return (
               <div
@@ -247,6 +248,7 @@ export function TableElement({
                 role="cell"
                 aria-label={"Zeile " + (r + 1) + ", Spalte " + (c + 1)}
                 data-cell={key}
+                title={editorMarks&&display!==cell.text?"Gespeicherter Wert: "+cell.text:undefined}
                 tabIndex={
                   writable ? (r === sel.r && c === sel.c ? 0 : -1) : undefined
                 }
@@ -413,7 +415,7 @@ export function TableElement({
                     }}
                   />
                 ) : (
-                  displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,c))
+                  display
                 )}
               </div>
             );
