@@ -104,6 +104,18 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
     await page.keyboard.press("Escape");
     await settings.waitFor({state:"detached"});
   }
+  // Check real taps after scrolling, including the lowest row beside the object menu.
+  for(let n=1;n<=12;n++){
+    const more=legend.locator('[data-value-legend-row="'+n+'"] .value-legend-more');
+    await more.scrollIntoViewIfNeeded();
+    const box=await more.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
+    const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest("[data-value-legend-row]")?.getAttribute("data-value-legend-row"),[x,y]);
+    assert.equal(hit,String(n),"Legendenaktion verdeckt: "+n);
+    await tap(x,y);
+    assert.equal(await settings.locator("strong").innerText(),n===1?"Naturschutzverband":"Gruppe "+n);
+    await page.keyboard.press("Escape");await settings.waitFor({state:"detached"});
+  }
+  await legend.locator("[data-value-legend-row]").first().scrollIntoViewIfNeeded();
   // Clear the last menu's temporary emphasis via its legend row.
   const lastDot=legend.locator('[data-value-legend-row="12"] .value-legend-dot');
   if(await lastDot.getAttribute("aria-pressed")==="true")await lastDot.click();

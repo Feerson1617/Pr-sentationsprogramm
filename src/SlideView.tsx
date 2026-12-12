@@ -1220,6 +1220,16 @@ export function SlideSurface({
           const inset = (n: number) =>
             "clamp(calc(22 * var(--screen-pixel,1px)), calc(" + n +
             "px - 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))";
+          let quickLeft=inset(box.x+box.w),quickTop=inset(box.y+box.h);
+          if(isLine(it))quickTop="clamp(calc(22 * var(--screen-pixel,1px)), calc("+ (box.y + box.h) +"px + 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))";
+          if(it.kind==="valueLegend"){
+            // Keep the shared object menu clear of the scrollable group actions.
+            const gap=(valueControls?.large?25:23)/Math.max(.05,valueControls?.screenScale??1);
+            if(box.y+box.h+gap*2<=doc.height)quickTop=box.y+box.h+gap+"px";
+            else if(box.y>=gap*2)quickTop=box.y-gap+"px";
+            else if(box.x+box.w+gap*2<=doc.width)quickLeft=box.x+box.w+gap+"px";
+            else if(box.x>=gap*2)quickLeft=box.x-gap+"px";
+          }
           return (
             <button
               key={"quick-" + it.id}
@@ -1228,9 +1238,7 @@ export function SlideSurface({
               data-quick-for={it.id}
               aria-label="Elementaktionen öffnen"
               title="Elementaktionen öffnen"
-              style={{ left: inset(box.x + box.w), top: isLine(it)
-                ? "clamp(calc(22 * var(--screen-pixel,1px)), calc("+ (box.y + box.h) +"px + 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))"
-                : inset(box.y + box.h) }}
+              style={{left:quickLeft,top:quickTop}}
               onPointerDown={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
               onClick={(e) => {

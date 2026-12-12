@@ -169,6 +169,8 @@ export function ValueLegendWidget({it,board,controls}:Props&{board?:Item}){
   const plan=board?.valueSquare,interactive=!!controls&&!!plan&&!it.locked&&!board?.locked;
   const active=controls?.active?.board===board?.id?plan?.positions.find(p=>p.id===controls?.active?.group)?.id:undefined;
   const count=plan?.positions.length??0,row=it.h/(Math.max(1,count)+1.55),f=Math.max(4,Math.min(row*.58,it.w*.075));
+  const controlWidth=(controls?.large?44:26)/Math.max(.05,controls?.screenScale??1);
+  const nameWidth=Math.max(1,it.w-2*controlWidth-24);
   const [menu,setMenu]=useState<{id:number;anchor:HTMLElement}|null>(null);
   const group=plan?.positions.find(p=>p.id===menu?.id);
   if(!interactive||!board||!plan||!controls)return <ValueLegendArt it={it} plan={plan} active={active}/>;
@@ -177,7 +179,7 @@ export function ValueLegendWidget({it,board,controls}:Props&{board?:Item}){
     {!count&&<span className="value-empty">Noch keine Positionen</span>}
     <div className="value-legend-rows">{plan.positions.map(p=><div key={p.id} data-value-legend-row={p.id} className={"value-legend-row"+(active===p.id?" active":"")} style={{"--legend-row":row+"px"} as React.CSSProperties}>
       <button type="button" className="value-legend-dot" title={p.name+" hervorheben"} aria-label={p.name+" hervorheben"} aria-pressed={active===p.id} style={{color:ink(p.color),"--group-color":p.color,fontSize:Math.min(row*.43,it.w*.075)} as React.CSSProperties} onPointerDown={stop} onClick={()=>controls.select(board.id,p.id)}><span>{p.id}</span></button>
-      <InlineName value={p.name} label={"Name Gruppe "+p.id} style={{position:"relative",left:0,top:0,width:"100%",height:"100%",fontSize:fittedText(p.name,it.w-row*1.6,f),textAlign:"left"}} change={text=>controls.commit(board.id,{type:"name",id:p.id,text})}/>
+      <InlineName value={p.name} label={"Name Gruppe "+p.id} style={{position:"relative",left:0,top:0,width:"100%",height:"100%",fontSize:fittedText(p.name,nameWidth,f),textAlign:"left"}} change={text=>controls.commit(board.id,{type:"name",id:p.id,text})}/>
       <button type="button" className="value-legend-more" title={p.name+" einstellen"} aria-label={p.name+" über Legende einstellen"} onPointerDown={stop} onClick={e=>setMenu({id:p.id,anchor:e.currentTarget})}><Plus/></button>
     </div>)}</div>
     {menu&&group&&<GroupOptions group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={a=>controls.commit(board.id,a)}/>}
