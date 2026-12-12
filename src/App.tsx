@@ -29,6 +29,7 @@ import {QualityReview} from "./QualityReview";
 import type {QualityFinding,QualityReview as Review} from "./quality-findings";
 import {stackItems} from "./layers";
 import { sealExportImages, visibleImageData, needsSealedImage } from "./export-images";
+import {applyValueAction,type ValueAction} from "./value-square";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -454,6 +455,15 @@ export function App({ initial }: { initial: Workspace }) {
   }, [library]);
   const liveMode = !!live;
   const liveObjects = liveMode && !blackout && !maxApp && !panning && boardTool === "select";
+  const [activeValues,setActiveValues]=useState<{board:string;group:number}|undefined>();
+  useEffect(()=>setActiveValues(undefined),[doc.id,s.id,liveMode,step]);
+  function updateValues(id:string,command:ValueAction){
+    try{st.change(d=>{
+      const current=activeView.current,slide=d.slides.find(sl=>sl.id===current.slideId),obj=slide&&stackItems(d,slide).find(o=>o.id===id);
+      if(!obj||!slide||obj.locked||obj.hidden||(current.live&&(concealed(obj,new Set(current.uncovered))||!shownAt(obj,current.step))))throw Error("Wertequadrat nicht verfügbar.");
+      applyValueAction(d,id,command);
+    });}catch(e){report(e);}
+  }
   const [external, setExternal] = useState(false);
   useEffect(() => {
     if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
@@ -2079,7 +2089,7 @@ export function App({ initial }: { initial: Workspace }) {
     const check=importGuard(),slideId=s.id,docId=doc.id;
     try{
       const answer=await ask("Tafelbausteine","Weiter",[{name:"kind",label:"Baustein",initial:"coordinates",options:[
-        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},
+        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},{value:"values",label:"Wertequadrat"},
       ]}]);
       if(!answer)return;
       let objects:Item[];
@@ -2099,13 +2109,17 @@ export function App({ initial }: { initial: Workspace }) {
         ]);if(!v)return;
         const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
         objects=timeBoard(doc,num("start"),num("end"),num("ticks"),v.label);
+      }else if(answer.kind==="values"){
+        const board=item("valueSquare",{x:doc.width*.235,y:doc.height*.035,w:doc.width*.745,h:doc.height*.93});
+        const legend=item("valueLegend",{valueSource:board.id,x:doc.width*.022,y:doc.height*.045,w:doc.width*.205,h:Math.min(doc.height*.15,108)});
+        objects=[board,legend];
       }else objects=relationBoard(doc);
       check();
       st.change(d=>{
         const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
         target.items.push(...objects);
       });
-      st.selectIds(objects.map(obj=>obj.id));
+      if(answer.kind==="values")st.clear();else st.selectIds(objects.map(obj=>obj.id));
     }catch(e){reportImport(e);}
   }
   const mediaInput = useRef<HTMLInputElement>(null);
@@ -2686,6 +2700,7 @@ export function App({ initial }: { initial: Workspace }) {
                       }
                       onChartEdit={(id, field) => liveMode&&!field?openMeasurements(id):setPanel({id,field})}
                       extendRelationNode={!liveMode||liveObjects?addRelationCard:undefined}
+                      valueControls={(!liveMode||liveObjects)&&boardTool==="select"&&!blackout&&!maxApp?{active:activeValues,select:(board,group)=>setActiveValues(old=>!group||old?.board===board&&old.group===group?undefined:{board,group}),commit:updateValues}:undefined}
                       tableControls={tableControls}
                       uncovered={liveMode ? st.uncovered : undefined}
                       uncover={

@@ -116,6 +116,8 @@ export async function cover(doc: Doc) {
         it.cropZoom,
         it.cropRect,
       );
+    else if(it.kind==="valueSquare"||it.kind==="valueLegend")
+      await (await import("./value-preview")).drawValues(c,it,doc);
     else if (it.chart)
       await (
         await import("./chart-preview")

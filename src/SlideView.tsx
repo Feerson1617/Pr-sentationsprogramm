@@ -40,6 +40,8 @@ import {
   type Box,
 } from "./geometry";
 import { Application } from "./Application";
+import {ValueSquareWidget,ValueLegendWidget,type ValueControls} from "./ValueSquare";
+import {valueSource} from "./value-square";
 import { excludesTouchMenu, useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -363,6 +365,7 @@ export function SlideSurface({
   tableControls,
   onChartEdit,
   extendRelationNode,
+  valueControls,
   contextControls,
   quickControls = false,
   uncovered,
@@ -388,6 +391,7 @@ export function SlideSurface({
   tableControls?: TableControls;
   onChartEdit?: (id: string, field?: string) => void;
   extendRelationNode?: (id:string)=>void;
+  valueControls?:ValueControls;
   contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
   quickControls?: boolean;
   uncovered?: string[];
@@ -440,7 +444,7 @@ export function SlideSurface({
   const concealed = (it: Item) => isConcealed(it, revealed);
   const suppressedData = React.useMemo(() => uncovered === undefined ? new Set<string>() :
     hiddenDataSources(doc, slide, new Set(uncovered), step), [doc, slide, uncovered, step]);
-  const sourceVisible = (it: Item) => !suppressedData.has(it.id);
+  const sourceVisible = (it: Item) => !suppressedData.has(it.id)&&!(it.kind==="valueLegend"&&valueSource(doc,it)?.hidden);
   const visible = (it: Item) => byId.has(it.id) && !concealed(it) && shownAt(it, step) && sourceVisible(it);
   const targets = new Map(
     coverBatches(items.filter(sourceVisible), revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
@@ -1038,6 +1042,10 @@ export function SlideSurface({
                         shapeEditing.finish();
                     }}
                   />
+                ) : it.kind==="valueSquare"&&it.valueSquare?(
+                  <ValueSquareWidget key={doc.id+":"+slide.id+":"+applications?.session+":"+it.id} it={it} controls={visible(it)&&!boardInput?valueControls:undefined}/>
+                ):it.kind==="valueLegend"?(
+                  <ValueLegendWidget key={doc.id+":"+slide.id+":"+it.id} it={it} board={valueSource(doc,it)} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ) : it.kind === "chart" ? (
                   <ChartArt it={it} palette={doc.design?.palette} />
                 ) : it.kind === "table" ? (
@@ -1155,19 +1163,19 @@ export function SlideSurface({
                   <Link2 />
                 </button>
               )}
-              {(it.app || it.kind === "table" || (quickControls && it.kind === "camera")) &&
+              {(it.app || it.kind === "table" || it.kind==="valueSquare" || it.kind==="valueLegend" || (quickControls && it.kind === "camera")) &&
                 edit &&
                 (applications?.tools || quickControls) && (
                   <button
                     className="app-grip"
                     style={
-                      it.kind === "table" && it.y < 55
+                      it.kind==="valueSquare"||it.kind==="valueLegend"?{left:"auto",top:0,right:0}:it.kind === "table" && it.y < 55
                         ? { bottom: "auto", top: 0, right: 0 }
                         : undefined
                     }
                     title={
                       "Auswählen oder verschieben · " +
-                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : "Tabelle"))
+                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?"Wertequadrat":it.kind==="valueLegend"?"Legende":"Tabelle"))
                     }
                     onPointerDown={(e) => down(e, it)}
                   >
