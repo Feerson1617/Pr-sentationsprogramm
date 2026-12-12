@@ -23,3 +23,9 @@ Zweig `revision/folio-unterrichtswerkzeuge-chatgpt`, Ausgangscommit d28aaaec4bb7
 
 ## Grenzen
 Die Quellprüfung läuft auf Linux. macOS/Electron, physischer Touch, Kamera, native Texterkennung, reale Projektion, persönliche Bibliothek und die endgültige optische Abnahme müssen auf dem Mac geprüft werden. Der neue Baustein begrenzt die Gruppen auf zwölf, damit die Bedienfläche kontrollierbar bleibt. Die Quellcodeänderung allein ist keine Produktivfreigabe.
+
+## Ergänzungen aus der nativen Prüfung
+
+Bei zwölf gleichen oder eng benachbarten Positionen weichen die nummerierten Bedienelemente auf freie Stellen aus. Die farbigen Linien bleiben durchgehend und die tatsächlichen Messpunkte werden zuletzt gezeichnet. Helle Gruppenfarben erhalten eine dunkle Einfassung. Ein Tipp auf die Legendenmarke hebt die Gruppe hervor, ein zweiter hebt die Hervorhebung auf. Bei knapper Höhe lässt sich die Legende innerhalb ihres eigenen Rahmens scrollen.
+
+Der gemeinsame Renderer-Test prüft den tatsächlichen Treffer unter jedem der zwölf Tippziele. Die native Prüfung ergänzt das unabhängige Verschieben und Skalieren beider Objekte, Duplizieren mit neuer Bindung, Undo/Redo, Übernehmen, Verwerfen, Neustart und beide PDF-Fassungen. Die Referenz für einen verlorenen Tabellenbezug ist ein markiertes leeres Diagramm. Nur die ausdrücklich bestätigte Momentaufnahme erhält die zuletzt sichtbaren Werte.

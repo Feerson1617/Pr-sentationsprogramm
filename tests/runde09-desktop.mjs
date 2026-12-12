@@ -367,6 +367,8 @@ try {
     );
     await art.click({ button: "right" });
     await btn("Verbindung zur Tabelle lösen").click();
+    await btn("Momentaufnahme erstellen").click();
+    assert.deepEqual((await state()).find(i=>i.chart).chart.data,before.chart.data);
     assert.equal((await state()).find((i) => i.chart).chart.source, undefined);
     await p.keyboard.press("Meta+z");
     assert.equal(
@@ -374,7 +376,7 @@ try {
       "quelle",
     );
     console.log(
-      "PASS Gemeinsame Gruppe dupliziert und auf Quellkopie gebunden. Löschen der Quelltabelle und bewusstes Lösen bewahren alle Daten. Undo stellt Verknüpfungen wieder her.",
+      "PASS Gemeinsame Gruppe dupliziert und auf Quellkopie gebunden. Fehlende Quelle leert das Diagramm. Bewusste Momentaufnahme bewahrt alle Daten. Undo stellt Verknüpfungen wieder her.",
     );
   }
   if (phase === "C") {
