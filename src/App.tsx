@@ -155,7 +155,7 @@ import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
 import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
-import { bindStatistics } from "./statistics";
+import { bindStatistics, preferredStatisticsColumns } from "./statistics";
 import type { TableData } from "./table";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
@@ -387,7 +387,7 @@ export function App({ initial }: { initial: Workspace }) {
         // Even an explicitly requested snapshot retains the initial visibility.
         if(source.cover)obj.cover=true;
         if(source.reveal!==undefined)obj.reveal=source.reveal;
-        target.items.push(obj);
+        target.items.push(placeItem(obj,target,d));
       });
       setStatsSource(null);st.selectIds([obj.id]);
     }catch(e){report(e);}
@@ -784,7 +784,7 @@ export function App({ initial }: { initial: Workspace }) {
         {
           name: "name",
           label: "Name der Unterrichtsfassung",
-          initial: doc.name + " – Unterrichtsfassung",
+          initial: doc.name + " – Unterrichtsfassung " + new Intl.DateTimeFormat("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date()),
         },
       ]);
       if (!r) return;
@@ -1010,7 +1010,7 @@ export function App({ initial }: { initial: Workspace }) {
             optional: true,
             initial,
           },
-          {name:"edition",label:"Fassung",initial:"full",options:[
+          {name:"edition",label:"Fassung",initial:d.slides.some(sl=>sl.items.some(it=>it.cover||it.hidden))?"student":"full",options:[
             {value:"full",label:"Vollständig / Lösungsfassung"},
             {value:"student",label:"Schülerfassung (verdeckte Lösungen auslassen)"},
           ]},
@@ -1022,6 +1022,7 @@ export function App({ initial }: { initial: Workspace }) {
         ],
         [
           d.name + " · " + d.slides.length + " Folien",
+          "Schülerfassung: Verdeckte oder ausgeblendete Elemente und abhängige Daten werden ausgelassen. Einblendschritte allein verbergen im PDF keine Lösungen.",
           ...(await readabilityIssues(d)),
         ].join("\n"),
       );
@@ -1335,7 +1336,7 @@ export function App({ initial }: { initial: Workspace }) {
           const revealed = liveMode ? new Set(st.uncovered) : undefined;
           st.selectMany(
             st.stack
-              .filter((i) => shownAt(i, liveMode ? step : undefined) && !concealed(i, revealed))
+              .filter((i) => shownAt(i, liveMode ? step : undefined) && !concealed(i, revealed)&&!suppressedLive.has(i.id))
               .map((i) => i.id),
             false,
           );
@@ -1654,8 +1655,20 @@ export function App({ initial }: { initial: Workspace }) {
     }catch(error){report(error);}
   }
   const [measurementId,setMeasurementId]=useState<string|null>(null);
-  const visibleLiveItem=(id:string|null)=>liveMode&&id?st.stack.find(obj=>obj.id===id&&!obj.locked&&shownAt(obj,step)&&!concealed(obj,new Set(st.uncovered))):undefined;
+  const suppressedLive=liveMode?hiddenDataSources(doc,s,new Set(st.uncovered),step):new Set<string>();
+  const visibleLiveItem=(id:string|null)=>liveMode&&id?st.stack.find(obj=>obj.id===id&&!obj.locked&&shownAt(obj,step)&&!concealed(obj,new Set(st.uncovered))&&!suppressedLive.has(obj.id)):undefined;
   const timerSettings=visibleLiveItem(timerSettingsId),measurementItem=visibleLiveItem(measurementId);
+  function rawTarget(obj:Item|undefined){
+    const sourceId=obj?.chart?.source?.table;if(!sourceId)return undefined;
+    const all=doc.slides.flatMap(sl=>sl.items);const source=all.find(i=>i.id===sourceId);
+    if(!source?.statisticsSource)return undefined;
+    const raw=all.find(i=>i.id===source.statisticsSource!.table&&i.kind==="table"&&!i.statisticsSource);
+    if(!raw?.table||raw.locked)return undefined;
+    const n=st.stack.some(i=>i.id===raw.id)?index:doc.slides.findIndex(sl=>sl.items.some(i=>i.id===raw.id));
+    if(n<0||concealed(raw,new Set(st.uncovered))||!shownAt(raw,n===index?step:0)||hiddenDataSources(doc,doc.slides[n],new Set(st.uncovered),n===index?step:0).has(raw.id))return undefined;
+    return {n,id:raw.id};
+  }
+  function openRaw(obj:Item){const target=rawTarget(obj);if(!target)return;setMeasurementId(null);setPanel(null);if(target.n!==index)go(target.n);st.selectIds([target.id]);setTools(true);}
   function openMeasurements(id:string){
     setContext(null);setPanel(null);setMeasurementId(id);
   }
@@ -1676,6 +1689,20 @@ export function App({ initial }: { initial: Workspace }) {
     });
     if(!result)throw Error("Messwert wurde nicht übernommen.");
     return result;
+  }
+  function connectDirect(from:string,to:string){
+    try{
+      let added:string|undefined;
+      st.change(d=>{
+        const current=activeView.current,slide=d.slides.find(sl=>sl.id===current.slideId);
+        if(!slide||d.id!==current.docId)throw Error("Zielfolie nicht mehr verfügbar.");
+        const stack=stackItems(d,slide),source=stack.find(o=>o.id===from),target=stack.find(o=>o.id===to);
+        const allowed=(o:Item)=>canStartRelation(o,stack)&&(!current.live||(!concealed(o,new Set(current.uncovered))&&shownAt(o,current.step)));
+        if(!source||!target||!allowed(source)||!allowed(target))throw Error("Bitte zwei sichtbare Karten wählen.");
+        const edge=connectRelation(d,stack,source,target);slide.items.unshift(edge);added=edge.id;
+      });
+      if(added){setContext(null);st.selectIds([added]);}
+    }catch(error){report(error);}
   }
   async function connectExisting(id:string){
     const ticket=st.session.current,slideId=s.id,docId=doc.id;
@@ -1721,7 +1748,7 @@ export function App({ initial }: { initial: Workspace }) {
     setMapping(null);
   }, [doc.id, s.id, liveMode, boardTool]);
   const editingChart =
-    panel && st.stack.find((i) => i.id === panel.id && !i.locked);
+    panel && st.stack.find((i) => i.id === panel.id && !i.locked&&(!liveMode||!!visibleLiveItem(i.id)));
   const chartAnchor =
     editingChart &&
     area.current?.querySelector<HTMLElement>(
@@ -1878,6 +1905,15 @@ export function App({ initial }: { initial: Workspace }) {
     if (guess.ambiguous)
       setMapping({ type, rows, cols, fixed, initial: guess.mapping });
     else insertChart(type, guess.mapping, rows, fixed);
+  }
+  async function detachStatistics(id:string){
+    setContext(null);const check=importGuard();
+    try{
+      if(!(await ask("Auswertung entkoppeln?","Momentaufnahme erstellen",[],"Die aktuellen Werte bleiben als Momentaufnahme erhalten. Verdeckungen der Rohdaten bleiben geschützt.")))return;
+      check();st.change(d=>{const target=d.slides[index],obj=stackItems(d,target).find(i=>i.id===id);
+        if(!obj?.statisticsSource||obj.locked||liveMode&&hiddenDataSources(d,target,new Set(st.uncovered),step).has(id))return;
+        Object.assign(obj,inheritedProtection(d,obj));delete obj.statisticsSource;});
+    }catch(e){reportImport(e);}
   }
   async function detachChart(id:string){
     const obj=st.stack.find(i=>i.id===id);
@@ -2713,6 +2749,7 @@ export function App({ initial }: { initial: Workspace }) {
                       }
                       onChartEdit={(id, field) => liveMode&&!field?openMeasurements(id):setPanel({id,field})}
                       extendRelationNode={!liveMode||liveObjects?addRelationCard:undefined}
+                      connectRelationNodes={!liveMode||liveObjects?connectDirect:undefined}
                       valueControls={(!liveMode||liveObjects)&&boardTool==="select"&&!blackout&&!maxApp?{screenScale:scale,large:liveMode&&largeBoard,active:activeValues,select:(board,group)=>setActiveValues(old=>!group||old?.board===board&&old.group===group?undefined:{board,group}),commit:updateValues}:undefined}
                       tableControls={tableControls}
                       uncovered={liveMode ? st.uncovered : undefined}
@@ -3098,7 +3135,7 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>void compareSelected()}>Bildvergleich öffnen</button>}
                     {it.kind==="table"&&it.table&&!it.statisticsSource&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
                       <button onClick={()=>openStatistics(it)}>Messwerte auswerten</button>}
-                    {selected.length===1&&it.statisticsSource&&!it.locked&&<button onClick={()=>{st.patch({statisticsSource:undefined});setContext(null);}}>Auswertung entkoppeln (Momentaufnahme)</button>}
+                    {selected.length===1&&it.statisticsSource&&!it.locked&&<button onClick={()=>void detachStatistics(it.id)}>Auswertung entkoppeln (Momentaufnahme)</button>}
                     {liveMode&&selected.length===1&&it.kind==="timer"&&!it.locked&&
                       <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
                     {liveMode&&it.chart&&!it.locked&&
@@ -3558,9 +3595,9 @@ export function App({ initial }: { initial: Workspace }) {
         {liveMode&&slidePicker&&<LiveSlidePicker doc={doc} index={index} close={()=>setSlidePicker(false)} choose={n=>{setSlidePicker(false);go(n);}}/>}
         {measurementItem?.chart&&<LiveMeasurements key={measurementItem.id} doc={doc} it={measurementItem}
           close={()=>setMeasurementId(null)} add={input=>addLiveMeasurement(measurementItem.id,input)}
-          details={()=>{setMeasurementId(null);setPanel({id:measurementItem.id});}}/>}
+          raw={rawTarget(measurementItem)?()=>openRaw(measurementItem):undefined} details={()=>{setMeasurementId(null);setPanel({id:measurementItem.id});}}/>}
         {qualityReview&&<QualityReview review={qualityReview} doc={doc} close={closeQualityReview} jump={jumpToFinding}/>}
-        {statsSource&&<StatisticsDialog table={statsSource.table} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
+        {statsSource&&<StatisticsDialog table={statsSource.table} preferred={header=>preferredStatisticsColumns(doc,{...st.stack.find(i=>i.id===statsSource.id)!,table:statsSource.table},header)} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
         {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}
         {compareSources&&<ImageCompare sources={compareSources} close={()=>setCompareSources(null)}/>}
         {clipSource&&<ClipMaterial src={clipSource} close={()=>setClipSource(null)} adopt={applyClip} adoptText={applyOCR}/>}

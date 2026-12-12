@@ -1,6 +1,6 @@
 import { emptyChart, remapChart, type Chart } from "./chart";
 import { stackItems } from "./layers";
-import { fitContentFrame } from "./geometry";
+import { fitContentFrame, outerBox } from "./geometry";
 import { remapEnds, syncLines, type Connector } from "./connectors";
 import { makeTable, type TableData } from "./table";
 import { remapStatistics, type StatisticsSource } from "./statistics";
@@ -436,26 +436,25 @@ export function slideNumbers(value: string, total: number): number[] {
 }
 
 /** Find a free starting position before inserting a tool on a populated slide. */
+/** Prefer a free region; if the slide is crowded, choose the least covered
+ * legal position without shrinking the new object or moving existing work. */
 export function placeItem(obj: Item, s: Slide, d: Doc): Item {
-  const margin = 24;
-  const fits = (x: number, y: number) =>
-    x >= 0 &&
-    y >= 0 &&
-    x + obj.w <= d.width &&
-    y + obj.h <= d.height &&
-    !s.items.some(
-      (other) =>
-        !other.hidden &&
-        x < other.x + other.w + margin &&
-        x + obj.w + margin > other.x &&
-        y < other.y + other.h + margin &&
-        y + obj.h + margin > other.y,
-    );
-  const xs = [obj.x, margin, ...s.items.map((i) => i.x + i.w + margin)];
-  const ys = [obj.y, margin, ...s.items.map((i) => i.y + i.h + margin)];
-  for (const x of xs)
-    for (const y of ys) if (fits(x, y)) return { ...obj, x, y };
-  return obj;
+  const margin=24;
+  if(obj.w>d.width||obj.h>d.height)return obj;
+  const obstacles=stackItems(d,s).filter(it=>it.id!==obj.id&&!it.hidden).map(outerBox);
+  const xMax=d.width-obj.w,yMax=d.height-obj.h;
+  const xs=[obj.x,margin,0,xMax,...obstacles.flatMap(b=>[b.x+b.w+margin,b.x-obj.w-margin])];
+  const ys=[obj.y,margin,0,yMax,...obstacles.flatMap(b=>[b.y+b.h+margin,b.y-obj.h-margin])];
+  const xClamp=(n:number)=>Math.max(0,Math.min(xMax,n)),yClamp=(n:number)=>Math.max(0,Math.min(yMax,n));
+  const candidates=(values:number[],clamp:(v:number)=>number,origin:number,max:number)=>[...new Set(values.map(clamp))].sort((a,b)=>Math.abs(a-origin)-Math.abs(b-origin)).slice(0,36).concat(Array.from({length:7},(_,i)=>max*i/6));
+  let best={x:xClamp(obj.x),y:yClamp(obj.y)},cost=Infinity;
+  for(const x of candidates(xs,xClamp,obj.x,xMax))for(const y of candidates(ys,yClamp,obj.y,yMax)){
+    const overlap=obstacles.reduce((n,b)=>n+Math.max(0,Math.min(x+obj.w+margin/2,b.x+b.w+margin/2)-Math.max(x-margin/2,b.x-margin/2))*Math.max(0,Math.min(y+obj.h+margin/2,b.y+b.h+margin/2)-Math.max(y-margin/2,b.y-margin/2)),0);
+    const score=overlap*10+Math.hypot(x-obj.x,y-obj.y);
+    if(score<cost){best={x,y};cost=score;}
+    if(overlap===0&&x===obj.x&&y===obj.y)return obj;
+  }
+  return {...obj,...best};
 }
 
 export function duplicateFolder(

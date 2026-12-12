@@ -365,6 +365,7 @@ export function SlideSurface({
   tableControls,
   onChartEdit,
   extendRelationNode,
+  connectRelationNodes,
   valueControls,
   contextControls,
   quickControls = false,
@@ -391,6 +392,7 @@ export function SlideSurface({
   tableControls?: TableControls;
   onChartEdit?: (id: string, field?: string) => void;
   extendRelationNode?: (id:string)=>void;
+  connectRelationNodes?: (source:string,target:string)=>void;
   valueControls?:ValueControls;
   contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
   quickControls?: boolean;
@@ -421,6 +423,10 @@ export function SlideSurface({
     start: { x: number; y: number };
     started: boolean;
   } | null>(null);
+  const relationDrag=useRef<{id:string;pointer:number;x:number;y:number;start:{x:number;y:number};moved:boolean}|null>(null);
+  const [relationPreview,setRelationPreview]=useState<{from:{x:number;y:number};to:{x:number;y:number};target?:string}|null>(null);
+  const relationSkip=useRef(0);
+  useEffect(()=>{relationDrag.current=null;setRelationPreview(null);},[slide.id,boardInput?.tool,!!edit]);
   const [preview, setPreview] = useState<Changes>(new Map());
   const [guides, setGuides] = useState<Guides>({});
   const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number } | null>(
@@ -1192,15 +1198,19 @@ export function SlideSurface({
             </div>
           );
         })}
+      {relationPreview&&<svg className="relation-drag-preview" viewBox={`0 0 ${doc.width} ${doc.height}`} aria-hidden><defs><marker id="relation-drag-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#39734b"/></marker></defs><line x1={relationPreview.from.x} y1={relationPreview.from.y} x2={relationPreview.to.x} y2={relationPreview.to.y} stroke={relationPreview.target?"#39734b":"#64748b"} strokeWidth={3} strokeDasharray={relationPreview.target?undefined:"7 5"} markerEnd="url(#relation-drag-arrow)"/></svg>}
       {extendRelationNode&&edit&&!boardInput&&paint.filter(visible).filter(obj=>relationCard(obj,items)||(edit.selected.length===1&&edit.selected.includes(obj.id)&&canStartRelation(obj,items))).map(obj=>{
         const box=outerBox(drawn.get(obj.id)!);
         return <button key={"relation-"+obj.id} type="button" className="relation-extend"
           data-relation-for={obj.id}
-          aria-label="Weitere Karte mit Pfeil anfügen" title="Weitere Karte mit Pfeil anfügen"
+          aria-label="Weitere Karte mit Pfeil anfügen" title="Antippen: neue Karte · Ziehen: vorhandene Karte verbinden"
           style={{left:"clamp(calc(22 * var(--screen-pixel,1px)), calc("+ (box.x+box.w)+"px - 22 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))",
             top:"clamp(calc(22 * var(--screen-pixel,1px)), calc("+box.y+"px + 22 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))"}}
-          onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}
-          onClick={e=>{e.stopPropagation();extendRelationNode(obj.id);}}><Plus aria-hidden/></button>;
+          onPointerDown={e=>{e.stopPropagation();if(!connectRelationNodes||e.button!==0||!e.isPrimary)return;relationSkip.current=0;relationDrag.current={id:obj.id,pointer:e.pointerId,x:e.clientX,y:e.clientY,start:point(e),moved:false};e.currentTarget.setPointerCapture(e.pointerId);}}
+          onPointerMove={e=>{const drag=relationDrag.current;if(!drag||drag.pointer!==e.pointerId)return;e.stopPropagation();if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)return;drag.moved=true;const owner=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>("[data-item]");const target=items.find(i=>i.id===owner?.dataset.item&&i.id!==obj.id&&visible(i)&&canStartRelation(i,items));setRelationPreview({from:drag.start,to:point(e),target:target?.id});}}
+          onPointerUp={e=>{const drag=relationDrag.current;if(!drag||drag.pointer!==e.pointerId)return;e.stopPropagation();relationDrag.current=null;setRelationPreview(null);if(!drag.moved)return;relationSkip.current=performance.now()+800;const owner=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>("[data-item]");const target=items.find(i=>i.id===owner?.dataset.item&&i.id!==obj.id&&visible(i)&&canStartRelation(i,items));if(target)connectRelationNodes?.(obj.id,target.id);}}
+          onPointerCancel={e=>{if(relationDrag.current?.pointer===e.pointerId){relationDrag.current=null;relationSkip.current=performance.now()+800;setRelationPreview(null);}}} onLostPointerCapture={e=>{if(relationDrag.current?.pointer===e.pointerId){relationDrag.current=null;relationSkip.current=performance.now()+800;setRelationPreview(null);}}} onDoubleClick={e=>e.stopPropagation()}
+          onClick={e=>{e.stopPropagation();if(e.detail!==0&&performance.now()<relationSkip.current)return;extendRelationNode(obj.id);}}><Plus aria-hidden/></button>;
       })}
       {quickControls && edit && menus && !boardInput &&
         paint.filter(visible).map((obj) => {

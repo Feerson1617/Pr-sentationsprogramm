@@ -82,7 +82,7 @@ function ReadingWheels({label,number,setNumber,negative,setNegative,precision,se
     </div>
   </section>;
 }
-export function LiveMeasurements({doc,it,close,add,details}:{doc:Doc;it:Item;close:()=>void;add:(input:Measurement)=>string[];details:()=>void}){
+export function LiveMeasurements({doc,it,close,add,details,raw}:{doc:Doc;it:Item;close:()=>void;add:(input:Measurement)=>string[];details:()=>void;raw?:()=>void}){
   const c=it.chart!,numeric=usesNumericX(c);
   const indices=displayedSeries(c).indices.map(k=>k+1);
   const [selected,setSelected]=useState(indices[0]??1);
@@ -122,7 +122,7 @@ export function LiveMeasurements({doc,it,close,add,details}:{doc:Doc;it:Item;clo
   return <Modal title="Messwert hinzufügen" close={close} wide>
     <div className="live-measurements">
       <p className="measurement-help">Drehräder scrollen oder Zahl direkt eingeben. Erst „Übernehmen“ speichert den Messwert.</p>
-      {sourceProblem?<p role="alert">{sourceProblem}</p>:<>
+      {sourceProblem?<><p role="alert">{sourceProblem}</p>{raw&&<button type="button" className="primary" onClick={raw}>Rohdaten öffnen</button>}</>:<>
       {indices.length>1&&<label className="field">Messreihe<select aria-label="Messreihe" value={series} onChange={e=>{setSelected(Number(e.target.value));setYu(null);setYn(zero);setYm(false);setYt(null);setTarget("");}}>
         {indices.map(i=><option key={i} value={i}>{c.data[0][i]||"Reihe "+i}</option>)}</select></label>}
       {numeric?<ReadingWheels label={"X · "+labelX} number={xn} setNumber={setXn} negative={xm} setNegative={setXm} precision={xp} setPrecision={setXp}

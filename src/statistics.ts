@@ -1,4 +1,4 @@
-import {numberValue,formatNumber,identify,numericCellText} from "./chart";
+import {numberValue,formatNumber,identify,numericCellText,identifierHeading} from "./chart";
 import type {Doc,Item} from "./model";
 import {makeTable} from "./table";
 import type {TableData} from "./table";
@@ -18,6 +18,14 @@ export function tableStatistics(table:TableData,header:boolean){
     c,name:header?(table.cells[0]?.[c]?.text.trim()||"Spalte "+(c+1)):"Spalte "+(c+1),
     ...measurementStats(table.cells.slice(header?1:0).map(row=>row[c]?.text??"")),
   }));
+}
+/** X columns and identifiers are not selected by default; teacher choice remains free. */
+export function preferredStatisticsColumns(doc:Doc,source:Item,header:boolean){
+  const table=source.table;if(!table)return [];
+  const x=new Set(doc.slides.flatMap(s=>s.items).flatMap(it=>it.chart?.source?.table===source.id?[it.chart.source.x]:[]));
+  const numeric=tableStatistics(table,header).filter(s=>s.n>0);
+  const preferred=numeric.filter(s=>!x.has(table.colIds?.[s.c]??"")&&(!header||!identifierHeading(s.name)));
+  return (preferred.length?preferred:numeric).slice(0,10).map(s=>s.c);
 }
 const fmt=(n:number|null)=>n===null?"—":formatNumber(n);
 const stored=(n:number|null)=>n===null?"—":numericCellText(n);

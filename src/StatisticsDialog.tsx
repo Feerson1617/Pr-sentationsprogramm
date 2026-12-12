@@ -3,14 +3,14 @@ import {Modal} from "./ui";
 import {numberValue} from "./chart";
 import {tableStatistics,statisticsRows,changeExplanation} from "./statistics";
 import type {TableData} from "./table";
-export function StatisticsDialog({table,close,adopt}:{table:TableData;close:()=>void;adopt:(rows:string[][],options:{linked:boolean;header:boolean;cols:number[]})=>void}){
+export function StatisticsDialog({table,preferred,close,adopt}:{table:TableData;preferred?:(header:boolean)=>number[];close:()=>void;adopt:(rows:string[][],options:{linked:boolean;header:boolean;cols:number[]})=>void}){
   const [header,setHeader]=useState(()=>table.cells[0]?.some(c=>c.text.trim()&&numberValue(c.text)===null)??false);
   const summary=tableStatistics(table,header);
-  const [selected,setSelected]=useState<number[]>(()=>summary.filter(s=>s.n>0).slice(0,10).map(s=>s.c));
+  const [selected,setSelected]=useState<number[]>(()=>preferred?.(header)??summary.filter(s=>s.n>0).slice(0,10).map(s=>s.c));
   const rows=statisticsRows(table,header,selected);
   const [linked,setLinked]=useState(true);
   return <Modal title="Messwerte auswerten" close={close} wide>
-    <p>Wähle die Messspalten. Leere und ungültige Einträge zählen nicht als Null. „Start → Ende (%)“ vergleicht den letzten mit dem ersten gültigen Wert in Tabellenreihenfolge. Der erste Wert muss positiv sein.</p>
+    <p>Wähle die Messspalten. Erkannte X- und Kennungsspalten sind nicht vorausgewählt, sofern andere Messspalten verfügbar sind. Leere und ungültige Einträge zählen nicht als Null. „Start → Ende (%)“ vergleicht den letzten mit dem ersten gültigen Wert in Tabellenreihenfolge. Der erste Wert muss positiv sein.</p>
     <label className="toggle"><input type="checkbox" checked={header} onChange={e=>setHeader(e.target.checked)}/> Erste Zeile enthält Überschriften</label>
     <div className="statistics-choices">{summary.map(s=><label key={s.c}>
       <input type="checkbox" checked={selected.includes(s.c)} disabled={!selected.includes(s.c)&&selected.length>=10}
