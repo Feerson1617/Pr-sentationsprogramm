@@ -193,17 +193,24 @@ test("Kopfzeile, Datenreihe, letzte Bereichszeile und X-Spalte werden über stab
         ),
       });
     d.slides[0].items = [src, v];
+    const original=structuredClone(src.table!);
+    const c = v.chart!,header=c.source!.header;
     src.table = structure(src.table!, "rows", 0, -1);
     syncCharts(d);
-    const c = v.chart!;
-    assert.equal(c.source!.header, undefined);
-    assert.deepEqual(c.data[0], ["Zeit", "R1 (g)", "R2 (g)"]);
-    c.data[0][2] = "Eigener Name (g)";
+    // A selected header is part of the semantic mapping. Deleting it must
+    // not silently reuse the old labels or reinterpret the remaining rows.
+    assert.equal(c.source!.header, header);
+    assert.ok(c.sourceMissing);
+    assert.ok(c.data.flat().every(v=>v===""));
+    src.table=original;syncCharts(d);
+    assert.equal(c.sourceMissing,undefined);
+    assert.deepEqual(c.data[0],["Zeit","R1 (g)","R2 (g)"]);
+    src.table!.cells[0][2].text="Eigener Name (g)";syncCharts(d);
     const copy = structuredClone(c.data);
     src.table = structure(
       src.table!,
       part === "fixed" ? "rows" : "cols",
-      part === "x" ? 0 : 1,
+      part === "fixed" ? 2 : part === "x" ? 0 : 1,
       -1,
     );
     syncCharts(d);

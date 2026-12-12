@@ -35,3 +35,7 @@ Der vom Nutzer beauftragte Feinschliff A–F liegt auf `revision/folio-feinschli
 ## Dritte Revision: Unterrichtswerkzeuge (12.12.2026)
 
 Der ausdrücklich beauftragte neue Umfang einschließlich Wertequadrat und Bedienrevision liegt auf `revision/folio-unterrichtswerkzeuge-chatgpt`, auf Basis des nativ geprüften d28aaaec. Maßgebliche Übergabe: [docs/Revision-Unterrichtswerkzeuge.md](docs/Revision-Unterrichtswerkzeuge.md). Die älteren Begrenzungen des Funktionsumfangs gelten für diese ausdrücklich genehmigten Änderungen nicht; alle Sicherheits-, Datenbestands-, SCORM- und Freigabegrenzen gelten unverändert. Keine Veröffentlichung oder Zusammenführung ohne gesonderte Zustimmung.
+
+## Vierte Revision: Methodenkoffer und fachliche Nachkorrektur (12.12.2026)
+
+Der ausdrücklich genehmigte, begrenzte Auftrag baut auf 89b4b2ce auf und wird auf `revision/folio-methodenkoffer-chatgpt` fortgesetzt. Verbindlich sind [docs/Revision-Methodenkoffer.md](docs/Revision-Methodenkoffer.md) und die Entwicklungsliste [docs/Methodenkoffer.md](docs/Methodenkoffer.md). Der Methodenkoffer ist fachübergreifend, zunächst ausschließlich mit Wertequadrat. Tabellen, Diagramme und allgemeine Tafelwerkzeuge bleiben direkt bzw. in ihren bisherigen Kategorien erreichbar. Weitere Methoden nur nach gesondertem didaktischen Konzept und Nutzerauftrag. Die vorherigen Freigaben, persönlichen Daten und Sicherheits-/SCORM-Grenzen bleiben unverändert. Kein Merge oder Release ohne gesonderte Zustimmung.

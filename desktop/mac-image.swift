@@ -112,7 +112,17 @@ func pasteImages() throws -> [PastedImage] {
     }
 }
 
-func recognizeText(_ data: Data) throws -> [String] {
+// Profile variants are used only by the synthetic native benchmark. The
+// regular "ocr" command keeps its accurate language-aware behavior.
+func recognizeText(_ data: Data, profile: Bool = false, fast: Bool = false, fixedLanguages: Bool = false) throws -> [String] {
+    var timings: [String: Double] = [:]
+    var last = ProcessInfo.processInfo.systemUptime
+    func mark(_ stage: String) {
+        guard profile else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        timings[stage] = (now - last) * 1000
+        last = now
+    }
     guard !data.isEmpty, data.count <= 30_000_000,
           let source = CGImageSourceCreateWithData(data as CFData, nil),
           let identifier = CGImageSourceGetType(source),
@@ -123,21 +133,37 @@ func recognizeText(_ data: Data) throws -> [String] {
           w > 0, h > 0, w <= 4096, h <= 4096, w * h <= 16_000_000,
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
     else { throw ImportError.unreadable }
+    mark("decodeMS")
     let request = VNRecognizeTextRequest()
-    request.recognitionLevel = .accurate
-    let supported = (try? request.supportedRecognitionLanguages()) ?? []
-    let preferred = ["de-DE", "en-US"].filter { supported.contains($0) }
-    if !preferred.isEmpty { request.recognitionLanguages = preferred }
+    request.recognitionLevel = fast ? .fast : .accurate
+    mark("requestMS")
+    if fixedLanguages {
+        request.recognitionLanguages = ["de-DE", "en-US"]
+    } else {
+        let supported = (try? request.supportedRecognitionLanguages()) ?? []
+        let preferred = ["de-DE", "en-US"].filter { supported.contains($0) }
+        if !preferred.isEmpty { request.recognitionLanguages = preferred }
+    }
     request.usesLanguageCorrection = true
+    mark("languagesMS")
     try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    mark("visionMS")
     let rows = (request.results ?? []).sorted {
         let a = $0.boundingBox, b = $1.boundingBox
         if a.midY != b.midY { return a.midY > b.midY }
         return a.minX < b.minX
     }
-    return rows.prefix(1000).compactMap { observation in
+    let output = rows.prefix(1000).compactMap { observation in
         observation.topCandidates(1).first.map { String($0.string.prefix(4000)) }
     }
+    mark("resultMS")
+    if profile, let json = try? JSONSerialization.data(withJSONObject: timings, options: [.sortedKeys]) {
+        // Timings only: no image pixels, paths or recognized text on stderr.
+        try FileHandle.standardError.write(contentsOf: Data("FOLIO_OCR_TIMINGS ".utf8))
+        try FileHandle.standardError.write(contentsOf: json)
+        try FileHandle.standardError.write(contentsOf: Data("\n".utf8))
+    }
+    return output
 }
 
 func qrPNG(_ data: Data) throws -> Data {
@@ -184,6 +210,11 @@ do {
         try FileHandle.standardOutput.write(contentsOf: qrPNG(FileHandle.standardInput.readDataToEndOfFile()))
     case "ocr":
         try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(recognizeText(FileHandle.standardInput.readDataToEndOfFile())))
+    case "ocr-profile", "ocr-profile-fast", "ocr-profile-fixed-languages":
+        let mode = CommandLine.arguments.dropFirst().first
+        try FileHandle.standardOutput.write(contentsOf: JSONEncoder().encode(recognizeText(
+            FileHandle.standardInput.readDataToEndOfFile(), profile: true,
+            fast: mode == "ocr-profile-fast", fixedLanguages: mode == "ocr-profile-fixed-languages")))
     default:
         exit(2)
     }
