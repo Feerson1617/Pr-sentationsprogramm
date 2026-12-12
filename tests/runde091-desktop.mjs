@@ -311,6 +311,7 @@ try {
     );
   }
   await panel.getByTitle("Datenbearbeitung schließen").click();
+  const originalBinding=(await saved()).slides[0].items.find(o=>o.id==="gebunden").chart;
   await obj("quelle").locator('[data-cell="0-0"]').click();
   await btn("Zeile 1 auswählen").click();
   await p
@@ -321,8 +322,23 @@ try {
     (o) => o.id === "gebunden",
   ).chart;
   console.log("090-13 Kopf nach Löschen", c.data[0], c.source.header);
-  assert.equal(!!c.source.header, before);
+  assert.equal(c.source.header, originalBinding.source.header);
+  assert.ok(c.source.header);
   if (!before) {
+    // Explicit header loss now keeps a recoverable binding and clears the
+    // output. Never present former labels as editable fallback measurements.
+    assert.equal(c.sourceMissing,true);
+    assert.ok(c.data.flat().every(value=>value===""));
+    await chart.dblclick();
+    await panel.getByText(/Quelldaten fehlen/).waitFor();
+    assert.equal(await panel.getByLabel("Überschrift, Spalte 2",{exact:true}).isEditable(),false);
+    await snap("Fehlende-Kopfzeile");
+    await panel.getByTitle("Datenbearbeitung schließen").click();
+    await p.keyboard.press("Meta+z");
+    c=(await saved()).slides[0].items.find(o=>o.id==="gebunden").chart;
+    assert.deepEqual(c.source,originalBinding.source);
+    assert.deepEqual(c.data,originalBinding.data);
+    assert.equal(c.sourceMissing,undefined);
     assert.deepEqual(c.data[0], ["Zeit (min)", "A (°C)", "B (°C)"]);
     await chart.dblclick();
     await panel
@@ -333,7 +349,7 @@ try {
     assert.equal(c.data[0][1], "Probe (°C)");
     await p.keyboard.press("Meta+z");
   }
-  await p.keyboard.press("Meta+z");
+  if(before)await p.keyboard.press("Meta+z");
   await thumb(1).click();
   const pick = async (id, type) => {
     await obj(id).locator('[data-cell="1-0"]').click();
