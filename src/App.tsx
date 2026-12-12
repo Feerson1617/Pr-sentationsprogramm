@@ -847,6 +847,11 @@ export function App({ initial }: { initial: Workspace }) {
     if (error instanceof DOMException && error.name === "AbortError") return;
     report(activeView.current.live && projectedHint ? projectedHint : error);
   }
+  function reportExport(error: unknown) {
+    report(activeView.current.live
+      ? "Die Datei konnte nicht exportiert werden. Bitte einen anderen Speicherort wählen und erneut versuchen."
+      : error);
+  }
   async function importImages(files: File[], background = false) {
     if (!files.length) return;
     try {
@@ -994,7 +999,13 @@ export function App({ initial }: { initial: Workspace }) {
         ].join("\n"),
       );
       if (!r) return;
-      const pages = slideNumbers(r.pages, d.slides.length);
+      let pages: number[];
+      try {
+        pages = slideNumbers(r.pages, d.slides.length);
+      } catch (error) {
+        report(error);
+        return;
+      }
       const handout=r.layout==="2"?2:r.layout==="4"?4:1;
       if(r.edition==="student")d=await sealExportImages(studentPDF(d));
       if(handout!==1)d={...d,name:d.name+" – Handout"};
@@ -1032,7 +1043,7 @@ export function App({ initial }: { initial: Workspace }) {
           await render(d, pages);
           report(
             "Diese PDF-Auswahl verwendet für importierte Seiten die hochauflösende Vorschau." +
-              (error instanceof Error ? " " + error.message : ""),
+              (!activeView.current.live && error instanceof Error ? " " + error.message : ""),
           );
         }
         if(handout!==1)bytes=await imposeHandout(bytes??await api.renderPDF(),handout,d.name);
@@ -1043,7 +1054,7 @@ export function App({ initial }: { initial: Workspace }) {
         else window.print();
       }
     } catch (e) {
-      report(e);
+      reportExport(e);
     } finally {
       setPrint(null);
     }
@@ -1099,7 +1110,7 @@ export function App({ initial }: { initial: Workspace }) {
       pasteSlides(slideClip.current, last + 1);
     if (a === "project")
       await exportProject(selectionProject(captureSlides(doc, chosen))).catch(
-        report,
+        reportExport,
       );
     if (a === "pdf")
       await exportPDF(
@@ -1480,7 +1491,7 @@ export function App({ initial }: { initial: Workspace }) {
       </button>
       <button
         onClick={() => {
-          void exportProject(doc).catch(report);
+          void exportProject(doc).catch(reportExport);
           setMenu("");
         }}
       >

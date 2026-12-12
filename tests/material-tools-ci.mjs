@@ -130,7 +130,22 @@ export async function pptxChecks(page){
   add("ppt/slides/slide1.xml",slide("Zweite Folie"));
   add("ppt/slides/slide2.xml",slide("Erste Folie"));
   archive.end();
-  await page.getByLabel("Arbeitsblatt-Datei",{exact:true}).setInputFiles({name:"Pruef-Praesentation.pptx",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation",buffer:await done});
+  const file={name:"Pruef-Praesentation.pptx",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation",buffer:await done};
+  const nav=page.locator(".live-navigation");
+  await nav.getByTitle("Schülerergebnisse zeigen",{exact:true}).click();
+  const results=page.getByRole("dialog",{name:"Schülerergebnisse",exact:true});
+  await results.getByLabel("Schülerdateien",{exact:true}).setInputFiles(file);
+  await results.getByText("Erste Folie",{exact:true}).waitFor();
+  await results.getByRole("button",{name:"Nächste Seite Ergebnis 1",exact:true}).click();
+  await results.getByText("Zweite Folie",{exact:true}).waitFor();
+  if(process.env.RUNNER_TEMP){
+    const {join}=await import("node:path");
+    await page.screenshot({path:join(process.env.RUNNER_TEMP,"folio-evidence","Material-PowerPoint-Vorschau.png")});
+  }
+  await results.getByRole("button",{name:"Schließen",exact:true}).click();
+  assert.equal(await page.locator(".paper").getByText("Zweite Folie",{exact:true}).count(),0);
+  console.log("PASS: beide PowerPoint-Seiten in der flüchtigen Materialvorschau, Rückkehr zur Folie ohne Übernahme");
+  await page.getByLabel("Arbeitsblatt-Datei",{exact:true}).setInputFiles(file);
   await page.getByRole("dialog",{name:"PowerPoint-Grundimport",exact:true}).getByRole("button",{name:"Importieren",exact:true}).click();
   const paper=page.locator(".paper");
   await paper.getByText("Erste Folie",{exact:true}).waitFor();

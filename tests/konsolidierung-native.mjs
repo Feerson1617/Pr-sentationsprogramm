@@ -424,9 +424,15 @@ async function clocks() {
 async function camera() {
   await live();
   await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 1 });
+    let response = 0;
+    dialog.showMessageBox = async () => ({ response: response++ ? 1 : 0 });
   });
   const cam = obj("kamera");
+  await title("Livebild starten", cam).click();
+  await cam.getByRole("status").filter({ hasText: "abgelehnt" }).waitFor();
+  assert.equal(await cam.locator("video").evaluate((v) => v.srcObject), null);
+  await action("Nächste Folie");
+  await action("Vorherige Folie");
   await title("Livebild starten", cam).click();
   await title("Bild einfrieren", cam).click();
   await title("Standbild drehen", cam).click();
@@ -502,6 +508,26 @@ async function interruptions() {
   await action("Dateiausgabe");
   await btn("PDF exportieren").click();
   await btn("Abbrechen", dlg("Als PDF exportieren")).click();
+  // Selecting a directory as the output file forces a real, local write
+  // failure without changing any file permissions or touching personal data.
+  for (const [command, extension] of [
+    ["PDF exportieren", "pdf"],
+    ["Projekt exportieren", "folio"],
+  ]) {
+    const target = join(temp, "VERTRAULICH." + extension);
+    await mkdir(target);
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, target);
+    await action("Dateiausgabe");
+    await btn(command).click();
+    if (extension === "pdf")
+      await btn("Exportieren", dlg("Als PDF exportieren")).click();
+    await notice.waitFor();
+    assert.doesNotMatch(await notice.innerText(), /VERTRAULICH|\.tmp|EISDIR|ENOTDIR|\/Users\//);
+    if (extension === "pdf") await shot("Dateiausgabe-Schreibfehler");
+    await notice.getByRole("button", { name: "Schließen", exact: true }).last().click();
+  }
   // Simulate a system that refuses a second presentation window.
   await p.evaluate(() => {
     window.open = () => null;
