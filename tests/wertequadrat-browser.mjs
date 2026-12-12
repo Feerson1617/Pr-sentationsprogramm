@@ -28,7 +28,13 @@ try{
   assert.equal(await methods.getAttribute("open"),null);
   assert.equal(await page.locator(".live-primary-tools button.tool").count(),6);
   await methods.locator("summary").click();
-  await methods.getByTitle("Wertequadrat einfügen",{exact:true}).waitFor();
+  await methods.getByTitle("Wertequadrat einfügen",{exact:true}).click();
+  const editorBoard=page.locator(".paper [data-value-board]");
+  await editorBoard.waitFor();
+  assert.equal(await page.locator('.paper [data-kind="valueLegend"]').count(),1);
+  await page.screenshot({path:dir+"/Methodenkoffer-Editor.png"});
+  await page.locator(".paper").focus();await page.keyboard.press("Control+z");
+  await editorBoard.waitFor({state:"detached"});
   await methods.locator("summary").click();
   assert.equal(await methods.getAttribute("open"),null);
   await page.getByRole("button",{name:"Live präsentieren",exact:true}).click();

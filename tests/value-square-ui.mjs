@@ -65,15 +65,33 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   const hatches=(id)=>board.locator('[data-value-hatch][data-value-members~="'+id+'"]');
   async function assertExactContours(){
     const result=await board.evaluate(el=>{
-      const w=el.viewBox.baseVal.width,h=el.viewBox.baseVal.height,cx=w/2,cy=h/2,span=Math.min(w*.62,h*.75)/2;
+      // SVG viewBox.baseVal stores floats. Use the original dimensions to
+      // check actual paths and Chromium's point-at-length geometry separately.
+      const [, ,w,h]=el.getAttribute("viewBox").split(/\s+/).map(Number),cx=w/2,cy=h/2,span=Math.min(w*.62,h*.75)/2;
       const groups=Array.from(el.querySelectorAll("[data-value-group]")).map(g=>({id:g.getAttribute("data-value-group"),x:Number(g.getAttribute("data-value-x")),y:Number(g.getAttribute("data-value-y"))}));
-      return Array.from(el.querySelectorAll("[data-value-segment]")).every(seg=>{
-        const axis=seg.getAttribute("data-value-axis-direction"),fixed=Number(seg.getAttribute("data-value-fixed")),from=Number(seg.getAttribute("data-value-from")),to=Number(seg.getAttribute("data-value-to"));
-        const owners=seg.getAttribute("data-value-members").split(" ");
-        const expected=axis==="x"?`M${cx+from*span} ${cy-fixed*span} H${cx+to*span}`:`M${cx+fixed*span} ${cy-from*span} V${cy-to*span}`;
-        return Array.from(seg.querySelectorAll("path")).every(path=>path.getAttribute("d")===expected)&&owners.every(id=>groups.some(g=>g.id===id&&(axis==="x"?g.y:g.x)===fixed&&Math.min(0,axis==="x"?g.x:g.y)<=from&&Math.max(0,axis==="x"?g.x:g.y)>=to));
-      });
-    });assert.ok(result,"Konturen bleiben exakt an den gewählten Werten");
+      const segments=Array.from(el.querySelectorAll("[data-value-segment]")).map(seg=>({seg,axis:seg.getAttribute("data-value-axis-direction"),fixed:Number(seg.getAttribute("data-value-fixed")),from:Number(seg.getAttribute("data-value-from")),to:Number(seg.getAttribute("data-value-to")),owners:seg.getAttribute("data-value-members").split(" ")}));
+      const problems=[];
+      for(const {seg,axis,fixed,from,to,owners} of segments){
+        const a=axis==="x"?[cx+from*span,cy-fixed*span]:[cx+fixed*span,cy-from*span],b=axis==="x"?[cx+to*span,cy-fixed*span]:[cx+fixed*span,cy-to*span];
+        const expected=axis==="x"?`M${a[0]} ${a[1]} H${b[0]}`:`M${a[0]} ${a[1]} V${b[1]}`;
+        for(const path of seg.querySelectorAll("path")){
+          const len=path.getTotalLength(),p=path.getPointAtLength(0),q=path.getPointAtLength(len);
+          const endpointOK=Math.hypot(p.x-a[0],p.y-a[1])<.005&&Math.hypot(q.x-b[0],q.y-b[1])<.005;
+          if(path.getAttribute("d")!==expected||!endpointOK)problems.push({axis,fixed,from,to,expected,actual:path.getAttribute("d"),endpointOK});
+        }
+        if(!owners.every(id=>groups.some(g=>g.id===id&&(axis==="x"?g.y:g.x)===fixed&&Math.min(0,axis==="x"?g.x:g.y)<=from&&Math.max(0,axis==="x"?g.x:g.y)>=to)))problems.push({axis,fixed,from,to,owners,error:"falsche Zuordnung"});
+      }
+      // A group's two intervals must also be complete; no missing portions
+      // may pass merely because the remaining SVG paths are correct.
+      for(const g of groups)for(const axis of ["x","y"]){
+        const spans=segments.filter(s=>s.axis===axis&&s.owners.includes(g.id)).sort((a,b)=>a.from-b.from);
+        const lo=Math.min(0,g[axis]),hi=Math.max(0,g[axis]);
+        let cursor=lo;
+        for(const s of spans){if(s.from!==cursor)problems.push({id:g.id,axis,cursor,from:s.from});cursor=s.to;}
+        if(cursor!==hi)problems.push({id:g.id,axis,cursor,hi});
+      }
+      return problems;
+    });assert.deepEqual(result,[],"Konturen bleiben exakt und vollständig an den gewählten Werten");
   }
   await position(1).waitFor({state:"attached"});
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
