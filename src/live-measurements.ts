@@ -26,6 +26,9 @@ function knownUnit(label:string|undefined){
   if(!label)return "";
   const s=canonical(label);
   if(units.has(s)&&s)return s;
+  const tail=label.trim().match(/(?:\(([^()]+)\)|\[([^\[\]]+)\])$/u);
+  const explicit=canonical(tail?.[1]??tail?.[2]??"");
+  if(explicit&&units.has(explicit))return explicit;
   return canonical(unitOf(label));
 }
 export function usesNumericX(c:Chart){

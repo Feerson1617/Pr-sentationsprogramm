@@ -1782,3 +1782,31 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .relation-extend svg{width:calc(22 * var(--screen-pixel,1px));height:calc(22 * var(--screen-pixel,1px));padding:calc(3 * var(--screen-pixel,1px));box-sizing:border-box;border-radius:6px;color:#365542;background:#fff;border:1px solid #527862}
 .relation-extend:hover,.relation-extend:focus-visible{background:transparent}
 @media print{.relation-extend{display:none!important}}
+
+/* Live is deliberately an insert palette, never an object inspector. */
+.live-insert-panel{position:absolute;z-index:5;right:0;bottom:60px;width:218px;max-width:45vw;max-height:min(56dvh,calc(100% - 65px));overflow:auto;overscroll-behavior:contain;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px 0 0 8px;box-shadow:var(--shadow)}
+.live-insert-panel .panel-title{min-height:44px;padding:0 12px}
+.live-insert-panel .insert-tools{padding:0 9px 10px}
+@media (max-width:620px){.live-insert-panel{width:218px;bottom:110px;max-height:calc(100% - 118px)}}
+.live-timer-settings{display:grid;gap:14px}
+.timer-live-colors{display:flex;flex-wrap:wrap;gap:8px}
+.timer-live-colors button,.timer-custom-color{width:42px;height:42px;min-width:42px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;overflow:hidden;padding:0}
+.timer-live-colors button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.timer-custom-color input{width:42px;height:42px;padding:0;border:0;cursor:pointer}
+.modal:has(.live-measurements){width:min(720px,94vw);max-width:94vw}
+.live-measurements{display:grid;gap:12px}
+.measurement-help{font-size:13px;margin:0}
+.reading-wheels{border:1px solid var(--line);padding:10px;border-radius:9px;min-width:0;display:grid;gap:6px}
+.wheel-row{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap}
+.measurement-wheel{width:39px;min-width:32px;display:grid;gap:2px;text-align:center;touch-action:none}
+.measurement-wheel button{width:100%;height:34px;min-height:34px;border:1px solid var(--line);border-radius:7px;display:grid;place-items:center;background:var(--panel);padding:0;touch-action:none}
+.measurement-wheel button svg{width:17px;height:17px}
+.measurement-wheel .wheel-center{height:48px;min-height:44px;font-size:25px;font-weight:650;font-variant-numeric:tabular-nums;background:var(--soft);cursor:ns-resize}
+.measurement-unit{width:72px;min-width:54px}
+.measurement-unit .wheel-center{font-size:18px}
+.wheel-position{display:flex;align-items:center;gap:3px}
+.wheel-comma{font-weight:700;font-size:25px;align-self:center}
+.wheel-caption,.measurement-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.wheel-caption>span{font-size:17px;font-weight:600}
+.measurement-summary{padding:8px 10px;background:var(--soft);border-radius:8px}
+.live-measurements p[role="status"]{font-size:13px;margin:0;color:var(--ink)}

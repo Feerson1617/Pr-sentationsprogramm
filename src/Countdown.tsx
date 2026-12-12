@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pause, Play, RotateCcw, Plus, Minus } from "lucide-react";
+import { Pause, Play, RotateCcw, Plus, Minus, Clock3 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { type Item, type Clock, remaining, formatTime } from "./model";
 import { Modal } from "./ui";
@@ -100,7 +100,7 @@ export function Countdown({
   const caption=timerCaption(it.timerName,it.w,it.h);
   const ratio = height > 0 ? width / height : it.w / (it.h*(1-(caption?.fraction??0)));
   const wide = ratio >= 1.55 && (!operate || (width >= 225 && height >= 152));
-  const compact = !!operate && (width < 104 || height < 135);
+  const compact = !!operate && (width < (wide?104:140) || height < 135);
   const seconds = Math.ceil(left / 1000),
     time = formatTime(left),
     c = 2 * Math.PI * 85;
@@ -134,7 +134,7 @@ export function Countdown({
       ))}
     </div>
   );
-  const transport = () =>
+  const transport = (inDialog=false) =>
     operate && (
       <div className="timer-transport">
         <button
@@ -145,6 +145,7 @@ export function Countdown({
         >
           {running ? <Pause /> : <Play />}
         </button>
+        {!wide&&!inDialog&&<button title="Zeit einstellen" aria-label="Zeit einstellen" onClick={()=>expand(true)}><Clock3/></button>}
         <button
           aria-label="Zurücksetzen"
           title="Zurücksetzen"
@@ -259,7 +260,7 @@ export function Countdown({
             <div className="timer-dialog">
               {caption&&<strong className="timer-dialog-name">{caption.value}</strong>}
               {buttons(true)}
-              {transport()}
+              {transport(true)}
             </div>
           </Modal>,
           document.body,

@@ -49,7 +49,11 @@ import {
   applyFormat,
 } from "./slide-transfer";
 import { slidePoint, bounds } from "./geometry";
-import { coordinateBoard, timeBoard, relationBoard } from "./board-generators";
+import { coordinateBoard, timeBoard, relationBoard, extendRelation, relationCard } from "./board-generators";
+import {LiveTimerSettings} from "./LiveTimerSettings";
+import {LiveMeasurements} from "./LiveMeasurements";
+import {appendMeasurement,type Measurement} from "./live-measurements";
+import {EyeOff} from "lucide-react";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
 import { Pencil, MonitorOff } from "lucide-react";
@@ -451,7 +455,7 @@ export function App({ initial }: { initial: Workspace }) {
     m.addEventListener("change", cb);
     return () => m.removeEventListener("change", cb);
   }, []);
-  const showProps = liveMode ? tools : (props ?? !tablet);
+  const showProps = !liveMode && (props ?? !tablet);
   const [context, setContext] = useState<{
     type: "item" | "slide";
     slideId?: string;
@@ -568,7 +572,7 @@ export function App({ initial }: { initial: Workspace }) {
     const obj=stackItems(doc,doc.slides[target]).find(i=>i.id===finding.itemId);
     go(target);
     if(obj&&!obj.hidden&&(!live||(!concealed(obj,new Set(st.uncovered))&&shownAt(obj,0)))){
-      if(live){setPanning(false);panDrag.current=null;setPalette(false);setBoardTool("select");setTools(true);}
+      if(live){setPanning(false);panDrag.current=null;setPalette(false);setBoardTool("select");}
       else setProps(true);
       st.selectIds([obj.id]);
     }
@@ -1538,7 +1542,48 @@ export function App({ initial }: { initial: Workspace }) {
   const [panel, setPanel] = useState<{ id: string; field?: string } | null>(
     null,
   );
+  const [timerSettingsId,setTimerSettingsId]=useState<string|null>(null);
+  const [measurementId,setMeasurementId]=useState<string|null>(null);
+  const visibleLiveItem=(id:string|null)=>liveMode&&id?st.stack.find(obj=>obj.id===id&&!obj.locked&&shownAt(obj,step)&&!concealed(obj,new Set(st.uncovered))):undefined;
+  const timerSettings=visibleLiveItem(timerSettingsId),measurementItem=visibleLiveItem(measurementId);
+  function openMeasurements(id:string){
+    setContext(null);setPanel(null);setMeasurementId(id);
+  }
+  function saveTimerSettings(id:string,patch:Partial<Item>){
+    st.change(d=>{
+      const obj=stackItems(d,d.slides[index]).find(i=>i.id===id&&i.kind==="timer"&&!i.locked);
+      if(!obj)throw Error("Timer ist nicht mehr verfügbar.");
+      Object.assign(obj,patch);
+    });
+    if(patch.sound)st.prepareTimerSound();
+    setTimerSettingsId(null);
+  }
+  function addLiveMeasurement(id:string,input:Measurement){
+    let result:string[]|undefined;
+    st.change(d=>{
+      if(!stackItems(d,d.slides[index]).some(i=>i.id===id))throw Error("Diagramm ist nicht mehr auf dieser Folie verfügbar.");
+      result=appendMeasurement(d,id,input);
+    });
+    if(!result)throw Error("Messwert wurde nicht übernommen.");
+    return result;
+  }
+  function addRelationCard(id:string){
+    try{
+      let added:string|undefined;
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id);
+        if(!target)throw Error("Zielfolie nicht mehr verfügbar.");
+        const stack=stackItems(d,target),source=stack.find(i=>i.id===id);
+        if(!source||!relationCard(source,stack)||(liveMode&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step))))
+          throw Error("Diese Karte kann nicht erweitert werden.");
+        const pair=extendRelation(d,stack,source);
+        target.items.push(...pair);added=pair[1].id;
+      });
+      if(added){setContext(null);st.selectIds([added]);}
+    }catch(error){report(error);}
+  }
   useEffect(() => {
+    setTimerSettingsId(null);setMeasurementId(null);
     setPanel(null);
     setPicker(null);
     setMapping(null);
@@ -1658,7 +1703,10 @@ export function App({ initial }: { initial: Workspace }) {
     setCell(null);
     st.selectIds([picker?.editId ?? obj.id]);
     if (picker?.editId) setPanel({ id: picker.editId });
-    if (!srcId) setPanel({ id: obj.id });
+    if (!srcId) {
+      if(liveMode)openMeasurements(obj.id);
+      else setPanel({ id: obj.id });
+    }
   }
   function chooseChart(type: ChartType) {
     if (!picker?.table?.table) {
@@ -2395,7 +2443,8 @@ export function App({ initial }: { initial: Workspace }) {
                             }
                           : undefined
                       }
-                      onChartEdit={(id, field) => setPanel({ id, field })}
+                      onChartEdit={(id, field) => liveMode&&!field?openMeasurements(id):setPanel({id,field})}
+                      extendRelationNode={!liveMode||liveObjects?addRelationCard:undefined}
                       tableControls={tableControls}
                       uncovered={liveMode ? st.uncovered : undefined}
                       uncover={
@@ -2516,7 +2565,13 @@ export function App({ initial }: { initial: Workspace }) {
               </label>
             )}
           </main>
-          {showProps && (!liveMode || tools) && (
+          {liveMode&&tools&&(
+            <aside className="live-insert-panel" aria-label="Einfügen">
+              <div className="panel-title"><span>Einfügen</span><IconButton title="Einfügepalette schließen" onClick={reveal}><PanelRightClose/></IconButton></div>
+              {toolBar}
+            </aside>
+          )}
+          {showProps && (
             <Inspector
               editChart={() => it?.chart && setPanel({ id: it.id })}
               design={doc.design}
@@ -2676,13 +2731,20 @@ export function App({ initial }: { initial: Workspace }) {
           >
             {context.quick && it ? (
               <>
-                <button className="quick-props" onClick={() => {
-                  setTools(true);
-                  setContext(null);
-                }}>
-                  <PanelRightOpen aria-hidden />
-                  Eigenschaften
-                </button>
+                {selected.length===1&&it.kind==="timer"?(
+                  <button className="quick-props" disabled={it.locked} onClick={()=>{setTimerSettingsId(it.id);setContext(null);}}>
+                    <Timer aria-hidden/>Timer einstellen
+                  </button>
+                ):selected.length===1&&it.chart?(
+                  <button className="quick-props" disabled={it.locked} onClick={()=>openMeasurements(it.id)}>
+                    <ChartLine aria-hidden/>Messwert hinzufügen
+                  </button>
+                ):(
+                  <button className="quick-props" disabled={st.stack.some(obj=>selected.includes(obj.id)&&obj.locked)}
+                    onClick={()=>{st.patch({cover:true});setContext(null);}}>
+                    <EyeOff aria-hidden/>{it.cover?"Erneut verdecken":"Zu Beginn verdecken"}
+                  </button>
+                )}
                 <button className="quick-copy" onClick={() => contextAction("duplicate")}>
                   <Copy aria-hidden />
                   Duplizieren
@@ -2754,6 +2816,17 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
                     {it.kind==="table"&&it.table&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
                       <button onClick={()=>{setContext(null);setStatsSource(structuredClone(it.table!));}}>Messwerte auswerten</button>}
+                    {liveMode&&selected.length===1&&it.kind==="timer"&&!it.locked&&
+                      <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
+                    {liveMode&&it.chart&&!it.locked&&
+                      <button onClick={()=>openMeasurements(it.id)}>Messwert hinzufügen</button>}
+                    {liveMode&&selected.length===1&&(it.kind==="app"||it.kind==="video")&&<>
+                      <button onClick={()=>{setMaxApp(maxApp===it.id?"":it.id);setContext(null);}}>{maxApp===it.id?"Größe wiederherstellen":"Maximieren"}</button>
+                      {it.kind==="app"&&<button onClick={()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));setContext(null);}}>Neu starten · Freigaben widerrufen</button>}
+                    </>}
+                    {liveMode&&st.stack.some(i=>selected.includes(i.id)&&i.cover)&&
+                      <button disabled={st.stack.some(i=>selected.includes(i.id)&&i.locked)} onClick={()=>{st.patch({cover:false});setContext(null);}}>Abdeckung entfernen</button>}
+                    {liveMode&&<button disabled={st.stack.some(i=>selected.includes(i.id)&&i.locked)} onClick={()=>{st.patch({cover:true});setContext(null);}}>Zu Beginn verdecken</button>}
                     {it.chart && !it.locked && (
                       <>
                         <button
@@ -3175,6 +3248,12 @@ export function App({ initial }: { initial: Workspace }) {
             }
           />
         )}
+        {timerSettings?.kind==="timer"&&<LiveTimerSettings key={timerSettings.id} it={timerSettings} close={()=>setTimerSettingsId(null)} save={patch=>{
+          try{saveTimerSettings(timerSettings.id,patch);}catch(e){setTimerSettingsId(null);report(e);}
+        }}/>}
+        {measurementItem?.chart&&<LiveMeasurements key={measurementItem.id} doc={doc} it={measurementItem}
+          close={()=>setMeasurementId(null)} add={input=>addLiveMeasurement(measurementItem.id,input)}
+          details={()=>{setMeasurementId(null);setPanel({id:measurementItem.id});}}/>}
         {qualityReview&&<QualityReview review={qualityReview} doc={doc} close={closeQualityReview} jump={jumpToFinding}/>}
         {statsSource&&<StatisticsDialog table={statsSource} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
         {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}

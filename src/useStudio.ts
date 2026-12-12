@@ -650,13 +650,16 @@ export function useStudio(initial: Workspace) {
     change((d) => d.slides.splice(index + 1, 0, v));
     go(index + 1);
   }
+  function prepareTimerSound(){
+    try{
+      audio.current??=new AudioContext();
+      void audio.current.resume().catch(()=>{});
+    }catch{/* Timer remains functional if system audio is unavailable. */}
+  }
   function timer(id: string, op: TimerOp, delta?: number) {
     const obj = doc.slides.flatMap((s) => s.items).find((i) => i.id === id);
     if (!obj) return;
-    if (obj.sound) {
-      audio.current ??= new AudioContext();
-      void audio.current.resume();
-    }
+    if (obj.sound) prepareTimerSound();
     const run = (c: Record<string, Clock>) => ({
       ...c,
       [id]: clockAction(c[id], obj.seconds ?? 300, Date.now(), op, delta),
@@ -747,5 +750,6 @@ export function useStudio(initial: Workspace) {
     move,
     newSlide,
     timer,
+    prepareTimerSound,
   };
 }
