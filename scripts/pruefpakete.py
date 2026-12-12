@@ -46,6 +46,16 @@ for kind in args.pakete:
             shutil.copytree(args.nachweise,stage/"Nachweise")
             for doc in ["Pruefbericht","Soll-Ist-Matrix","Schriften-und-PDF","Speicherung","SCORM","Architektur","HTML-Anwendungen","Entwicklungsstand","Mobilgeraete","Lokale-Entwicklung","Bedienung","Kamera-Erprobung"]:
                 shutil.copyfile(root/"docs"/(doc+".md"),stage/(doc+".md"))
+        if kind == "entwicklung":
+            hashes = []
+            for entry in sorted(stage.rglob("*")):
+                if entry.is_file() and not entry.is_symlink():
+                    digest = hashlib.sha256()
+                    with entry.open("rb") as stream:
+                        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                            digest.update(chunk)
+                    hashes.append(f"{digest.hexdigest()}  {entry.relative_to(stage).as_posix()}")
+            (stage/"SHA256SUMS").write_text("\n".join(hashes)+"\n", encoding="utf-8")
         archive=Path(work)/(name+".zip")
         subprocess.run(["zip","-q","-r","-y","-9",str(archive),name],cwd=work,check=True)
         with zipfile.ZipFile(archive) as check:

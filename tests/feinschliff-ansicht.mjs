@@ -153,6 +153,7 @@ export async function inspectDerived({
     "Auswertung entkoppeln (Momentaufnahme)",
     await itemMenu("auswertung"),
   ).click();
+  await btn("Momentaufnahme erstellen",dlg("Auswertung entkoppeln?")).click();
   await btn("Messwert hinzufügen", await itemMenu("statdiagramm")).click();
   assert.ok((await dialog.getByRole("spinbutton").count()) > 0);
   await btn("Fertig", dialog).click();
