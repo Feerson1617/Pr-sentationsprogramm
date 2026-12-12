@@ -928,11 +928,11 @@ export function App({ initial }: { initial: Workspace }) {
           ],(liveMode ? "Arbeitsblatt" : file.name)+" · "+pdf.numPages+" Seiten");
           if(!answer)return;
           check();
-          result=await worksheetPDFResources(pdf,file.name,answer.pages,doc,answer.as==="text"?"text":"tiles",check);
+          result=await worksheetPDFResources(pdf,liveMode?"Arbeitsblatt":file.name,answer.pages,doc,answer.as==="text"?"text":"tiles",check);
         }finally{await pdf.destroy()}
       }else{
         const {src}=await imageResource(file,doc);
-        check();result=await worksheetImageResources(src,file.name,doc);
+        check();result=await worksheetImageResources(src,liveMode?"Arbeitsblatt":file.name,doc);
       }
       check();
       if(!result)return;
@@ -1945,7 +1945,7 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([img.id]);
       await collection.update("use", { id: pic.id });
     } catch (e) {
-      reportImport(e);
+      reportImport(e,"Bild aus der Sammlung konnte nicht geöffnet werden.");
     }
   }
   function frozenSelection(id:string){
@@ -2167,7 +2167,7 @@ export function App({ initial }: { initial: Workspace }) {
           doc={doc}
           store={collection}
           insert={(i) => void insertPicture(i)}
-          report={report}
+          report={e=>reportImport(e,"Bildersammlung konnte nicht aktualisiert werden.")}
         />
       )}
 </>);
@@ -2323,7 +2323,7 @@ export function App({ initial }: { initial: Workspace }) {
         </details>
       </details>
       <details className="live-tool-group" data-insert-group="board"><summary>Tafelbausteine</summary><div className="insert-tools">{insert_board}{!liveMode&&insert_draw}</div></details>
-      {!pilotMode()&&<details className="live-tool-group" data-insert-group="media"><summary>Kamera und Medien</summary><div className="insert-tools">{insert_camera}{insert_media}</div></details>}
+      {(!pilotMode()||window.folioDesktop?.apps)&&<details className="live-tool-group" data-insert-group="media"><summary>Kamera und Medien</summary><div className="insert-tools">{insert_camera}{insert_media}</div></details>}
       {window.folioDesktop?.apps?.builtin&&<details className="live-tool-group" data-insert-group="class"><summary>Klassenorganisation</summary><div className="insert-tools"><button className="tool" title="Sozialform einfügen" onClick={()=>void insertTeachingWidget("sozialform")}><Type/><span>Sozialform</span></button><button className="tool" title="Namens- und Gruppenauswahl einfügen" onClick={()=>void insertTeachingWidget("gruppen")}><Shapes/><span>Gruppen</span></button></div></details>}
       {(window.folioDesktop?.apps||window.folioDesktop?.generateQR)&&<div className="insert-tools">{insert_app}{insert_qr}</div>}
     </>

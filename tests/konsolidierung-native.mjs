@@ -462,10 +462,7 @@ async function camera() {
 async function interruptions() {
   await live();
   await action("Werkzeuge einblenden");
-  const input = p
-    .locator('input[accept*=".heif"][multiple]')
-    .filter({ visible: false })
-    .last();
+  const input = p.getByLabel("Materialdateien einfügen",{exact:true});
   const blob = await p.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = 80;
@@ -589,7 +586,56 @@ async function board() {
   await action("Rückgängig");
   await exit("Änderungen verwerfen");
 }
+async function preparedPhases() {
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,800));
+  await title("Weitere Zeitwerkzeuge").click();
+  await btn("Arbeitsphasen").click();
+  const prepare=btn("Arbeitsphasen vorbereiten");
+  await prepare.waitFor();
+  await prepare.click();
+  const form=dlg("Arbeitsphasen vorbereiten");
+  await form.getByLabel("Name Phase 1",{exact:true}).fill("Messwerte erfassen");
+  await form.getByLabel("Dauer Phase 1",{exact:true}).fill("7");
+  await form.getByLabel("Sozialform Phase 1",{exact:true}).selectOption("Partnerarbeit");
+  await form.getByLabel("Name Phase 2",{exact:true}).fill("Ergebnisse sichern");
+  await form.getByLabel("Dauer Phase 2",{exact:true}).fill("4");
+  await form.getByLabel("Sozialform Phase 2",{exact:true}).selectOption("Plenum");
+  await btn("Phase 3 entfernen",form).click();
+  await form.getByLabel("Eigene Phasenfarbe",{exact:true}).fill("#245bb0");
+  assert.match(await form.innerText(),/11 min/);
+  await shot("Arbeitsphasen-Vorbereitung");
+  await btn("Plan übernehmen",form).click();
+  const saved=await lesson(),widget=saved.slides[0].items.find(i=>i.app?.entry==="arbeitsphasen.html");
+  assert.deepEqual(widget.phasePlan,{version:1,phases:[{name:"Messwerte erfassen",minutes:7,form:"Partnerarbeit"},{name:"Ergebnisse sichern",minutes:4,form:"Plenum"}],color:"#245bb0",sound:false});
+  assert.equal(Object.keys(widget.phasePlan).length,4);
+  if(recording){await p.screencast.stop();recording=false;}
+  await app.close();await start();
+  await live();
+  const iframe=p.locator('iframe[title="Arbeitsphasen"]'),frame=p.frameLocator('iframe[title="Arbeitsphasen"]');
+  await iframe.waitFor();
+  assert.match(await iframe.getAttribute("src"),/^folio-app:\/\/[^/]+\/arbeitsphasen\.html#folio-phase=/);
+  await frame.locator("#p0").waitFor();
+  assert.equal(await frame.locator("#p0").inputValue(),"Messwerte erfassen");
+  assert.equal(await frame.locator("#m0").inputValue(),"7");
+  assert.equal(await frame.locator("#form0").inputValue(),"Partnerarbeit");
+  assert.equal(await frame.locator("#accent").inputValue(),"#245bb0");
+  assert.equal(await frame.locator("#time").innerText(),"00:00");
+  await shot("Arbeitsphasen-Bereit");
+  await framePress(p,btn("Start",frame));
+  await frame.getByText(/Messwerte erfassen · Partnerarbeit/).waitFor();
+  await action("Nächste Folie");await action("Vorherige Folie");
+  await btn("Pause",frame).waitFor();
+  await framePress(p,btn("Pause",frame));
+  await shot("Arbeitsphasen-Live");
+  await exit();
+  assert.deepEqual((await lesson()).slides[0].items.find(i=>i.id===widget.id).phasePlan,widget.phasePlan);
+  await live();
+  await btn("Start",frame).waitFor();
+  assert.equal(await frame.locator("#time").innerText(),"00:00");
+  await exit();
+}
 const scenarios = {
+  VorbereitetePhasen: preparedPhases,
   Biologie: biology,
   Sichtbarkeit: visibility,
   Geographie: geography,

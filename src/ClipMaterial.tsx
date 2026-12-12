@@ -36,7 +36,7 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
       const lines=await api(await blob.arrayBuffer());
       if(!alive.current)return;
       setText(lines.join("\n"));if(!lines.length)setError("Kein Text erkannt. Bildqualität und Ausschnitt prüfen.");
-    }catch(e){if(alive.current)setError(e instanceof Error?e.message:String(e));}
+    }catch{if(alive.current)setError("Text konnte nicht lokal erkannt werden. Bitte Bildqualität und Ausschnitt prüfen.");}
     finally{if(alive.current){working.current=false;setBusy(false);}}
   }
   return <Modal title="Ausschnitt und Texterkennung" close={close} wide>

@@ -18,8 +18,10 @@ export function validPhasePlan(value:unknown):value is PhasePlan{
     p.name.length>0&&p.name===normalizePhaseName(p.name)&&typeof p.minutes==="number"&&Number.isInteger(p.minutes)&&
     p.minutes>=1&&p.minutes<=180&&phaseForms.includes(p.form as PhaseForm));
 }
-declare const __FOLIO_CLOCK_REVISIONS__:string[];
-const currentPhaseRevision=()=>typeof __FOLIO_CLOCK_REVISIONS__==="undefined"?undefined:__FOLIO_CLOCK_REVISIONS__[1];
+// Content hash of the manifest for the first widget that understands plans.
+// Keep this revision readable when a newer widget is shipped.
+export const preparedPhaseRevision="9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024";
+const currentPhaseRevision=()=>preparedPhaseRevision;
 /** Configuration is allowed only for a content-addressed bundled phase widget.
  * Add future compatible revisions explicitly; never rely on app title or filename alone. */
 export function supportsPreparedPhases(ref:AppRef|undefined,revision=currentPhaseRevision()):boolean{

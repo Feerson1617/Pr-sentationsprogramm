@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFile} from "node:fs/promises";
+import {preparedPhaseRevision} from "../src/phase-plan";
 import {defaultPhasePlan,normalizePhaseName,validPhasePlan,supportsPreparedPhases,preparedPhaseUrl,legacyPhaseWidget} from "../src/phase-plan";
 import {blank,item,copyItems,startLive,endLive,type Workspace} from "../src/model";
 const revision="a".repeat(64),ref={id:"app",rev:revision,entry:"arbeitsphasen.html",name:"Arbeitsphasen"};
@@ -29,4 +32,12 @@ test("Prepared phase configuration survives copying and lesson persistence indep
   const live=startLive(w,0);live.live!.doc.slides[0].items.push(item("app",{app:ref,phasePlan:defaultPhasePlan(),temporary:true}));
   const saved=endLive(live,"apply").entries[0].doc;
   assert.equal(saved.slides[0].items.length,1);assert.deepEqual(saved.slides[0].items[0].phasePlan,phase.phasePlan);
+});
+
+test("Bundled phase plan protocol is pinned to the tested manifest",async()=>{
+  const entry="arbeitsphasen.html",hash=(value:string|Buffer)=>createHash("sha256").update(value).digest("hex");
+  const content=await readFile(new URL("../public/unterricht/"+entry,import.meta.url));
+  assert.equal(hash(JSON.stringify({version:1,files:[[entry,hash(content)]]})),preparedPhaseRevision);
+  assert.ok(supportsPreparedPhases({...ref,rev:preparedPhaseRevision}));
+  assert.ok(preparedPhaseUrl(url,{...ref,rev:preparedPhaseRevision},defaultPhasePlan())?.includes("#folio-phase="));
 });

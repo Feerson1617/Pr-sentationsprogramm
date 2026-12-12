@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: folio-revision-check
+  group: folio-revision-check-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:

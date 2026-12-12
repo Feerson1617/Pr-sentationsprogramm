@@ -347,6 +347,9 @@ const clockRevisions = new Set([
   // Codex-tested revisions from 119db317 remain active across slides.
   "3b5cbbe868f9dbf532148fffe233cdaad153e15b50980beec7bc2495fda873d0",
   "276cea9612e28a8f77c251672138536e1db943c28eaa9fa07e732da2a397d793",
+  // Feinschliff: preserve time state for already embedded prepared widgets.
+  "9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024",
+  "ad87309ceb0dc804bf00c2a7ee1725c180e803d98d124c77b24cf98f14947069",
 ]);
 export function SlideSurface({
   doc,
