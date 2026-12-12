@@ -1,4 +1,5 @@
 import { remapChart, syncCharts } from "./chart";
+import {remapValueLegend} from "./value-square";
 import { remapStatistics, syncStatistics } from "./statistics";
 import { remapEnds, syncLines } from "./connectors";
 import { bounds, fitsMinimum, constrainGeometry } from "./geometry";
@@ -159,6 +160,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
       if (it.pdfAsset) it.pdfAsset = media.get(it.pdfAsset);
       remapChart(it, items);
       remapStatistics(it, items);
+      remapValueLegend(it,items);
       remapEnds(it, items);
       if (it.targetIds) {
         const [a, b] = it.targetIds.map((id) => items.get(id));
@@ -224,6 +226,7 @@ export function makeTemplate(
   return fresh;
 }
 const styleFields = {
+  valueSquare:["font","opacity"],valueLegend:["font","opacity"],
   chart: ["font", "color", "opacity"],
   table: [
     "font",

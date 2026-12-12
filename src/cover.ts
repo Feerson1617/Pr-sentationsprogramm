@@ -36,7 +36,7 @@ export function hiddenDataSources(doc: Doc, slide: Slide, uncovered: ReadonlySet
     for (const it of owner.items) {
       const currentStep = it.global || owner.id === slide.id ? step : 0;
       if (!shownAt(it, currentStep) || concealed(it, uncovered)) hidden.add(it.id);
-      const source = it.statisticsSource?.table ?? it.chart?.source?.table;
+      const source = it.statisticsSource?.table ?? it.chart?.source?.table ?? it.valueSource;
       if (source) {
         if(!known.has(source))hidden.add(source);
         const ids = dependents.get(source) ?? [];

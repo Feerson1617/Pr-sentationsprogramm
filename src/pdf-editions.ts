@@ -8,7 +8,7 @@ export function studentPDF(doc:Doc):Doc{
   const all=doc.slides.flatMap(s=>s.items);
   const known=new Set(all.map(it=>it.id));
   for(const it of all){
-    const source=it.chart?.source?.table??it.statisticsSource?.table;
+    const source=it.chart?.source?.table??it.statisticsSource?.table??it.valueSource;
     if((source&&!known.has(source))||it.chart?.sourceMissing)blocked.add(it.id);
   }
   let changed=true;
@@ -17,7 +17,7 @@ export function studentPDF(doc:Doc):Doc{
     for(const it of all){
       if(blocked.has(it.id))continue;
       if(it.connection?.ends.some(e=>e.target&&blocked.has(e.target))||
-        it.targetIds?.some(id=>blocked.has(id))||(it.chart?.source&&blocked.has(it.chart.source.table))||(it.statisticsSource&&blocked.has(it.statisticsSource.table))){
+        it.targetIds?.some(id=>blocked.has(id))||(it.chart?.source&&blocked.has(it.chart.source.table))||(it.statisticsSource&&blocked.has(it.statisticsSource.table))||(it.valueSource&&blocked.has(it.valueSource))){
         blocked.add(it.id);changed=true;
       }
     }

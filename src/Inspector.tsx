@@ -57,6 +57,7 @@ export const kindNames = {
   audio: "Audio",
   video: "Video",
   ink: "Zeichnung",
+  valueSquare:"Wertequadrat",valueLegend:"Wertequadrat-Legende",
 };
 export const kindIcons = {
   text: Type,
@@ -70,6 +71,7 @@ export const kindIcons = {
   audio: Music,
   video: Film,
   ink: Shapes,
+  valueSquare:ChartColumn,valueLegend:Table2,
 };
 function Swatches({
   value,
@@ -759,6 +761,8 @@ export function Inspector({
                     <button onClick={editChart} disabled={it.locked}>
                       Diagrammdaten bearbeiten
                     </button>
+                  ) : it.kind==="valueSquare"||it.kind==="valueLegend"?(
+                    <p>{it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Farbe und Schraffur bleiben mit dem Wertequadrat verbunden."}</p>
                   ) : it.kind === "app" ? (
                     appControls
                   ) : it.kind === "timer" ? (

@@ -4,6 +4,7 @@ import { liveMark } from "./live-phase";
 import { cleanLinks } from "./slide-transfer";
 import { syncCharts } from "./chart";
 import { syncStatistics } from "./statistics";
+import {includeValueLegends} from "./value-square";
 import { syncLines } from "./connectors";
 import {
   stackItems,
@@ -506,7 +507,7 @@ export function useStudio(initial: Workspace) {
     const ids = new Set(selected),
       arr = stack.filter((i) => ids.has(i.id) && !i.locked);
     if (a === "copy") {
-      const items = clone(stack.filter((i) => ids.has(i.id)));
+      const items = clone(includeValueLegends(stack,ids));
       const media: Record<string, string> = {};
       for (const obj of items)
         for (const key of [obj.asset, obj.pdfAsset])
@@ -520,7 +521,7 @@ export function useStudio(initial: Workspace) {
       const els = copyItems(
         a === "paste"
           ? clipboard.current.items
-          : stack.filter((i) => ids.has(i.id)),
+          : includeValueLegends(stack,ids),
         24,
         used,
         a === "duplicate" || clipboard.current.source === doc.id,
@@ -568,8 +569,9 @@ export function useStudio(initial: Workspace) {
     if (a === "delete") {
       change((d) => {
         for (const sl of d.slides) {
-          sl.items = sl.items.filter((i) => !movable.has(i.id));
-          sl.order = sl.order?.filter((id) => !movable.has(id));
+          const removed=new Set(sl.items.filter(i=>i.kind==="valueLegend"&&i.valueSource&&movable.has(i.valueSource)&&!i.locked).map(i=>i.id));
+          sl.items = sl.items.filter((i) => !movable.has(i.id)&&!removed.has(i.id));
+          sl.order = sl.order?.filter((id) => !movable.has(id)&&!removed.has(id));
         }
       });
       clear();

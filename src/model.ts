@@ -7,6 +7,7 @@ import { remapStatistics, type StatisticsSource } from "./statistics";
 import { limitTranslation } from "./geometry";
 import type { AppRef } from "./app-types";
 import type { PhasePlan } from "./phase-plan";
+import {emptyValueSquare,remapValueLegend,type ValueSquare} from "./value-square";
 import type { Ink } from "./board";
 export type Mode = "editor" | "live";
 export type Kind =
@@ -20,7 +21,9 @@ export type Kind =
   | "audio"
   | "video"
   | "chart"
-  | "table";
+  | "table"
+  | "valueSquare"
+  | "valueLegend";
 export type Shape =
   "rect" | "round" | "ellipse" | "triangle" | "line" | "arrow";
 export interface Item {
@@ -45,6 +48,8 @@ export interface Item {
   chart?: Chart;
   table?: TableData;
   statisticsSource?: StatisticsSource;
+  valueSquare?:ValueSquare;
+  valueSource?:string;
   temporary?: boolean;
   proportional?: boolean;
   appViewport?: { w: number; h: number };
@@ -156,6 +161,8 @@ export function item(kind: Kind, props: Partial<Item> = {}): Item {
     fill: "transparent",
   };
   const spec: Partial<Item> =
+    kind === "valueSquare"?{w:760,h:610,font:fonts[0],valueSquare:emptyValueSquare()}:
+    kind === "valueLegend"?{w:260,h:84,font:fonts[0]}:
     kind === "chart"
       ? { w: 520, h: 320, font: fonts[0], chart: emptyChart("line") }
       : kind === "table"
@@ -249,6 +256,7 @@ export function copyItems(
     if (!keepExternalTargets) delete copy.link;
     remapChart(copy, ids, keepExternalTargets);
     remapStatistics(copy, ids, keepExternalTargets);
+    remapValueLegend(copy,ids,keepExternalTargets);
     remapEnds(copy, ids, keepExternalTargets);
     if (copy.targetIds) {
       const [a, b] = copy.targetIds.map(
