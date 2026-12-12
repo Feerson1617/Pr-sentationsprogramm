@@ -1,5 +1,5 @@
 import { Floating } from "./Floating";
-import { useState, type ReactNode } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import {
   FolderOpen,
   FolderPlus,
@@ -34,6 +34,7 @@ export type LibraryLocation = {folder: string; search: string; view: "all" | "st
 interface Props {
   pictures: ReactNode;
   location?: LibraryLocation;
+  remember?: (location:LibraryLocation)=>void;
   templates: () => void;
   applications: () => void;
   external: boolean;
@@ -47,7 +48,7 @@ interface Props {
   error: (e: unknown) => void;
 }
 export function Library({
-  pictures, location: initial,
+  pictures, location: initial, remember,
   w,
   update,
   close,
@@ -75,6 +76,7 @@ export function Library({
     }
   }
   const current = w.folders.find((f) => f.id === folder);
+  useEffect(()=>{if(folder&&!current){location("");return;}remember?.({folder,search,view});},[folder,!!current,search,view,remember]);
   const pathName = (f: Folder): string => {
     const parent = w.folders.find((p) => p.id === f.parent);
     return (parent ? pathName(parent) + " / " : "") + f.name;

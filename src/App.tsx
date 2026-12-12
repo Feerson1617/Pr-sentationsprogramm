@@ -119,6 +119,7 @@ import {
 } from "./model";
 import { exportProject, cleanHTML, checkLesson, dataUrl } from "./storage";
 import { SlideSurface } from "./SlideView";
+import { LiveSlidePicker } from "./LiveSlidePicker";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
 import { startupIssues } from "./storage";
@@ -317,7 +318,8 @@ export function App({ initial }: { initial: Workspace }) {
     setLiveZoom(value);setViewRevision(n=>n+1);
   }
   function focusSelection(){
-    const visible=st.stack.filter(i=>selected.includes(i.id)&&!concealed(i,new Set(st.uncovered))&&shownAt(i,step));
+    const suppressed=hiddenDataSources(doc,s,new Set(st.uncovered),step);
+    const visible=st.stack.filter(i=>selected.includes(i.id)&&!concealed(i,new Set(st.uncovered))&&shownAt(i,step)&&!suppressed.has(i.id));
     if(!visible.length)return;
     const b=bounds(visible),k=Math.max(1,Math.min(4,doc.width/(Math.max(1,b.w)*1.15),doc.height/(Math.max(1,b.h)*1.15)));
     zoomLive(k,{x:Math.max(0,Math.min(1,(b.x+b.w/2)/doc.width)),y:Math.max(0,Math.min(1,(b.y+b.h/2)/doc.height))});setMenu("");
@@ -454,6 +456,13 @@ export function App({ initial }: { initial: Workspace }) {
     }
   }, [library]);
   const liveMode = !!live;
+  const [largeBoard,setLargeBoard]=useState(()=>window.matchMedia("(any-pointer:coarse)").matches);
+  const [slidePicker,setSlidePicker]=useState(false);
+  useEffect(()=>{
+    document.body.classList.toggle("folio-board-large",liveMode&&largeBoard);
+    return ()=>{document.body.classList.remove("folio-board-large");};
+  },[liveMode,largeBoard]);
+  useEffect(()=>{if(!liveMode)setSlidePicker(false);},[liveMode]);
   const liveObjects = liveMode && !blackout && !maxApp && !panning && boardTool === "select";
   const [activeValues,setActiveValues]=useState<{board:string;group:number}|undefined>();
   useEffect(()=>setActiveValues(undefined),[doc.id,s.id,liveMode,step]);
@@ -1257,7 +1266,7 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       const movingObject =
-        tools && selected.length > 0 && e.key.startsWith("Arrow");
+        liveObjects && selected.length > 0 && e.key.startsWith("Arrow");
       if (!movingObject && (command === "next" || command === "previous")) {
         e.preventDefault();
         advance(command === "previous" ? -1 : 1);
@@ -1272,6 +1281,10 @@ export function App({ initial }: { initial: Workspace }) {
         k = e.key.toLowerCase();
       if (liveMode && e.key === "Escape") {
         e.preventDefault();
+        if(editing||selected.length){st.clear();return;}
+        if(activeValues){setActiveValues(undefined);return;}
+        if(tools){setTools(false);setMenu("");return;}
+        if(liveZoom>1){zoomLive(1);return;}
         requestExit();
         return;
       }
@@ -2429,7 +2442,7 @@ export function App({ initial }: { initial: Workspace }) {
         />
       )}
       <div
-        className={"studio " + (liveMode ? "live" : "editor")}
+        className={"studio " + (liveMode ? "live" : "editor") + (liveMode&&largeBoard?" board-large":"")}
         data-mode={liveMode ? "live" : "editor"}
       >
         {!liveMode && (
@@ -2700,7 +2713,7 @@ export function App({ initial }: { initial: Workspace }) {
                       }
                       onChartEdit={(id, field) => liveMode&&!field?openMeasurements(id):setPanel({id,field})}
                       extendRelationNode={!liveMode||liveObjects?addRelationCard:undefined}
-                      valueControls={(!liveMode||liveObjects)&&boardTool==="select"&&!blackout&&!maxApp?{active:activeValues,select:(board,group)=>setActiveValues(old=>!group||old?.board===board&&old.group===group?undefined:{board,group}),commit:updateValues}:undefined}
+                      valueControls={(!liveMode||liveObjects)&&boardTool==="select"&&!blackout&&!maxApp?{screenScale:scale,large:liveMode&&largeBoard,active:activeValues,select:(board,group)=>setActiveValues(old=>!group||old?.board===board&&old.group===group?undefined:{board,group}),commit:updateValues}:undefined}
                       tableControls={tableControls}
                       uncovered={liveMode ? st.uncovered : undefined}
                       uncover={
@@ -3344,9 +3357,7 @@ export function App({ initial }: { initial: Workspace }) {
               >
                 <ChevronLeft />
               </IconButton>
-              <span>
-                {index + 1} / {doc.slides.length}
-              </span>
+              <button type="button" className="live-slide-number" title="Zur Folie wechseln" aria-label="Zur Folie wechseln" onClick={()=>{setMenu("");setSlidePicker(true);}}>{index + 1} / {doc.slides.length}</button>
               <IconButton
                 title="Nächste Folie"
                 disabled={
@@ -3365,6 +3376,7 @@ export function App({ initial }: { initial: Workspace }) {
               </IconButton>
               {liveZoom>1&&<><IconButton title="Ansicht verschieben" aria-pressed={panning} active={panning} onClick={togglePan}><Move/></IconButton>
                 <IconButton title="Zur Gesamtansicht" onClick={()=>zoomLive(1)}><Minimize2/></IconButton></>}
+              <IconButton title={largeBoard?"Kompakte Bedienflächen":"Große Bedienflächen"} aria-pressed={largeBoard} active={largeBoard} onClick={()=>setLargeBoard(v=>!v)}><Type/></IconButton>
               <IconButton title="Tafel" active={palette} onClick={toggleBoard}>
                 <Pencil />
               </IconButton>
@@ -3474,6 +3486,7 @@ export function App({ initial }: { initial: Workspace }) {
         {library && !liveMode && (
           <Library
             location={libraryLocation}
+            remember={setLibraryLocation}
             pictures={<PictureShelf doc={doc} store={collection} report={report} insert={pic=>{setLibrary(false);void insertPicture(pic);}}/>}
             templates={() => setTemplates(true)}
             applications={() => setApplications("manage")}
@@ -3542,6 +3555,7 @@ export function App({ initial }: { initial: Workspace }) {
           try{saveTimerSettings(timerSettings.id,patch);}catch(e){setTimerSettingsId(null);report(e);}
         }}/>}
         {phaseSettingsItem&&<PhasePlanDialog key={phaseSettingsItem.id} initial={phaseSettingsItem.phasePlan} close={()=>setPhaseSettingsId(null)} save={plan=>savePhaseSettings(phaseSettingsItem.id,plan)}/>}
+        {liveMode&&slidePicker&&<LiveSlidePicker doc={doc} index={index} close={()=>setSlidePicker(false)} choose={n=>{setSlidePicker(false);go(n);}}/>}
         {measurementItem?.chart&&<LiveMeasurements key={measurementItem.id} doc={doc} it={measurementItem}
           close={()=>setMeasurementId(null)} add={input=>addLiveMeasurement(measurementItem.id,input)}
           details={()=>{setMeasurementId(null);setPanel({id:measurementItem.id});}}/>}

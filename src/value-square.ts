@@ -120,7 +120,10 @@ export function valueControlPositions(w:number,h:number,positions:ValuePosition[
         candidates.push({x:clamp(g.x+dx*distance,w),y:clamp(g.y+dy*distance,h)});
       }
     }
-    const penalty=(c:ValuePoint)=>[...result.values()].reduce((sum,q)=>sum+Math.max(0,2*r+2-Math.hypot(c.x-q.x,c.y-q.y))**2,0);
+    const layout=valueLayout(w,h),hit=Math.min(layout.span*.24,Math.min(w,h)*.078)/2;
+    // Never cover an axis-tap corridor if a free position is available.
+    const axisPenalty=(c:ValuePoint)=>Math.max(0,r+hit-Math.abs(c.x-layout.cx))**2+Math.max(0,r+hit-Math.abs(c.y-layout.cy))**2;
+    const penalty=(c:ValuePoint)=>axisPenalty(c)*8+[...result.values()].reduce((sum,q)=>sum+Math.max(0,2*r+2-Math.hypot(c.x-q.x,c.y-q.y))**2*4,0);
     const chosen=candidates.find(c=>penalty(c)===0)??candidates.sort((a,b)=>penalty(a)-penalty(b))[0];
     result.set(p.id,chosen);
   }

@@ -14,6 +14,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   clip:(src:string)=>void;compare:(sources:[string,string])=>void;
 }){
   const [results,setResults]=useState<Result[]>([]),[focus,setFocus]=useState<string|null>(null);
+  const [projected,setProjected]=useState(false),[zoom,setZoom]=useState(1);
   const [status,setStatus]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[preparing,setPreparing]=useState(false);
   const prepareTicket=useRef(0);
   const input=useRef<HTMLInputElement>(null),alive=useRef(true),epoch=useRef(0),working=useRef(false);
@@ -66,7 +67,24 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   function step(id:string,delta:number){
     update(current.current.map(r=>r.doc.id===id?{...r,page:Math.min(r.doc.slides.length-1,Math.max(0,r.page+delta))}:r));
   }
-  return <Modal title="Schülerergebnisse" close={close} wide>
+  const leaveProjection=()=>{setProjected(false);setZoom(1);};
+  return <Modal title={projected?"Schülerergebnisse · Projektion":"Schülerergebnisse"} close={projected?leaveProjection:close} wide className={projected?"material-presentation":""}>
+    {projected?<>
+      <div className="material-toolbar material-project-controls">
+        <button type="button" onClick={leaveProjection}>Zur Materialauswahl</button>
+        <button type="button" onClick={()=>{setFocus(null);setZoom(1);}} disabled={!focus}>Alle Ergebnisse</button>
+        {results.map(r=><button type="button" key={r.doc.id} aria-pressed={focus===r.doc.id} onClick={()=>{setFocus(r.doc.id);setZoom(1);}}>Ergebnis {r.label}</button>)}
+        {visible.length===1&&<><button type="button" disabled={zoom===1} onClick={()=>setZoom(1)}>Einpassen</button><button type="button" disabled={zoom>=2} onClick={()=>setZoom(z=>Math.min(2,z+.5))}>Vergrößern</button></>}
+      </div>
+      <div className={"material-projection-area"+(visible.length===1?" one":"")}>
+        {visible.map(r=><section key={r.doc.id} className="material-project-page">
+          <header><strong>Ergebnis {r.label}</strong><span>Seite {r.page+1} / {r.doc.slides.length}</span></header>
+          {r.notice&&<p className="material-format-notice" role="note">{r.notice}</p>}
+          <div className="material-project-scroll"><div className="material-project-fit" style={{width:(visible.length===1?zoom:1)*100+"%",height:(visible.length===1?zoom:1)*100+"%"}}><FittedSlide doc={r.doc} slide={r.doc.slides[r.page]}/></div></div>
+          {r.doc.slides.length>1&&<div className="material-toolbar"><button type="button" disabled={!r.page} onClick={()=>step(r.doc.id,-1)}>Vorherige Seite</button><button type="button" disabled={r.page===r.doc.slides.length-1} onClick={()=>step(r.doc.id,1)}>Nächste Seite</button></div>}
+        </section>)}
+      </div>
+    </>:
     <div className="material-workbench" onDragOver={e=>{e.preventDefault();e.stopPropagation();}} onDrop={e=>{
       e.preventDefault();e.stopPropagation();void load(Array.from(e.dataTransfer.files));
     }}>
@@ -77,6 +95,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
           const files=Array.from(e.target.files??[]);e.target.value="";void load(files);
         }}/>
         {focus&&<button type="button" disabled={workingView} onClick={()=>setFocus(null)}>Alle Ergebnisse</button>}
+        <button type="button" disabled={!pages.length||workingView} onClick={()=>{setZoom(1);setProjected(true);}}>Groß zeigen</button>
         {canCompare&&<button type="button" disabled={workingView} onClick={()=>void prepareView(pages,"compare")}>Bildvergleich</button>}
         <button type="button" className="primary" disabled={!pages.length||workingView} onClick={()=>adopt(pages)}>Auf aktuelle Folie übernehmen</button>
       </div>
@@ -101,7 +120,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
           </section>;
         })}
       </div>
-    </div>
+    </div>}
   </Modal>;
 }
 export function ImageCompare({sources,close}:{sources:[string,string];close:()=>void}){

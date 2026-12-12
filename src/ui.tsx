@@ -26,11 +26,13 @@ export function Modal({
   close,
   children,
   wide = false,
+  className = "",
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   wide?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -41,7 +43,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={"modal" + (wide ? " wide" : "")}
+      className={"modal" + (wide ? " wide" : "") + (className?" "+className:"")}
       onCancel={(e) => {
         e.preventDefault();
         close();

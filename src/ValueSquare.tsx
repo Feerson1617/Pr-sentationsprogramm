@@ -5,7 +5,7 @@ import {Floating} from "./Floating";
 import type {Item} from "./model";
 import {valueAxes,valueColors,valueLimit,valueLayout,valueGeometry,valueControlPositions,valuePattern,coincidentOffset,normalizedCoordinate,valueText,type ValueAction,type ValueAxis,type ValueCoordinate,type ValuePosition,type ValueSquare as ValueData} from "./value-square";
 
-export type ValueControls={active?:{board:string;group:number};select:(board:string,group:number)=>void;commit:(board:string,action:ValueAction)=>void};
+export type ValueControls={screenScale?:number;large?:boolean;active?:{board:string;group:number};select:(board:string,group:number)=>void;commit:(board:string,action:ValueAction)=>void};
 type Props={it:Item;controls?:ValueControls};
 const stop=(e:React.SyntheticEvent)=>e.stopPropagation();
 const dot=(x:number,y:number,r:number,color:string,key:string|number)=><circle key={key} cx={x} cy={y} r={r} fill={color} stroke="#fff" strokeWidth={Math.max(1,r*.28)}/>;
@@ -32,6 +32,7 @@ type Correction={id:number;axis:ValueCoordinate};
 export function ValueSquareArt({it,plan,active,interactive=false,pending,correction,axisTap,keyboard,keyboardMove,plusPoints}:{it:Item;plan:ValueData;active?:number;interactive?:boolean;pending?:AxisPick;correction?:Correction;axisTap?:(axis:ValueCoordinate,value:number)=>void;keyboard?:{x:number;y:number};keyboardMove?:(axis:ValueCoordinate,delta:number)=>void;plusPoints?:Map<number,{x:number;y:number}>}){
   const token=useId().replace(/[^a-zA-Z0-9_-]/g,""),svg=useRef<SVGSVGElement>(null);
   const {w,h}=it,g=valueLayout(w,h),{f,boxes}=labels(w,h),stroke=Math.max(1.7,Math.min(w,h)*.007),r=stroke*1.15;
+  const markerPoints=plusPoints??valueControlPositions(w,h,plan.positions,stroke*5);
   const ordered=[...plan.positions].sort((a,b)=>Number(a.id===active)-Number(b.id===active));
   const at=(e:React.MouseEvent<SVGRectElement>,axis:ValueCoordinate)=>{
     if(!interactive||!axisTap||e.ctrlKey||e.button!==0)return;
@@ -55,14 +56,15 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
       {Array.from({length:11},(_,i)=>i-5).filter(i=>i!==0).map(i=><path key={i} stroke="#788379" strokeWidth={stroke*.22} d={`M${g.cx+i*g.span/5} ${g.cy-stroke} v${stroke*2} M${g.cx-stroke} ${g.cy+i*g.span/5} h${stroke*2}`}/>)}
     </g>
     {ordered.map(p=>{
-      const q=valueGeometry(w,h,p),ox=coincidentOffset(plan.positions,p,"x",stroke*1.25),oy=coincidentOffset(plan.positions,p,"y",stroke*1.25);
+      const q=valueGeometry(w,h,p),limit=(v:number,available:number)=>Math.sign(v)*Math.min(Math.abs(v),available*.35),ox=p.x===0||p.y===0?0:limit(coincidentOffset(plan.positions,p,"x",stroke*1.8),Math.abs(q.x-q.cx)),oy=p.x===0||p.y===0?0:limit(coincidentOffset(plan.positions,p,"y",stroke*1.8),Math.abs(q.y-q.cy));
       const width=active===p.id?stroke*1.35:stroke;
       const path=`M${q.x} ${q.cy} L${q.x+ox} ${q.cy} L${q.x+ox} ${q.y+oy} L${q.cx} ${q.y+oy} L${q.cx} ${q.y}`;
       return <g key={p.id} data-value-group={p.id} opacity={active!==undefined&&active!==p.id ? .48 : 1}>
         <path d={path} stroke="#fffdf8" strokeWidth={width+stroke*.5} fill="none" strokeLinejoin="round"/>
         <path d={path} stroke={p.color} strokeWidth={width} fill="none" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={plan.positions.some(other=>other.id!==p.id&&other.color===p.color)?valuePattern(p.id).dash:undefined}/>
         {dot(q.x,q.cy,r,p.color,"x")}{dot(q.cx,q.y,r,p.color,"y")}{dot(q.x,q.y,r,p.color,"corner")}
-        {plusPoints?.has(p.id)&&<line x1={q.x} y1={q.y} x2={plusPoints.get(p.id)!.x} y2={plusPoints.get(p.id)!.y} stroke={p.color} strokeWidth={Math.max(1,stroke*.3)}/>}
+        {markerPoints.has(p.id)&&<line x1={q.x} y1={q.y} x2={markerPoints.get(p.id)!.x} y2={markerPoints.get(p.id)!.y} stroke={p.color} strokeWidth={Math.max(1,stroke*.3)}/>}
+        {!interactive&&markerPoints.has(p.id)&&<g><circle cx={markerPoints.get(p.id)!.x} cy={markerPoints.get(p.id)!.y} r={stroke*1.8} fill="#fffdf8" stroke={p.color} strokeWidth={stroke*.45}/><text x={markerPoints.get(p.id)!.x} y={markerPoints.get(p.id)!.y} textAnchor="middle" dominantBaseline="central" fill={p.color} fontSize={stroke*2} fontWeight="700">{p.id}</text></g>}
       </g>;
     })}
     {pending&&dot(pending.axis==="x"?g.cx+pending.value*g.span:g.cx,pending.axis==="y"?g.cy-pending.value*g.span:g.cy,r*1.25,"#2864b5","pending")}
@@ -112,7 +114,8 @@ export function ValueSquareWidget({it,controls}:Props){
     const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&!(e.target instanceof Element&&e.target.closest("input,textarea,select,.floating"))){e.preventDefault();e.stopImmediatePropagation();setPending(undefined);setCorrection(undefined);setKeyboard(undefined);}};
     window.addEventListener("keydown",esc,true);return()=>window.removeEventListener("keydown",esc,true);
   },[interactive,pending,correction,keyboard]);
-  const size=Math.max(12,Math.min(diameter,Math.min(it.w,it.h)/5));
+  const targetSize=controls?.screenScale?(controls.large?50:44)/Math.max(.05,controls.screenScale):diameter;
+  const size=Math.max(12,Math.min(targetSize,Math.min(it.w,it.h)/5));
   const points=interactive?valueControlPositions(it.w,it.h,plan.positions,size):undefined;
   function commit(action:ValueAction){controls?.commit(it.id,action);}
   function tap(axis:ValueCoordinate,value:number){

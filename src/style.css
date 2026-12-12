@@ -1906,3 +1906,40 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .value-swatches button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:1px}
 .value-options>.toggle{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .element[data-kind=valueSquare]>.app-grip,.element[data-kind=valueLegend]>.app-grip{width:calc(23 * var(--screen-pixel,1px));height:calc(23 * var(--screen-pixel,1px));font-size:calc(14 * var(--screen-pixel,1px));padding:0;min-height:0;min-width:0}
+
+/* Accessible live controls without changing the slide or its saved geometry. */
+.live-slide-number{padding:5px 10px;border:0;border-radius:6px;min-width:52px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;background:transparent;color:inherit}
+.live-slide-number:hover,.live-slide-number:focus-visible{background:var(--soft)}
+.board-large .live-navigation{opacity:1;flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 20px)}
+.board-large .live-navigation .icon-button,.board-large .live-slide-number{min-width:48px;min-height:48px}
+.board-large .live-navigation .icon-button svg{width:24px;height:24px}
+.board-large .live-navigation{gap:4px;padding:5px}
+.board-large .object-quick,.board-large .reveal-eye,.board-large .relation-extend{width:calc(48 * var(--screen-pixel,1px));height:calc(48 * var(--screen-pixel,1px))}
+.board-large .object-quick svg,.board-large .relation-extend svg,.board-large .reveal-eye svg{width:calc(29 * var(--screen-pixel,1px));height:calc(29 * var(--screen-pixel,1px))}
+.board-large .element[data-kind="valueSquare"] .app-grip,.board-large .element[data-kind="valueLegend"] .app-grip{width:calc(36 * var(--screen-pixel,1px));height:calc(36 * var(--screen-pixel,1px))}
+.folio-board-large .modal button,.folio-board-large .modal select,.folio-board-large .modal input:not([type=checkbox]):not([type=range]):not([type=color]),.folio-board-large .floating button{min-height:44px}
+.folio-board-large .modal button,.folio-board-large .floating button{font-size:15px}
+.folio-board-large .modal .measurement-wheel button{min-width:44px;min-height:44px}
+.folio-board-large .live-insert-panel{width:270px;max-width:50vw}
+.folio-board-large .live-insert-panel button,.folio-board-large .live-insert-panel summary{min-height:42px}
+.modal.live-slide-picker{width:min(920px,94vw);max-width:94vw}
+.slide-jump-form{display:flex;align-items:end;gap:10px;margin-bottom:12px}
+.slide-jump-form label{display:grid;gap:4px;flex:1}
+.slide-jump-form input{width:100%;box-sizing:border-box}
+.slide-jump-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.slide-jump-grid>button{padding:5px;display:grid;gap:6px;border:1px solid var(--line);border-radius:8px;min-width:0;text-align:left;background:var(--panel)}
+.slide-jump-grid>button.current{outline:2px solid #39734b}
+.slide-jump-preview{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--soft);pointer-events:none}
+.slide-jump-grid span{font-size:12px}
+.live-slide-picker footer{justify-content:space-between}
+@media(max-width:650px){.slide-jump-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.modal.material-presentation[open]{width:98vw;max-width:98vw;height:94vh;max-height:94vh;display:flex;flex-direction:column;box-sizing:border-box;gap:10px;overflow:hidden}
+.material-project-controls{flex-wrap:wrap;flex:0 0 auto}
+.material-project-controls button[aria-pressed=true]{outline:2px solid #39734b}
+.material-projection-area{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:10px}
+.material-projection-area.one{grid-template-columns:1fr}
+.material-project-page{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:8px;padding:6px;gap:4px}
+.material-project-page header{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.material-project-scroll{position:relative;flex:1;min-height:0;overflow:auto;background:var(--soft);overscroll-behavior:contain}
+.material-project-fit{position:relative;min-width:100%;min-height:100%}
+.material-project-page .material-format-notice{margin:0}
