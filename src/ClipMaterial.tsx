@@ -9,7 +9,11 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[text,setText]=useState<string|null>(null);
   const image=useRef<HTMLImageElement>(null),alive=useRef(true),working=useRef(false);
   const drag=useRef<{id:number;start:{x:number;y:number};previous:Fraction}|null>(null);
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  const job=useRef<string|null>(null);
+  function cancel(){const token=job.current;job.current=null;working.current=false;if(token)void window.folioDesktop?.cancelRecognition?.(token).catch(()=>{});}
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;cancel();};},[]);
+  function stopRecognition(){cancel();setBusy(false);setError("");}
+  function closeClip(){cancel();close();}
   const point=(e:PointerEvent<HTMLDivElement>)=>{
     const b=image.current!.getBoundingClientRect();
     return {x:(e.clientX-b.left)/b.width,y:(e.clientY-b.top)/b.height};
@@ -28,18 +32,21 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
   async function recognize(){
     if(working.current)return;
     const api=window.folioDesktop?.recognizeText;if(!api)return;
+    const token=crypto.randomUUID();job.current=token;
     working.current=true;setBusy(true);setError("");setText(null);
     try{
       const c=raster();
       const blob=await new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error("Ausschnitt nicht lesbar.")),"image/png"));
       c.width=0;
-      const lines=await api(await blob.arrayBuffer());
-      if(!alive.current)return;
+      const bytes=await blob.arrayBuffer();
+      if(!alive.current||job.current!==token)return;
+      const lines=await api(bytes,token);
+      if(!alive.current||job.current!==token)return;
       setText(lines.join("\n"));if(!lines.length)setError("Kein Text erkannt. Bildqualität und Ausschnitt prüfen.");
-    }catch{if(alive.current)setError("Text konnte nicht lokal erkannt werden. Bitte Bildqualität und Ausschnitt prüfen.");}
-    finally{if(alive.current){working.current=false;setBusy(false);}}
+    }catch{if(alive.current&&job.current===token)setError("Text konnte nicht lokal erkannt werden. Bitte Bildqualität und Ausschnitt prüfen.");}
+    finally{if(alive.current&&job.current===token){job.current=null;working.current=false;setBusy(false);}}
   }
-  return <Modal title="Ausschnitt und Texterkennung" close={close} wide>
+  return <Modal title="Ausschnitt und Texterkennung" close={closeClip} wide>
     <p>Markiere einen Ausschnitt der angezeigten Bildfassung. Nur dieser Bereich wird als Bild oder erkannter Text übernommen; die Quelle bleibt unverändert. Große Ausschnitte werden auf höchstens 4096 Pixel Kantenlänge begrenzt.</p>
     <div className="clip-stage"><div className="clip-surface"
       onPointerDown={e=>{
@@ -66,7 +73,7 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
         catch(e){setError(e instanceof Error?e.message:String(e));}
       }}>Ausschnitt übernehmen</button>
     </div>
-    {busy&&<p role="status">Text wird lokal erkannt …</p>}{error&&<p role="alert">{error}</p>}
+    {busy&&<div className="material-toolbar"><p role="status">Text wird lokal erkannt …</p><button type="button" onClick={stopRecognition}>Erkennung abbrechen</button></div>}{error&&<p role="alert">{error}</p>}
     {text!==null&&<div className="ocr-review"><label>Erkannter Text – bitte prüfen
       <textarea rows={7} value={text} onChange={e=>setText(e.target.value)}/>
     </label><p>Erkennung und Lesereihenfolge können fehlerhaft sein. Handschrift, Fachbegriffe und Zahlen kontrollieren.</p>

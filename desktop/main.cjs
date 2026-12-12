@@ -207,10 +207,11 @@ if (!app.requestSingleInstanceLock()) {
       handle("presentation-screen", (mode) =>
         require("./presentation-screen.cjs").change(main, mode),
       );
-      const { decodeHEIF, pasteImages, recognizeText, generateQR } = require("./mac-image.cjs");
+      const { decodeHEIF, pasteImages, recognizeText, cancelRecognition, generateQR } = require("./mac-image.cjs");
       handle("decode-heif", (bytes) => decodeHEIF(app.isPackaged, bytes));
       handle("paste-images", () => pasteImages(app.isPackaged));
-      handle("recognize-text", (bytes) => recognizeText(app.isPackaged, bytes));
+      handle("recognize-text", (bytes, token) => recognizeText(app.isPackaged, bytes, token));
+      handle("recognize-text-cancel", (token) => cancelRecognition(token));
       handle("generate-qr", (value) => generateQR(app.isPackaged, value));
     }
     const camera = require("./document-camera.cjs").documentCamera(

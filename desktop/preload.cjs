@@ -6,7 +6,8 @@ contextBridge.exposeInMainWorld("folioDesktop", {
           ipcRenderer.invoke("presentation-screen", mode),
         decodeHEIF: (bytes) => ipcRenderer.invoke("decode-heif", bytes),
         pasteImages: () => ipcRenderer.invoke("paste-images"),
-        recognizeText: (bytes) => ipcRenderer.invoke("recognize-text", bytes),
+        recognizeText: (bytes,token) => ipcRenderer.invoke("recognize-text", bytes,token),
+        cancelRecognition: (token) => ipcRenderer.invoke("recognize-text-cancel",token),
         generateQR: (value) => ipcRenderer.invoke("generate-qr", value),
       }
     : {}),

@@ -1,30 +1,35 @@
 const { spawn } = require("node:child_process");
 const { join } = require("node:path");
 
-function runHelper(packaged, mode, input) {
+function runHelper(packaged, mode, input, signal) {
   const command = packaged
     ? join(process.resourcesPath, "folio-mac-image")
     : "/usr/bin/swift";
   const args = packaged ? [mode] : [join(__dirname, "mac-image.swift"), mode];
   return new Promise((resolve, reject) => {
+    if(signal?.aborted){reject(Error("Texterkennung abgebrochen."));return;}
     const process = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
     const chunks = [];
     // Vision can need over a minute to initialize its local recognition model.
     const timeout = mode === "ocr" ? 150_000 : 60_000;
-    const timer = setTimeout(() => process.kill("SIGKILL"), timeout);
-    const failure = () => Error("macOS konnte die Bilddaten nicht lesen.");
+    let timedOut=false;
+    const kill=()=>process.kill("SIGKILL");
+    const timer=setTimeout(()=>{timedOut=true;kill();},timeout);
+    signal?.addEventListener("abort",kill,{once:true});
+    const cleanup=()=>{clearTimeout(timer);signal?.removeEventListener("abort",kill);};
+    const failure=()=>Error(signal?.aborted?"Texterkennung abgebrochen.":timedOut?"Zeitlimit der lokalen Bildverarbeitung erreicht.":"macOS konnte die Bilddaten nicht lesen.");
     process.stdout.on("data", (chunk) => chunks.push(chunk));
     process.stdin.on("error", () => {
       // The process may reject the image before reading all its input.
       // Its exit status is handled below.
     });
     process.once("error", () => {
-      clearTimeout(timer);
+      cleanup();
       reject(failure());
     });
     process.once("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) resolve(Buffer.concat(chunks));
+      cleanup();
+      if (code === 0&&!signal?.aborted&&!timedOut) resolve(Buffer.concat(chunks));
       else reject(failure());
     });
     process.stdin.end(input);
@@ -46,18 +51,24 @@ async function pasteImages(packaged) {
   }));
 }
 
-let recognizing=false;
-async function recognizeText(packaged, bytes) {
+let recognition=null;
+async function recognizeText(packaged, bytes, token="legacy") {
   if (!(bytes instanceof ArrayBuffer) || !bytes.byteLength || bytes.byteLength>30_000_000)
     throw Error("Texterkennung benötigt ein PNG-Bild unter 30 MB.");
-  if(recognizing)throw Error("Eine Texterkennung läuft bereits.");
-  recognizing=true;
+  if(typeof token!=="string"||!token||token.length>128)throw Error("Ungültige Erkennungsanfrage.");
+  if(recognition)throw Error("Eine Texterkennung läuft bereits.");
+  const job={token,controller:new AbortController()};
+  recognition=job;
   try {
-    const lines=JSON.parse(await runHelper(packaged,"ocr",Buffer.from(bytes)));
+    const lines=JSON.parse(await runHelper(packaged,"ocr",Buffer.from(bytes),job.controller.signal));
     if(!Array.isArray(lines)||lines.length>1000||lines.some(v=>typeof v!=="string"||v.length>4000))
       throw Error("Ungültiges Texterkennungsergebnis.");
     return lines;
-  } finally { recognizing=false; }
+  } finally { if(recognition===job)recognition=null; }
+}
+function cancelRecognition(token){
+  if(recognition?.token!==token)return false;
+  recognition.controller.abort();return true;
 }
 let qrBusy=false;
 async function generateQR(packaged, value) {
@@ -70,4 +81,4 @@ async function generateQR(packaged, value) {
   try{return await runHelper(packaged,"qr",Buffer.from(url.href,"ascii"));}
   finally{qrBusy=false;}
 }
-module.exports = { decodeHEIF, pasteImages, recognizeText, generateQR };
+module.exports = { decodeHEIF, pasteImages, recognizeText, cancelRecognition, generateQR };
