@@ -2,16 +2,16 @@ import {numberValue,formatNumber,identify} from "./chart";
 import type {Doc,Item} from "./model";
 import {makeTable} from "./table";
 import type {TableData} from "./table";
-export type MeasurementStats={n:number;missing:number;invalid:number;min:number|null;max:number|null;mean:number|null;change:number|null};
+export type MeasurementStats={n:number;missing:number;invalid:number;min:number|null;max:number|null;mean:number|null;change:number|null;first:number|null;last:number|null};
 export function measurementStats(values:string[]):MeasurementStats{
   const numbers=values.flatMap(v=>numberValue(v)??[]),n=numbers.length;
   const missing=values.filter(v=>!v.trim()).length,invalid=values.length-n-missing;
-  if(!n)return {n,missing,invalid,min:null,max:null,mean:null,change:null};
+  if(!n)return {n,missing,invalid,min:null,max:null,mean:null,change:null,first:null,last:null};
   const scale=Math.max(...numbers.map(Math.abs),Number.MIN_VALUE);
   const mean=scale*(numbers.reduce((sum,v)=>sum+v/scale,0)/n);
   const first=numbers[0],last=numbers[n-1];
   const change=n>=2&&first>0?100*(last/first-1):NaN;
-  return {n,missing,invalid,min:Math.min(...numbers),max:Math.max(...numbers),mean:Number.isFinite(mean)?mean:null,change:Number.isFinite(change)?change:null};
+  return {n,missing,invalid,min:Math.min(...numbers),max:Math.max(...numbers),mean:Number.isFinite(mean)?mean:null,change:Number.isFinite(change)?change:null,first,last};
 }
 export function tableStatistics(table:TableData,header:boolean){
   return table.cols.map((_,c)=>({
@@ -20,10 +20,18 @@ export function tableStatistics(table:TableData,header:boolean){
   }));
 }
 const fmt=(n:number|null)=>n===null?"—":formatNumber(n);
+const fmtChange=(n:number|null)=>n===null?"n. b.":formatNumber(n);
+const headings=["Messreihe","n","Minimum","Maximum","Mittelwert","Start → Ende (%)","Leer / ungültig"];
+export function changeExplanation(s:MeasurementStats):string{
+  if(s.n<2)return "Nicht berechenbar: weniger als zwei gültige Werte.";
+  if(s.first===null||s.first<=0)return "Nicht berechenbar: der erste gültige Wert ist nicht positiv.";
+  if(s.change===null)return "Nicht berechenbar: Ergebnis außerhalb des Zahlenbereichs.";
+  return "Erster gültiger Wert "+fmt(s.first)+" → letzter gültiger Wert "+fmt(s.last)+". Bezugswert: "+fmt(s.first)+".";
+}
 export function statisticsRows(table:TableData,header:boolean,cols:readonly number[]):string[][]{
   const rows=tableStatistics(table,header).filter(row=>cols.includes(row.c));
-  return [["Messreihe","n","Minimum","Maximum","Mittelwert","Änderung (%)","Fehlend / ungültig"],
-    ...rows.map(row=>[row.name,String(row.n),fmt(row.min),fmt(row.max),fmt(row.mean),fmt(row.change),row.missing+" / "+row.invalid])];
+  return [headings,
+    ...rows.map(row=>[row.name,String(row.n),fmt(row.min),fmt(row.max),fmt(row.mean),fmtChange(row.change),row.missing+" / "+row.invalid])];
 }
 
 /** Optional, backwards-compatible link from a result table to its raw table.
@@ -45,7 +53,6 @@ export function bindStatistics(source:Item,header:boolean,cols:readonly number[]
   identify(t);
   return {table:source.id,columns:[...cols].sort((a,b)=>a-b).map(c=>t.colIds![c]),...(header?{header:t.rowIds![0]}:{})};
 }
-const headings=["Messreihe","n","Minimum","Maximum","Mittelwert","Änderung (%)","Fehlend / ungültig"];
 function unavailable(label:string){return [label,"—","—","—","—","—","—"];}
 function linkedRows(binding:StatisticsSource,source?:Item):string[][]{
   const t=source?.table;
@@ -59,7 +66,7 @@ function linkedRows(binding:StatisticsSource,source?:Item):string[][]{
     if(c<0)return unavailable("Messreihe entfernt");
     const stats=measurementStats(t.cells.filter((_,r)=>r!==header).map(row=>row[c]?.text??""));
     const name=header>=0?t.cells[header][c].text.trim():"";
-    return [name||"Spalte "+(c+1),String(stats.n),fmt(stats.min),fmt(stats.max),fmt(stats.mean),fmt(stats.change),stats.missing+" / "+stats.invalid];
+    return [name||"Spalte "+(c+1),String(stats.n),fmt(stats.min),fmt(stats.max),fmt(stats.mean),fmtChange(stats.change),stats.missing+" / "+stats.invalid];
   })];
 }
 function setStatisticsRows(it:Item,rows:string[][]){

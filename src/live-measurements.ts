@@ -36,6 +36,16 @@ export function usesNumericX(c:Chart){
     (c.xScale!=="category"&&c.data.slice(1).every(row=>row.every(v=>!v.trim())))));
 }
 export type UnitOptions={target:string;choices:string[];canSet:boolean};
+/** Derived output is not raw measurement input; it is recomputed by syncStatistics. */
+export function measurementSourceProblem(doc:Doc,it:Item):string{
+  if(!it.chart||it.locked||!validChart(it.chart))return "Das Diagramm kann nicht bearbeitet werden.";
+  const b=it.chart.source;
+  if(!b)return "";
+  const source=doc.slides.flatMap(s=>s.items).find(i=>i.id===b.table);
+  if(!source?.table||source.locked)return "Die Quelltabelle ist fixiert oder fehlt.";
+  if(source.statisticsSource)return "Dieses Diagramm beruht auf einer Auswertung. Bitte Messwerte in der Rohdatentabelle ändern.";
+  return "";
+}
 export function measurementUnits(doc:Doc,it:Item,col:number):UnitOptions{
   const c=it.chart;
   if(!c||col<0||col>=c.data[0].length)throw Error("Messreihe nicht verfügbar.");
@@ -92,7 +102,7 @@ type Target={key:string;label:string};
  * Repeated measurements remain separate by default; row ids survive table edits. */
 export function measurementTargets(doc:Doc,it:Item,input:Measurement):Target[]{
   const c=it.chart;
-  if(!c||it.locked||!validChart(c)||!Number.isInteger(input.series)||input.series<1||input.series>=c.data[0].length)return [];
+  if(!c||measurementSourceProblem(doc,it)||!Number.isInteger(input.series)||input.series<1||input.series>=c.data[0].length)return [];
   const numeric=usesNumericX(c);
   const x=numeric?reading(doc,it,0,input.x).value:(input.category??"").trim();
   if(!x)return [];
@@ -116,7 +126,8 @@ export function measurementTargets(doc:Doc,it:Item,input:Measurement):Target[]{
  * including its explicit row selection, instead of detaching or overwriting it. */
 export function appendMeasurement(doc:Doc,id:string,input:Measurement){
   const items=doc.slides.flatMap(s=>s.items),obj=items.find(i=>i.id===id),c=obj?.chart;
-  if(!obj||!c||obj.locked||!validChart(c))throw Error("Das Diagramm kann nicht bearbeitet werden.");
+  if(!obj||!c)throw Error("Das Diagramm kann nicht bearbeitet werden.");
+  const problem=measurementSourceProblem(doc,obj);if(problem)throw Error(problem);
   const series=input.series;
   if(!Number.isInteger(series)||series<1||series>=c.data[0].length)throw Error("Messreihe fehlt.");
   const numeric=usesNumericX(c);

@@ -71,3 +71,14 @@ test("Linked row completion preserves the other cells, stable row ID and selecti
   assert.equal(table.table!.rowIds![1],key);
   assert.deepEqual(measurementTargets(d,it,input),[]);
 });
+
+test("A chart of a derived statistics table is read-only for raw measurements",()=>{
+  const d=blank(),t=item("table",{table:makeTable(2,2),statisticsSource:{table:"raw",columns:["one"]}});
+  t.table!.cells[0][0].text="Zeit (s)";t.table!.cells[0][1].text="Masse (g)";
+  const chart=item("chart",{chart:bind(t,"scatter",0,[1],0,undefined,true)});
+  d.slides[0].items=[t,chart];
+  const before=JSON.stringify(d);
+  assert.throws(()=>appendMeasurement(d,chart.id,reading("1","2")),/Auswertung/);
+  assert.equal(JSON.stringify(d),before);
+  assert.deepEqual(measurementTargets(d,chart,reading("1","2")),[]);
+});

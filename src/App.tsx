@@ -1843,7 +1843,7 @@ export function App({ initial }: { initial: Workspace }) {
         b = c.source,
         source = b && items.find((i) => i.id === b.table),
         t = source?.table;
-      if (patch.data && source?.locked) return;
+      if (patch.data && (source?.locked || source?.statisticsSource)) return;
       if (patch.data && b && t?.rowIds && t.colIds) {
         const ids = [b.x, ...b.series],
           rs = t.rowIds.filter(
@@ -2338,7 +2338,7 @@ export function App({ initial }: { initial: Workspace }) {
           remap={remapSource}
           sourceLocked={doc.slides.some((sl) =>
             sl.items.some(
-              (i) => i.id === editingChart.chart?.source?.table && i.locked,
+              (i) => i.id === editingChart.chart?.source?.table && (i.locked||!!i.statisticsSource),
             ),
           )}
           field={panel?.field}

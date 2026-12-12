@@ -1842,3 +1842,5 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .library-tools > .tool { display: inline-flex; align-items: center; gap: .3rem; width: auto; }
 
 .material-format-notice{margin:0;padding:7px 9px;border-left:3px solid #a47730;background:var(--soft);font-size:12px;line-height:1.35;color:var(--ink)}
+
+.statistics-explanation{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px}.statistics-explanation summary{cursor:pointer}.statistics-explanation p{margin:6px 0 0}

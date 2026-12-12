@@ -492,7 +492,7 @@ export function ChartPanel({
       ) : (
         <small>
           {sourceLocked
-            ? "Die Quelltabelle ist fixiert."
+            ? "Die Quelltabelle ist schreibgeschützt. Rohdaten bearbeiten oder Verknüpfung prüfen."
             : "Mit der Folientabelle verbunden. Zusätzliche Messzeilen dort einfügen."}
         </small>
       )}

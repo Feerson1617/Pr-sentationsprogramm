@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {ChevronUp,ChevronDown,Check} from "lucide-react";
 import type {Doc,Item} from "./model";
 import {displayedSeries} from "./chart";
-import {measurementUnits,usesNumericX,convertMeasurement,measurementTargets,type Reading,type Measurement} from "./live-measurements";
+import {measurementUnits,usesNumericX,convertMeasurement,measurementTargets,measurementSourceProblem,type Reading,type Measurement} from "./live-measurements";
 import {Modal} from "./ui";
 
 function Wheel({label,values,index,change,unit=false}:{label:string;values:string[];index:number;change:(n:number)=>void;unit?:boolean}){
@@ -40,7 +40,8 @@ const zero="0000000"; // four integer positions and three decimals
 const positions=["Tausender","Hunderter","Zehner","Einer","Zehntel","Hundertstel","Tausendstel"];
 function valueOf(d:string,negative:boolean,precision:number){
   const integer=String(Number(d.slice(0,4)));
-  return (negative&&Number(d)!==0?"-":"")+integer+","+d.slice(4,4+precision);
+  const fraction=d.slice(4,4+precision);
+  return (negative&&Number(d.slice(0,4)+fraction)!==0?"-":"")+integer+(precision?","+fraction:"");
 }
 function ReadingWheels({label,number,setNumber,negative,setNegative,precision,setPrecision,unit,setUnit,choices,typed,setTyped}:{label:string;number:string;setNumber:(v:string)=>void;negative:boolean;setNegative:(v:boolean)=>void;precision:number;setPrecision:(v:number)=>void;unit:string;setUnit:(v:string)=>void;choices:string[];typed:string|null;setTyped:(v:string|null)=>void}){
   const [expanded,setExpanded]=useState(false);
@@ -53,7 +54,7 @@ function ReadingWheels({label,number,setNumber,negative,setNegative,precision,se
     if(!match){setSwitchError("Für die Räder sind bis zu vier Vor- und drei Nachkommastellen möglich. Direkteingabe bleibt aktiv.");return;}
     const fraction=match[3]??"";
     setNumber(match[2].padStart(4,"0")+fraction.padEnd(3,"0"));
-    setNegative(match[1]==="-");setPrecision(Math.max(1,fraction.length));setTyped(null);
+    setNegative(match[1]==="-");setPrecision(fraction.length);setTyped(null);
   }
   return <section className="reading-wheels">
     <div className="measurement-entry-heading"><strong>{label}</strong>
@@ -67,16 +68,16 @@ function ReadingWheels({label,number,setNumber,negative,setNegative,precision,se
         <Wheel label={label+" "+position} values={digits} index={Number(number[i])}
           change={n=>setNumber(number.slice(0,i)+n+number.slice(i+1))}/>
       </div>;})}
-      <Wheel label={label+" Einheit"} values={choices} index={Math.max(0,choices.indexOf(unit))}
-        change={i=>setUnit(choices[i])} unit/>
+      {choices.length>1&&<Wheel label={label+" Einheit"} values={choices} index={Math.max(0,choices.indexOf(unit))}
+        change={i=>setUnit(choices[i])} unit/>}
     </div>}
     {switchError&&<p role="status">{switchError}</p>}
     <div className="wheel-caption"><span>{typed??valueOf(number,negative,precision)} {unit}</span>
-      <label>Einheit <select aria-label={label+" Einheit direkt wählen"} value={unit} onChange={e=>setUnit(e.target.value)}>
+      {choices.length>1&&<label>Einheit <select aria-label={label+" Einheit direkt wählen"} value={unit} onChange={e=>setUnit(e.target.value)}>
         {choices.map(u=><option key={u} value={u}>{u||"ohne Einheit"}</option>)}
-      </select></label>
+      </select></label>}
       {typed===null&&<label>Nachkommastellen <select aria-label={label+" Nachkommastellen"} value={precision} onChange={e=>setPrecision(Number(e.target.value))}>
-        <option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
+        <option value={0}>0</option><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option>
       </select></label>}
     </div>
   </section>;
@@ -91,8 +92,9 @@ export function LiveMeasurements({doc,it,close,add,details}:{doc:Doc;it:Item;clo
   const [xu,setXu]=useState<string|null>(null),[yu,setYu]=useState<string|null>(null);
   const [category,setCategory]=useState(""),[last,setLast]=useState(""),[error,setError]=useState("");
   const [xt,setXt]=useState<string|null>(null),[yt,setYt]=useState<string|null>(null),[target,setTarget]=useState("");
-  let xOpts:{target:string;choices:string[];canSet:boolean}={target:"",choices:[""],canSet:false},yOpts=xOpts,problem="";
-  try{if(numeric)xOpts=measurementUnits(doc,it,0);yOpts=measurementUnits(doc,it,series);}
+  const sourceProblem=measurementSourceProblem(doc,it);
+  let xOpts:{target:string;choices:string[];canSet:boolean}={target:"",choices:[""],canSet:false},yOpts=xOpts,problem=sourceProblem;
+  try{if(!problem){if(numeric)xOpts=measurementUnits(doc,it,0);yOpts=measurementUnits(doc,it,series);}}
   catch(e){problem=e instanceof Error?e.message:String(e);}
   const xUnit=xu!==null&&xOpts.choices.includes(xu)?xu:xOpts.target;
   const yUnit=yu!==null&&yOpts.choices.includes(yu)?yu:yOpts.target;
@@ -119,7 +121,8 @@ export function LiveMeasurements({doc,it,close,add,details}:{doc:Doc;it:Item;clo
   }
   return <Modal title="Messwert hinzufügen" close={close} wide>
     <div className="live-measurements">
-      <p className="measurement-help">Ziffern und Einheit antippen, scrollen oder mit den Pfeilen ändern. Werte werden erst mit „Übernehmen“ eingetragen.</p>
+      <p className="measurement-help">Drehräder scrollen oder Zahl direkt eingeben. Erst „Übernehmen“ speichert den Messwert.</p>
+      {sourceProblem?<p role="alert">{sourceProblem}</p>:<>
       {indices.length>1&&<label className="field">Messreihe<select aria-label="Messreihe" value={series} onChange={e=>{setSelected(Number(e.target.value));setYu(null);setYn(zero);setYm(false);setYt(null);setTarget("");}}>
         {indices.map(i=><option key={i} value={i}>{c.data[0][i]||"Reihe "+i}</option>)}</select></label>}
       {numeric?<ReadingWheels label={"X · "+labelX} number={xn} setNumber={setXn} negative={xm} setNegative={setXm} precision={xp} setPrecision={setXp}
@@ -137,6 +140,7 @@ export function LiveMeasurements({doc,it,close,add,details}:{doc:Doc;it:Item;clo
       </div>
       {(problem||error)&&<p role="alert">{problem||error}</p>}
       {last&&<p role="status">{last}</p>}
+      </>}
       <footer><button type="button" onClick={details}>Diagrammdaten</button><button type="button" onClick={close}>Fertig</button>
         <button type="button" className="primary" disabled={!!problem||!!target&&!targets.some(t=>t.key===target)} onClick={submit}><Check/> Übernehmen</button></footer>
     </div>

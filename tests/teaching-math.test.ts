@@ -33,3 +33,10 @@ test("Chart trend is optional, only numeric axes, invalid property rejected",()=
   assert.equal(validChart({...c,trend:"yes"} as never),false);
   assert.equal(chartLayout({...c,type:"column"},600,400).trends[0],null);
 });
+
+test("Percentage changes have an explicit first valid baseline, never skip zero or negative baseline",()=>{
+  const t=makeTable(5,1);t.cells=[["Masse (g)"],[""],["0"],["5"],["10"]].map(r=>r.map(text=>({text})));
+  const s=measurementStats(["","0","5","10"]);assert.equal(s.first,0);assert.equal(s.last,10);assert.equal(s.change,null);
+  const rows=statisticsRows(t,true,[0]);assert.equal(rows[0][5],"Start → Ende (%)");assert.equal(rows[1][5],"n. b.");assert.equal(rows[1][6],"1 / 0");
+  assert.equal(measurementStats(["2","0"]).change,-100);
+});
