@@ -151,6 +151,7 @@ import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
 import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
+import { bindStatistics } from "./statistics";
 import type { TableData } from "./table";
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
@@ -181,6 +182,8 @@ export function App({ initial }: { initial: Workspace }) {
     weight = inkWeights[inkKind];
   const step = live?.step ?? 0,
     order = live ? steps(doc, s) : [];
+  const activeView=useRef({docId:doc.id,slideId:s.id,step,live:!!live,uncovered:st.uncovered,stack:st.stack});
+  activeView.current={docId:doc.id,slideId:s.id,step,live:!!live,uncovered:st.uncovered,stack:st.stack};
   function advance(direction: number) {
     if (blackout) {
       setBlackout(false);
@@ -320,7 +323,7 @@ export function App({ initial }: { initial: Workspace }) {
     if(liveZoom<=1)return;
     setPanning(v=>!v);setPalette(false);setBoardTool("select");setMenu("");st.clear();panDrag.current=null;
   }
-  const [statsSource,setStatsSource]=useState<TableData|null>(null);
+  const [statsSource,setStatsSource]=useState<{id:string;table:TableData}|null>(null);
   const [resultFiles,setResultFiles]=useState<File[]|null>(null);
   const [clipSource,setClipSource]=useState<string|null>(null);
   const [compareSources,setCompareSources]=useState<[string,string]|null>(null);
@@ -353,7 +356,13 @@ export function App({ initial }: { initial: Workspace }) {
       setClipSource(null);setResultFiles(null);st.selectIds([obj.id]);
     }catch(e){report(e);}
   }
-  function applyStatistics(rows:string[][]){
+  function openStatistics(source:Item){
+    if(source.kind!=="table"||!source.table||source.statisticsSource||source.hidden||
+      (live&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step))))return;
+    setContext(null);
+    setStatsSource({id:source.id,table:structuredClone(source.table)});
+  }
+  function applyStatistics(rows:string[][],options:{linked:boolean;header:boolean;cols:number[]}){
     try{
       const data=makeTable(rows.length,rows[0].length);
       rows.forEach((row,r)=>row.forEach((text,c)=>{
@@ -364,6 +373,15 @@ export function App({ initial }: { initial: Workspace }) {
       st.change(d=>{
         const target=d.slides.find(sl=>sl.id===s.id);
         if(!target||d.id!==doc.id)throw Error("Zielfolie nicht mehr verfügbar.");
+        const source=statsSource&&stackItems(d,target).find(it=>it.id===statsSource.id);
+        if(!source?.table||source.hidden||source.statisticsSource||
+          (live&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step)))||
+          JSON.stringify(source.table)!==JSON.stringify(statsSource!.table))
+          throw Error("Rohdaten wurden geändert. Bitte Auswertung erneut öffnen.");
+        if(options.linked)obj.statisticsSource=bindStatistics(source,options.header,options.cols);
+        // Even an explicitly requested snapshot retains the initial visibility.
+        if(source.cover)obj.cover=true;
+        if(source.reveal!==undefined)obj.reveal=source.reveal;
         target.items.push(obj);
       });
       setStatsSource(null);st.selectIds([obj.id]);
@@ -1595,13 +1613,15 @@ export function App({ initial }: { initial: Workspace }) {
     if(!targets.length){report("Keine weitere geeignete Karte auf dieser Folie.");return;}
     try{
       const answer=await ask("Karten verbinden","Pfeil einfügen",[{name:"target",label:"Zielkarte",initial:targets[0].id,options:targets.map((obj,i)=>({value:obj.id,label:(i+1)+" · "+(obj.html?.replace(/<[^>]*>/g," ").trim().slice(0,80)||"Karte")}))}],"Die vorhandenen Karten bleiben unverändert.");
-      if(!answer||ticket!==st.session.current)return;
+      if(!answer||ticket!==st.session.current||activeView.current.docId!==docId||activeView.current.slideId!==slideId)return;
       let added:string|undefined;
       st.change(d=>{
         const slide=d.slides.find(sl=>sl.id===slideId);
         if(!slide||d.id!==docId)throw Error("Zielfolie nicht mehr verfügbar.");
         const stack=stackItems(d,slide),source=stack.find(obj=>obj.id===id),target=stack.find(obj=>obj.id===answer.target);
-        if(!source||!target||!allowed(source)||!allowed(target))throw Error("Karten nicht mehr verfügbar.");
+        const current=activeView.current;
+        const usable=(obj:Item)=>canStartRelation(obj,stack)&&(!current.live||(!concealed(obj,new Set(current.uncovered))&&shownAt(obj,current.step)));
+        if(!source||!target||!usable(source)||!usable(target))throw Error("Karten nicht mehr verfügbar.");
         const edge=connectRelation(d,stack,source,target);slide.items.unshift(edge);added=edge.id;
       });
       if(added)st.selectIds([added]);
@@ -1901,7 +1921,8 @@ export function App({ initial }: { initial: Workspace }) {
       if(!source||source.hidden||(liveMode&&(concealed(source,new Set(st.uncovered))||!shownAt(source,step))))return;
       canvas=frozenSelection(id);
       const blob=await new Promise<Blob>((resolve,reject)=>canvas!.toBlob(b=>b?resolve(b):reject(Error("Standbild nicht verfügbar.")),"image/png"));
-      if(ticket!==st.session.current||!st.stack.some(obj=>obj.id===id)||s.id!==slideId)return;
+      const current=activeView.current;
+      if(ticket!==st.session.current||current.docId!==doc.id||current.slideId!==slideId||!current.stack.some(obj=>obj.id===id&&!obj.hidden&&(!current.live||(!concealed(obj,new Set(current.uncovered))&&shownAt(obj,current.step)))))return;
       openResults([new File([blob],"Standbild.png",{type:"image/png"})]);
     }catch(error){report(error);}finally{if(canvas){canvas.width=0;canvas.height=0;}}
   }
@@ -2838,8 +2859,8 @@ export function App({ initial }: { initial: Workspace }) {
                   <button className="quick-props" onClick={()=>void compareCamera(it.id)}><Camera aria-hidden/>Standbild vergleichen</button>
                 ):selected.length===1&&it.kind==="image"?(
                   <button className="quick-props" onClick={clipSelected}><ImageIcon aria-hidden/>Ausschnitt / Text erkennen</button>
-                ):selected.length===1&&it.kind==="table"&&it.table?(
-                  <button className="quick-props" onClick={()=>{setContext(null);setStatsSource(structuredClone(it.table!));}}><Table2 aria-hidden/>Messwerte auswerten</button>
+                ):selected.length===1&&it.kind==="table"&&it.table&&!it.statisticsSource?(
+                  <button className="quick-props" onClick={()=>openStatistics(it)}><Table2 aria-hidden/>Messwerte auswerten</button>
                 ):selected.length===1&&it.chart?(
                   <button className="quick-props" disabled={it.locked} onClick={()=>openMeasurements(it.id)}>
                     <ChartLine aria-hidden/>Messwert hinzufügen
@@ -2920,8 +2941,9 @@ export function App({ initial }: { initial: Workspace }) {
                     {selected.length===1&&it.kind==="camera"&&stills.has(it.id)&&<button onClick={()=>void compareCamera(it.id)}>Standbild im Materialvergleich zeigen</button>}
                     {selected.length===2&&compareImages.length===2&&
                       <button onClick={()=>{setContext(null);setCompareSources([doc.media[compareImages[0].asset!],doc.media[compareImages[1].asset!]]);}}>Bildvergleich öffnen</button>}
-                    {it.kind==="table"&&it.table&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
-                      <button onClick={()=>{setContext(null);setStatsSource(structuredClone(it.table!));}}>Messwerte auswerten</button>}
+                    {it.kind==="table"&&it.table&&!it.statisticsSource&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
+                      <button onClick={()=>openStatistics(it)}>Messwerte auswerten</button>}
+                    {selected.length===1&&it.statisticsSource&&!it.locked&&<button onClick={()=>{st.patch({statisticsSource:undefined});setContext(null);}}>Auswertung entkoppeln (Momentaufnahme)</button>}
                     {liveMode&&selected.length===1&&it.kind==="timer"&&!it.locked&&
                       <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
                     {liveMode&&it.chart&&!it.locked&&
@@ -3371,7 +3393,7 @@ export function App({ initial }: { initial: Workspace }) {
           close={()=>setMeasurementId(null)} add={input=>addLiveMeasurement(measurementItem.id,input)}
           details={()=>{setMeasurementId(null);setPanel({id:measurementItem.id});}}/>}
         {qualityReview&&<QualityReview review={qualityReview} doc={doc} close={closeQualityReview} jump={jumpToFinding}/>}
-        {statsSource&&<StatisticsDialog table={statsSource} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
+        {statsSource&&<StatisticsDialog table={statsSource.table} close={()=>setStatsSource(null)} adopt={applyStatistics}/>}
         {resultFiles&&<MaterialWorkbench initialFiles={resultFiles} close={()=>setResultFiles(null)} adopt={applyMaterial} clip={setClipSource} compare={setCompareSources}/>}
         {compareSources&&<ImageCompare sources={compareSources} close={()=>setCompareSources(null)}/>}
         {clipSource&&<ClipMaterial src={clipSource} close={()=>setClipSource(null)} adopt={applyClip} adoptText={applyOCR}/>}

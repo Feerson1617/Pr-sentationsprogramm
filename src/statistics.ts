@@ -1,4 +1,6 @@
-import {numberValue,formatNumber} from "./chart";
+import {numberValue,formatNumber,identify} from "./chart";
+import type {Doc,Item} from "./model";
+import {makeTable} from "./table";
 import type {TableData} from "./table";
 export type MeasurementStats={n:number;missing:number;invalid:number;min:number|null;max:number|null;mean:number|null;change:number|null};
 export function measurementStats(values:string[]):MeasurementStats{
@@ -22,4 +24,66 @@ export function statisticsRows(table:TableData,header:boolean,cols:readonly numb
   const rows=tableStatistics(table,header).filter(row=>cols.includes(row.c));
   return [["Messreihe","n","Minimum","Maximum","Mittelwert","Änderung (%)","Fehlend / ungültig"],
     ...rows.map(row=>[row.name,String(row.n),fmt(row.min),fmt(row.max),fmt(row.mean),fmt(row.change),row.missing+" / "+row.invalid])];
+}
+
+/** Optional, backwards-compatible link from a result table to its raw table.
+ * Stable column/header IDs prevent a moved column or deleted heading from
+ * silently changing the meaning of the analysis. Result cells are read-only
+ * until the teacher explicitly detaches the link. */
+export type StatisticsSource={table:string;columns:string[];header?:string};
+export function validStatisticsSource(value:unknown):value is StatisticsSource{
+  if(!value||typeof value!=="object")return false;
+  const s=value as StatisticsSource;
+  const id=(x:unknown):x is string=>typeof x==="string"&&x.length>0&&x.length<=512;
+  return id(s.table)&&Array.isArray(s.columns)&&s.columns.length>=1&&s.columns.length<=10&&
+    s.columns.every(id)&&new Set(s.columns).size===s.columns.length&&(s.header===undefined||id(s.header));
+}
+export function bindStatistics(source:Item,header:boolean,cols:readonly number[]):StatisticsSource{
+  if(source.kind!=="table"||!source.table||source.statisticsSource)throw Error("Bitte eine Rohdatentabelle auswählen.");
+  const t=source.table;
+  if(!cols.length||cols.length>10||new Set(cols).size!==cols.length||cols.some(c=>!Number.isInteger(c)||c<0||c>=t.cols.length))throw Error("Ungültige Messreihen.");
+  identify(t);
+  return {table:source.id,columns:[...cols].sort((a,b)=>a-b).map(c=>t.colIds![c]),...(header?{header:t.rowIds![0]}:{})};
+}
+const headings=["Messreihe","n","Minimum","Maximum","Mittelwert","Änderung (%)","Fehlend / ungültig"];
+function unavailable(label:string){return [label,"—","—","—","—","—","—"];}
+function linkedRows(binding:StatisticsSource,source?:Item):string[][]{
+  const t=source?.table;
+  const header=t?.rowIds?.indexOf(binding.header??"")??-1;
+  if(!t||source?.statisticsSource||!t.colIds||!t.rowIds)
+    return [headings,...binding.columns.map(()=>unavailable("Quelldaten fehlen"))];
+  if(binding.header!==undefined&&header<0)
+    return [headings,...binding.columns.map(()=>unavailable("Kopfzeile fehlt"))];
+  return [headings,...binding.columns.map(id=>{
+    const c=t.colIds!.indexOf(id);
+    if(c<0)return unavailable("Messreihe entfernt");
+    const stats=measurementStats(t.cells.filter((_,r)=>r!==header).map(row=>row[c]?.text??""));
+    const name=header>=0?t.cells[header][c].text.trim():"";
+    return [name||"Spalte "+(c+1),String(stats.n),fmt(stats.min),fmt(stats.max),fmt(stats.mean),fmt(stats.change),stats.missing+" / "+stats.invalid];
+  })];
+}
+function setStatisticsRows(it:Item,rows:string[][]){
+  const old=it.table;
+  const t=old&&old.rows.length===rows.length&&old.cols.length===headings.length?old:makeTable(rows.length,headings.length);
+  for(let r=0;r<rows.length;r++)for(let c=0;c<headings.length;c++)
+    t.cells[r][c]={...t.cells[r][c],text:rows[r][c],...(r===0?{bold:true}:{} )};
+  it.table=t;
+}
+export function syncStatistics(doc:Doc){
+  const all=doc.slides.flatMap(s=>s.items),byId=new Map(all.map(it=>[it.id,it]));
+  for(const it of all)if(it.statisticsSource&&it.kind==="table")
+    setStatisticsRows(it,linkedRows(it.statisticsSource,byId.get(it.statisticsSource.table)));
+}
+/** A partial transfer without the source must not preserve stale or
+ * potentially covered derived values. Explicitly detach before copying if a
+ * standalone snapshot is wanted. */
+export function remapStatistics(it:Item,ids:Map<string,string>,keep=false){
+  const binding=it.statisticsSource;
+  if(!binding)return;
+  const id=ids.get(binding.table);
+  if(id)binding.table=id;
+  else if(!keep){
+    setStatisticsRows(it,linkedRows(binding));
+    delete it.statisticsSource;
+  }
 }

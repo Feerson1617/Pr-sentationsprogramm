@@ -425,7 +425,13 @@ export function SlideSurface({
 
   const revealed = uncovered === undefined ? undefined : new Set(uncovered);
   const concealed = (it: Item) => isConcealed(it, revealed);
-  const visible = (it: Item) => !concealed(it) && shownAt(it, step);
+  const sourceVisible=(it:Item)=>{
+    if(!it.statisticsSource||revealed===undefined)return true;
+    const source=doc.slides.flatMap(s=>s.items).find(obj=>obj.id===it.statisticsSource!.table);
+    // Missing sources contain only diagnostic placeholders, never cached values.
+    return !source||(!isConcealed(source,revealed)&&shownAt(source,step));
+  };
+  const visible = (it: Item) => !concealed(it) && shownAt(it, step)&&sourceVisible(it);
   const targets = new Map(
     coverBatches(items, revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
   );
@@ -864,6 +870,7 @@ export function SlideSurface({
         )
         .map((original) => {
           const it = drawn.get(original.id)!;
+          if(!sourceVisible(it))return null;
           const selected = !!edit?.selected.includes(it.id);
           if (concealed(it)) {
             const batch = targets.get(it.id);

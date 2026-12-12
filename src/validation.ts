@@ -1,4 +1,5 @@
 import { validChart, syncCharts } from "./chart";
+import { validStatisticsSource, syncStatistics } from "./statistics";
 import { fitTableFrame } from "./table-layout";
 import { validDesign } from "./design";
 import { cleanLinks } from "./slide-transfer";
@@ -175,6 +176,7 @@ export function readDoc(value: unknown): Doc {
       check(image(s.bgAsset), "Das Hintergrundbild fehlt.");
     for (const it of s.items) {
       unique(it.id);
+      check(it.statisticsSource===undefined||(it.kind==="table"&&validStatisticsSource(it.statisticsSource)&&it.statisticsSource.table!==it.id),"Ungültige Auswertungsverknüpfung.");
       check(
         [
           "text",
@@ -435,6 +437,7 @@ export function readDoc(value: unknown): Doc {
         d.template.category.length <= 120),
     "Ungültige Folienvorlage.",
   );
+  syncStatistics(d);
   syncCharts(d);
   for (const s of d.slides)
     for (const obj of s.items) if (obj.kind === "chart") fitContentFrame(obj);

@@ -527,6 +527,7 @@ export function Inspector({
                 <fieldset disabled={it.locked}>
                   {it.kind === "table" && t ? (
                     <>
+                      {it.statisticsSource&&<p>Verknüpfte Auswertung · Werte werden aus der Rohdatentabelle berechnet. Zum Bearbeiten zuerst im Objektmenü entkoppeln.</p>}
                       <p>
                         {chosen.axis
                           ? (chosen.indices?.length ?? 1) +
@@ -546,7 +547,7 @@ export function Inspector({
                             <div key={axis}>
                               <div className="actions">
                                 <button
-                                  disabled={t[axis].length >= tableLimit}
+                                  disabled={!!it.statisticsSource||t[axis].length >= tableLimit}
                                   onClick={() =>
                                     patch({ table: structure(t, axis, i, 1) })
                                   }
@@ -554,7 +555,7 @@ export function Inspector({
                                   {n} +
                                 </button>
                                 <button
-                                  disabled={t[axis].length <= 1}
+                                  disabled={!!it.statisticsSource||t[axis].length <= 1}
                                   onClick={() =>
                                     patch({ table: structure(t, axis, i, -1) })
                                   }

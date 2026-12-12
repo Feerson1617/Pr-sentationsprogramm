@@ -72,7 +72,7 @@ export function relationBoard(doc:Doc):Item[]{
 
 
 function eligibleShape(card:Item){
-  return card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden&&!card.group;
+  return card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden;
 }
 /** Only linked cards receive a persistent plus; ordinary labelled shapes get it on selection. */
 export function relationCard(card:Item,items:readonly Item[]){
@@ -80,7 +80,7 @@ export function relationCard(card:Item,items:readonly Item[]){
     isLine(edge)&&edge.connection?.head!=="none"&&edge.connection?.ends.some(e=>e.target===card.id)));
 }
 export function canStartRelation(card:Item,items:readonly Item[]){
-  return eligibleShape(card)&&(relationCard(card,items)||!!card.html?.replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").trim());
+  return eligibleShape(card)&&(relationCard(card,items)||(!card.group&&!!card.html?.replace(/<[^>]*>/g,"").replace(/&nbsp;/g," ").trim()));
 }
 type Direction=[number,number];
 const directions:Direction[]=[[1,0],[0,1],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];

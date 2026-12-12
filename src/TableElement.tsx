@@ -119,7 +119,7 @@ export function TableElement({
     },
     [original, it.w, it.h, it.strokeWidth, updateMarks],
   );
-  const writable = controls && !it.locked,
+  const writable = controls && !it.locked && !it.statisticsSource,
     current = controls?.cell?.id === it.id ? controls.cell : null;
   const sel = {
     ...current,

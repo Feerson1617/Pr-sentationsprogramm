@@ -3,6 +3,7 @@ import { revealIds, canTransformSelection } from "./cover";
 import { liveMark } from "./live-phase";
 import { cleanLinks } from "./slide-transfer";
 import { syncCharts } from "./chart";
+import { syncStatistics } from "./statistics";
 import { syncLines } from "./connectors";
 import {
   stackItems,
@@ -220,6 +221,7 @@ export function useStudio(initial: Workspace) {
     };
     fn(d);
     cleanLinks(d);
+    syncStatistics(d);
     syncCharts(d);
     const original = new Map(
       current.slides.flatMap((sl) =>

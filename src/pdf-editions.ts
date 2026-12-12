@@ -12,7 +12,7 @@ export function studentPDF(doc:Doc):Doc{
     for(const it of all){
       if(blocked.has(it.id))continue;
       if(it.connection?.ends.some(e=>e.target&&blocked.has(e.target))||
-        it.targetIds?.some(id=>blocked.has(id))||(it.chart?.source&&blocked.has(it.chart.source.table))){
+        it.targetIds?.some(id=>blocked.has(id))||(it.chart?.source&&blocked.has(it.chart.source.table))||(it.statisticsSource&&blocked.has(it.statisticsSource.table))){
         blocked.add(it.id);changed=true;
       }
     }

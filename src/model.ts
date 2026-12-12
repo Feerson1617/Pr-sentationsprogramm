@@ -2,6 +2,7 @@ import { emptyChart, remapChart, type Chart } from "./chart";
 import { fitContentFrame } from "./geometry";
 import { remapEnds, syncLines, type Connector } from "./connectors";
 import { makeTable, type TableData } from "./table";
+import { remapStatistics, type StatisticsSource } from "./statistics";
 import { limitTranslation } from "./geometry";
 import type { AppRef } from "./app-types";
 import type { Ink } from "./board";
@@ -40,6 +41,7 @@ export interface Item {
   loop?: boolean;
   chart?: Chart;
   table?: TableData;
+  statisticsSource?: StatisticsSource;
   temporary?: boolean;
   proportional?: boolean;
   appViewport?: { w: number; h: number };
@@ -243,6 +245,7 @@ export function copyItems(
     const copy = clone(it);
     if (!keepExternalTargets) delete copy.link;
     remapChart(copy, ids, keepExternalTargets);
+    remapStatistics(copy, ids, keepExternalTargets);
     remapEnds(copy, ids, keepExternalTargets);
     if (copy.targetIds) {
       const [a, b] = copy.targetIds.map(
