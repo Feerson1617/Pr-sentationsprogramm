@@ -1,5 +1,5 @@
 import { drawList } from "./text-layout";
-import { labelBox, wrapCaption } from "./shape-label";
+import { labelBox, wrapCaption, lineLabelPlacement } from "./shape-label";
 import { gridTracks, cellMinimum } from "./table-layout";
 import {
   vertices,
@@ -283,13 +283,13 @@ export async function cover(doc: Doc) {
         available = Math.max(0, box.h - lines.length * lineHeight);
       c.save();
       c.translate(box.x + box.w / 2, box.y + box.h / 2);
-      if (isLine(it)) c.rotate((-it.rotation * Math.PI) / 180);
+      if (isLine(it)) c.rotate(lineLabelPlacement(it).angle * Math.PI / 180);
       c.translate(-box.w / 2, -box.h / 2);
       c.beginPath();
       c.rect(0, 0, box.w, box.h);
       c.clip();
       c.fillStyle = it.color;
-      c.textAlign = it.align ?? "center";
+      c.textAlign = isLine(it)?"center":it.align ?? "center";
       c.textBaseline = "middle";
       const x =
         c.textAlign === "left"
@@ -298,13 +298,15 @@ export async function cover(doc: Doc) {
             ? box.w
             : box.w / 2;
       const y =
-        it.verticalAlign === "top"
+        isLine(it)?available/2:it.verticalAlign === "top"
           ? 0
           : it.verticalAlign === "bottom"
             ? available
             : available / 2;
-      for (let n = 0; n < lines.length && y + n * lineHeight < box.h; n++)
+      for (let n = 0; n < lines.length && y + n * lineHeight < box.h; n++){
+        if(isLine(it)){c.strokeStyle="#fff";c.lineWidth=Math.max(1,size*.12);c.strokeText(lines[n],x,y+(n+.5)*lineHeight);}
         c.fillText(lines[n], x, y + (n + 0.5) * lineHeight);
+      }
       c.restore();
     }
     c.restore();

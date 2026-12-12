@@ -1,5 +1,5 @@
 import type { Item } from "./model";
-import { labelBox } from "./shape-label";
+import { labelBox, lineLabelPlacement } from "./shape-label";
 import { isLine } from "./connectors";
 let probe: HTMLDivElement | undefined;
 const cache = new Map<string, { w: number; h: number }>();
@@ -115,7 +115,7 @@ export function drawList(c: CanvasRenderingContext2D, it: Item) {
   const off =
     it.kind === "shape"
       ? Math.max(0, box.h - r.height) *
-        (it.verticalAlign === "top"
+        (isLine(it) ? .5 : it.verticalAlign === "top"
           ? 0
           : it.verticalAlign === "bottom"
             ? 1
@@ -123,7 +123,7 @@ export function drawList(c: CanvasRenderingContext2D, it: Item) {
       : 0;
   c.save();
   c.translate(box.x + box.w / 2, box.y + box.h / 2);
-  if (isLine(it)) c.rotate((-it.rotation * Math.PI) / 180);
+  if (isLine(it)) c.rotate(lineLabelPlacement(it).angle * Math.PI / 180);
   c.translate(-box.w / 2, -box.h / 2);
   c.beginPath();
   c.rect(0, 0, box.w, box.h);

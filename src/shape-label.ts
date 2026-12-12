@@ -1,30 +1,24 @@
 import type { Item } from "./model";
 import { vertices, isLine } from "./connectors";
-// A straight or elbow connector carries its caption halfway along the actual path.
+/** The label belongs to a straight part of the connector, not to the box
+ * enclosing the connector. Elbows use their longest straight segment. */
+export function lineLabelPlacement(it:Item){
+  const pts=vertices(it);
+  const segments=pts.slice(1).map((b,i)=>({a:pts[i],b,length:Math.hypot(b.x-pts[i].x,b.y-pts[i].y)}));
+  const longest=segments.reduce((best,s)=>s.length>best.length?s:best,segments[0]);
+  const {a,b,length}=longest;
+  let worldAngle=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+it.rotation;
+  worldAngle=((worldAngle+90)%180+180)%180-90;
+  // Very steep arrows still receive an upright, readily readable label.
+  if(Math.abs(worldAngle)>60)worldAngle=0;
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,length,angle:worldAngle-it.rotation};
+}
 export function labelBox(it: Item) {
   if (isLine(it)) {
-    const pts = vertices(it),
-      segments = pts
-        .slice(1)
-        .map((b, i) => Math.hypot(b.x - pts[i].x, b.y - pts[i].y));
-    const length = segments.reduce((a, b) => a + b, 0);
-    let remain = length / 2,
-      p = pts[0];
-    for (let i = 0; i < segments.length; i++) {
-      if (remain <= segments[i] && segments[i] > 0) {
-        const t = remain / segments[i];
-        p = {
-          x: pts[i].x + (pts[i + 1].x - pts[i].x) * t,
-          y: pts[i].y + (pts[i + 1].y - pts[i].y) * t,
-        };
-        break;
-      }
-      remain -= segments[i];
-    }
-    const size = it.size ?? 26,
-      w = Math.max(4 * size, Math.min(length * 0.88, 20 * size)),
-      h = Math.max(4.8 * size, it.labelHeight ?? 0);
-    return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+    const p=lineLabelPlacement(it),size=it.size??26;
+    const w=Math.max(4*size,Math.min(p.length*.86,20*size));
+    const h=Math.max(4.8*size,it.labelHeight??0);
+    return {x:p.x-w/2,y:p.y-h/2,w,h};
   }
   const [l, t, b] =
     it.shape === "ellipse"

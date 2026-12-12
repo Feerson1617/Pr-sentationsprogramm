@@ -4,7 +4,8 @@ import { startList } from "./auto-list";
 import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
 import { captionClipped } from "./text-fit";
-import { labelBox } from "./shape-label";
+import { labelBox, lineLabelPlacement } from "./shape-label";
+import { relationCard } from "./board-generators";
 import {
   connector,
   isLine,
@@ -271,7 +272,7 @@ export function TextBody({
           lineHeight: it.leading,
           color: it.color,
           background: it.kind === "shape" ? undefined : it.fill,
-          textAlign: it.align ?? (it.kind === "shape" ? "center" : undefined),
+          textAlign: isLine(it) ? "center" : it.align ?? (it.kind === "shape" ? "center" : undefined),
         }}
       />
       {editorMarks && overflow && !editing && (
@@ -314,7 +315,7 @@ export function ShapeLabel({
       className={"shape-label" + (isLine(it) ? " line-label" : "")}
       style={{
         justifyContent:
-          it.verticalAlign === "top"
+          isLine(it) ? "center" : it.verticalAlign === "top"
             ? "flex-start"
             : it.verticalAlign === "bottom"
               ? "flex-end"
@@ -323,7 +324,7 @@ export function ShapeLabel({
         top: box.y,
         width: box.w,
         height: box.h,
-        transform: isLine(it) ? "rotate(" + -it.rotation + "deg)" : undefined,
+        transform: isLine(it) ? "rotate(" + lineLabelPlacement(it).angle + "deg)" : undefined,
       }}
     >
       <TextBody
@@ -348,6 +349,7 @@ export function SlideSurface({
   onLink,
   tableControls,
   onChartEdit,
+  extendRelationNode,
   contextControls,
   quickControls = false,
   uncovered,
@@ -372,6 +374,7 @@ export function SlideSurface({
   onLink?: (id: string) => void;
   tableControls?: TableControls;
   onChartEdit?: (id: string, field?: string) => void;
+  extendRelationNode?: (id:string)=>void;
   contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
   quickControls?: boolean;
   uncovered?: string[];
@@ -1149,6 +1152,16 @@ export function SlideSurface({
             </div>
           );
         })}
+      {extendRelationNode&&edit&&!boardInput&&paint.filter(visible).filter(obj=>relationCard(obj,items)).map(obj=>{
+        const box=outerBox(drawn.get(obj.id)!);
+        return <button key={"relation-"+obj.id} type="button" className="relation-extend"
+          data-relation-for={obj.id}
+          aria-label="Weitere Karte mit Pfeil anfügen" title="Weitere Karte mit Pfeil anfügen"
+          style={{left:"clamp(calc(22 * var(--screen-pixel,1px)), calc("+ (box.x+box.w)+"px - 22 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))",
+            top:"clamp(calc(22 * var(--screen-pixel,1px)), calc("+box.y+"px + 22 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))"}}
+          onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}
+          onClick={e=>{e.stopPropagation();extendRelationNode(obj.id);}}><Plus aria-hidden/></button>;
+      })}
       {quickControls && edit && menus && !boardInput &&
         paint.filter(visible).map((obj) => {
           const it = drawn.get(obj.id)!;
