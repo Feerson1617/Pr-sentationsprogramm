@@ -216,7 +216,7 @@ export async function scormChecks(page,app){
     // Real projected mouse clicks, including SVG icon descendants. The
     // existing frame helper validates targets at each nesting level.
     await framePress(p,sco.getByTitle("Nächste Folie",{exact:true}));
-    await frame.waitForFunction(()=>document.querySelector(".live-navigation>span")?.textContent?.trim()==="2 / 2");
+    await frame.waitForFunction(()=>document.querySelector(".live-navigation>.live-slide-number")?.textContent?.trim()==="2 / 2");
     await sco.locator(".paper [data-item=ci-text-a]").waitFor({state:"detached"});
     await framePress(p,sco.getByTitle("Vorherige Folie",{exact:true}));
     await sco.locator(".paper [data-item=ci-text-a]").waitFor();

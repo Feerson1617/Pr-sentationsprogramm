@@ -219,6 +219,7 @@ try {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
   }, dest);
   await entry.getByTitle("Als PDF exportieren").click();
+  await p.getByLabel("Fassung",{exact:true}).selectOption("full");
   await click("Exportieren");
   await p.locator(".print-root").waitFor({ state: "detached" });
   let bytes;

@@ -356,8 +356,9 @@ try {
     await p.keyboard.press("Delete");
     await obj("quelle").waitFor({ state: "detached" });
     const detached = (await state()).find((i) => i.chart);
-    assert.equal(detached.chart.source, undefined);
-    assert.deepEqual(detached.chart.data, before.chart.data);
+    assert.equal(detached.chart.source.table, "quelle");
+    assert.equal(detached.chart.sourceMissing,true);
+    assert.ok(detached.chart.data.flat().every(cell=>cell===""));
     await p.keyboard.press("Meta+z");
     await obj("quelle").waitFor();
     assert.equal(
@@ -490,7 +491,7 @@ try {
     await p
       .getByRole("dialog", { name: "Materialbibliothek" })
       .getByRole("button", {
-        name: "Versuch – Unterrichtsfassung öffnen",
+        name: /^Versuch – Unterrichtsfassung.* öffnen$/,
         exact: true,
       })
       .click();

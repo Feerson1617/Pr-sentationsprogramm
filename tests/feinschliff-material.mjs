@@ -87,6 +87,19 @@ export async function cropChecks({
   assert.equal(await btn("Originalbild bewusst öffnen …", menu).count(), 0);
   await btn("Ausschnitt / Text erkennen", menu).click();
   assert.equal(await pixels(clip.locator(".clip-surface img")), 0);
+  // Observe the actual native Vision child while the dialog is open.
+  const helpers=()=>{try{return execFileSync("/usr/bin/pgrep",["-P",String(app.process().pid),"-f","folio-mac-image ocr"],{encoding:"utf8"}).trim().split(/\s+/);}catch{return [];}};
+  for(const close of [false,true]){
+    await btn("Text lokal erkennen",clip).click();
+    let pid;
+    for(let i=0;i<60&&!pid;i++){pid=helpers()[0];if(!pid)await p.waitForTimeout(50);}
+    assert.ok(pid,"Nativer OCR-Prozess gestartet");
+    await btn(close?"Schließen":"Erkennung abbrechen",clip).click();
+    for(let i=0;i<40&&helpers().includes(pid);i++)await p.waitForTimeout(50);
+    assert.ok(!helpers().includes(pid),"Nativer OCR-Prozess beendet");
+    if(close){menu=await itemMenu("bild0");await btn("Ausschnitt / Text erkennen",menu).click();}
+    assert.equal(await clip.getByRole("textbox").count(),0);
+  }
   await btn("Text lokal erkennen", clip).click();
   const text = clip.getByRole("textbox");
   await text.waitFor({ timeout: 155000 });
@@ -233,6 +246,15 @@ export async function importChecks({
   assert.match(await board.innerText(), /PowerPoint-Grundimport/);
   assert.doesNotMatch(await board.innerText(), /VERTRAULICH/);
   await shot("Ergebnisvorschau-Word-PowerPoint-PDF");
+  await btn("Groß zeigen",board).click();
+  const projection=dlg("Schülerergebnisse · Projektion");
+  assert.equal(await projection.locator(".material-project-page").count(),3);
+  await btn("Ergebnis 1",projection).click();
+  await btn("Vergrößern",projection).click();
+  assert.equal(await projection.locator(".material-project-fit").evaluate(el=>el.style.width),"150%");
+  await shot("Materialprojektion-Zoom");
+  await p.keyboard.press("Escape");
+  assert.equal(await board.locator("[data-material-result]").count(),3);
   await btn("Schließen", board).click();
   const current = () =>
     p.evaluate(async () => {

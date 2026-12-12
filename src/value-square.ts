@@ -101,31 +101,45 @@ export function valueGeometry(w:number,h:number,p:Pick<ValuePosition,"x"|"y">){
   const g=valueLayout(w,h),x=g.cx+p.x*g.span,y=g.cy-p.y*g.span;
   return {x,y,cx:g.cx,cy:g.cy,rect:{x:Math.min(x,g.cx),y:Math.min(y,g.cy),w:Math.abs(x-g.cx),h:Math.abs(y-g.cy)}};
 }
-/** Separate exactly coincident line tracks slightly for legibility; true
- * point and area geometry do not move. Highlight remains available. */
-export function coincidentOffset(positions:ValuePosition[],p:ValuePosition,axis:ValueCoordinate,spacing:number){
-  const same=positions.filter(q=>q[axis]===p[axis]&&Math.sign(q[axis==="x"?"y":"x"])===Math.sign(p[axis==="x"?"y":"x"]));
-  const index=same.findIndex(q=>q.id===p.id);
-  return (index-(same.length-1)/2)*Math.min(spacing,spacing*5/Math.max(1,same.length-1));
+/** Fan out nearby parallel tracks while retaining exact axis and corner markers. */
+export function coincidentOffset(positions:ValuePosition[],p:ValuePosition,axis:ValueCoordinate,spacing:number,span=Infinity){
+  const direction=axis==="x"?1:-1;
+  const other=axis==="x"?"y":"x";
+  const same=positions.filter(q=>Math.abs(q[axis]-p[axis])<=spacing/span&&Math.sign(q[other])===Math.sign(p[other]))
+    .sort((a,b)=>direction*(a[axis]-b[axis])||a.id-b.id);
+  return (same.findIndex(q=>q.id===p.id)-(same.length-1)/2)*spacing;
 }
 export function valueControlPositions(w:number,h:number,positions:ValuePosition[],diameter:number){
-  const r=Math.max(8,Math.min(diameter/2,Math.min(w,h)/9));
-  const result=new Map<number,ValuePoint>();
-  for(const p of positions){
-    const g=valueGeometry(w,h,p),sx=p.x<0?-1:1,sy=p.y<0?1:-1;
-    const clamp=(n:number,max:number)=>Math.max(r,Math.min(max-r,n));
+  const r=diameter/2,layout=valueLayout(w,h),result=new Map<number,ValuePoint>();
+  const corners=positions.map(p=>valueGeometry(w,h,p));
+  const axisHalf=Math.max(Math.min(w,h)*.039, r*.88);
+  const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
+  for(const [index,p] of positions.entries()){
+    const corner=corners[index];
     const candidates:ValuePoint[]=[];
-    for(const distance of [r*1.1,r*2.7,r*4.4,r*6]){
-      for(const [dx,dy] of [[sx,sy],[sx,0],[0,sy],[-sx,sy],[sx,-sy],[-sx,0],[0,-sy],[-sx,-sy]]){
-        candidates.push({x:clamp(g.x+dx*distance,w),y:clamp(g.y+dy*distance,h)});
-      }
+    const otherPoints=[...result.values()];
+    // Search all four quadrants, including the free space beside the plot.
+    // Avoid the label and instruction rows as well as both axis hit corridors.
+    const add=(x:number,y:number)=>candidates.push({x:clamp(x,r,w-r),y:clamp(y,r,h-r)});
+    for(let n=0;n<12;n++){
+      const angle=Math.PI*2*n/12;
+      add(corner.x+Math.cos(angle)*(r*1.65),corner.y+Math.sin(angle)*(r*1.65));
     }
-    const layout=valueLayout(w,h),hit=Math.min(layout.span*.24,Math.min(w,h)*.078)/2;
-    // Never cover an axis-tap corridor if a free position is available.
-    const axisPenalty=(c:ValuePoint)=>Math.max(0,r+hit-Math.abs(c.x-layout.cx))**2+Math.max(0,r+hit-Math.abs(c.y-layout.cy))**2;
-    const penalty=(c:ValuePoint)=>axisPenalty(c)*8+[...result.values()].reduce((sum,q)=>sum+Math.max(0,2*r+2-Math.hypot(c.x-q.x,c.y-q.y))**2*4,0);
-    const chosen=candidates.find(c=>penalty(c)===0)??candidates.sort((a,b)=>penalty(a)-penalty(b))[0];
-    result.set(p.id,chosen);
+    const columns=clamp(Math.ceil(w/r),2,40),rows=clamp(Math.ceil(h/r),2,40);
+    for(let row=0;row<rows;row++)for(let col=0;col<columns;col++)
+      add(r+col*(w-2*r)/(columns-1),r+row*(h-2*r)/(rows-1));
+    let best=candidates[0],lowest=Infinity;
+    for(const c of candidates){
+      const dx=Math.abs(c.x-layout.cx),dy=Math.abs(c.y-layout.cy);
+      const touchesLabel=dx<layout.span+r&&(c.y<layout.top||c.y>layout.bottom);
+      const axisOverlap=Math.max(0,r+axisHalf-Math.min(dx,dy));
+      let overlap=0;
+      for(const q of otherPoints)overlap+=Math.max(0,diameter+2-Math.hypot(c.x-q.x,c.y-q.y));
+      for(const q of corners)overlap+=Math.max(0,r+Math.min(w,h)*.017-Math.hypot(c.x-q.x,c.y-q.y));
+      const cost=1000*(overlap+axisOverlap+(touchesLabel?r:0))+Math.hypot(c.x-corner.x,c.y-corner.y);
+      if(cost<lowest){lowest=cost;best=c;}
+    }
+    result.set(p.id,best);
   }
   return result;
 }

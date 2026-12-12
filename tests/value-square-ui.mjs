@@ -40,6 +40,16 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
     assert.equal(target,name,"Achse muss erreichbar bleiben");
     await tap(screen.x,screen.y);
   };
+  await axis("x",-.4);
+  await paper.getByRole("button",{name:"Abbrechen",exact:true}).click();
+  assert.equal(await board.locator("[data-value-group]").count(),0);
+  // Four quadrants and the origin, then undo the five independent edits.
+  for(const [x,y] of [[-.8,.6],[.7,-.54],[-.65,-.42],[.54,.8],[0,0]]){
+    await axis("x",x);await axis(y===0?"x":"y",y);
+  }
+  assert.equal(await board.locator("[data-value-group]").count(),5);
+  for(let n=0;n<5;n++)await nav.getByTitle("Rückgängig",{exact:true}).click();
+  assert.equal(await board.locator("[data-value-group]").count(),0);
   await axis("y",.66);
   assert.equal(await board.locator("[data-value-group]").count(),0);
   await axis("x",.61);
@@ -54,32 +64,63 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   await settings.getByRole("button",{name:"Farbe Gelb",exact:true}).click();
   await position(1).locator('path[stroke="#b28705"]').waitFor();
   const dot=legend.locator('[data-value-legend-row="1"] .value-legend-dot');
-  assert.equal(await dot.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(178, 135, 5)");
+  assert.equal(await dot.locator("span").evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(178, 135, 5)");
   await settings.getByLabel("Schraffierung",{exact:true}).check();
   await board.locator('[data-value-hatch="1"]').waitFor();
   await page.keyboard.press("Escape");
   await settings.waitFor({state:"detached"});
   await setText("Name Gruppe 1","Naturschutzverband");
   await shot("Wertequadrat-2-Farbe-und-Schraffur");
-  for(let n=2;n<=10;n++){
+  for(let n=2;n<=12;n++){
     await axis(n%2?"y":"x",n%2?.66:.61);
     await axis(n%2?"x":"y",n%2?.61:.66);
     await position(n).waitFor();
     assert.equal(await board.locator('[data-value-hatch="'+n+'"]').count(),0);
   }
-  assert.equal(await legend.locator("[data-value-legend-row]").count(),10);
+  assert.equal(await legend.locator("[data-value-legend-row]").count(),12);
+  const large=nav.getByTitle("Große Bedienflächen",{exact:true});
+  if(await large.isVisible())await large.click();
+  const marker=await dot.locator("span").boundingBox();
+  assert.ok(marker.width>25&&Math.abs(marker.height-marker.width)<1.5,"Lesbare runde Legendenmarke");
+  const colors=["Grün","Rot","Violett","Orange","Türkis","Anthrazit"];
+  for(let n=1;n<=12;n++){
+    const plus=paper.locator('[data-value-plus="'+n+'"]');
+    const box=await plus.boundingBox();
+    assert.ok(box.width>=43.5&&box.height>=43.5,"Tippfläche Gruppe "+n+" "+JSON.stringify(box));
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    const hit=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.closest("[data-value-plus]")?.getAttribute("data-value-plus"),[x,y]);
+    assert.equal(hit,String(n),"Bedienpunkt der Gruppe "+n+" überdeckt");
+    await tap(x,y);
+    await settings.waitFor();
+    assert.equal(await settings.locator("strong").innerText(),n===1?"Naturschutzverband":"Gruppe "+n);
+    if(n===12){
+      await settings.getByRole("button",{name:"Y-Position korrigieren"}).click();
+      await axis("y",.64);
+      await plus.click();
+      const input=settings.getByLabel("Eigene Gruppenfarbe");
+      await input.fill("#ffffff");await input.blur();
+      await position(n).locator('path[stroke="#ffffff"]').waitFor();
+    }else if(n>1)await settings.getByRole("button",{name:"Farbe "+colors[(n-2)%colors.length],exact:true}).click();
+    await page.keyboard.press("Escape");
+    await settings.waitFor({state:"detached"});
+  }
+  // Clear the last menu's temporary emphasis via its legend row.
+  const lastDot=legend.locator('[data-value-legend-row="12"] .value-legend-dot');
+  if(await lastDot.getAttribute("aria-pressed")==="true")await lastDot.click();
+
   const all=legend.getByRole("button",{name:"Schraffierung aller Gruppen",exact:true});
   await all.click();
-  assert.equal(await board.locator("[data-value-hatch]").count(),10);
-  await shot("Wertequadrat-3-Zehn-Überlagerungen");
+  assert.equal(await board.locator("[data-value-hatch]").count(),12);
+  await shot("Wertequadrat-3-Zwoelf-mit-Schraffur");
   await all.click();
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   await dot.click();
   assert.equal(await dot.getAttribute("aria-pressed"),"true");
+  await shot("Wertequadrat-Hervorgehoben");
   await dot.click();
   await shot("Wertequadrat-4-Ohne-Schraffur");
   await nav.getByTitle("Rückgängig",{exact:true}).click();
-  assert.equal(await board.locator("[data-value-hatch]").count(),10);
+  assert.equal(await board.locator("[data-value-hatch]").count(),12);
   await all.click();
   assert.equal(await board.locator("[data-value-hatch]").count(),0);
   await nav.getByTitle("Zur Folie wechseln",{exact:true}).click();
@@ -95,7 +136,7 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   await picker.getByRole("button",{name:"Wechseln",exact:true}).click();
   await board.waitFor();
   assert.equal(await board.getAttribute("data-value-board"),boardId);
-  assert.equal(await board.locator("[data-value-group]").count(),10);
+  assert.equal(await board.locator("[data-value-group]").count(),12);
   assert.equal(await legend.getByRole("textbox",{name:"Name Gruppe 1",exact:true}).inputValue(),"Naturschutzverband");
   return boardId;
 }

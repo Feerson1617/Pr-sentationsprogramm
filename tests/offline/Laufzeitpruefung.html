@@ -89,7 +89,7 @@ async function run() {
     await press('Importieren');
     await redPDF();
     pass('Lokaler PDF-Import mit PDF.js-Worker und Farbprüfung des gerenderten Seitenbilds.');
-    await until(() => doc().querySelector('.live-navigation > span')?.textContent.trim() === '3 / 7', 'Folienposition');
+    await until(() => doc().querySelector('.live-navigation > .live-slide-number')?.textContent.trim() === '3 / 7', 'Folienposition');
     const previousDocument = doc();
     frame.contentWindow.location.reload();
     await until(() => doc() !== previousDocument && doc()?.querySelector('[data-mode="live"]'), 'Wiederherstellung der Live-Sitzung');

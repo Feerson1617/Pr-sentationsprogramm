@@ -1,3 +1,4 @@
+import {placeSelected} from "./direct-object.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -265,6 +266,12 @@ async function visibility() {
   assert.equal(await obj("verlauf").count(), 0);
   assert.equal(await obj("auswertung").count(), 0);
   await action("Werkzeuge einblenden");
+  await action("Zur Folie wechseln");
+  const picker=dlg("Zur Folie wechseln");
+  assert.ok(await picker.locator(".slide-jump-preview").count());
+  assert.equal(await picker.locator('[data-item="auswertung"],[data-item="verlauf"]').count(),0);
+  await p.keyboard.press("Escape");
+  await picker.waitFor({state:"detached"});
   const next = app.waitForEvent("window");
   await action("Referentenansicht öffnen");
   const ref = await next;
@@ -316,6 +323,13 @@ async function geography() {
     await d.getByLabel("Zielkarte").selectOption(to);
     await btn("Pfeil einfügen", d).click();
   }
+  await obj("regen").click();
+  const handle=await p.locator('[data-relation-for="regen"]').boundingBox(),target=await obj("boden").boundingBox();
+  await p.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);
+  await p.mouse.down();await p.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:10});await p.mouse.up();
+  assert.equal(await p.locator(".paper [data-line]").count(),1);
+  assert.equal(await p.locator(".paper [data-kind=shape]:not([data-line])").count(),2);
+  await action("Rückgängig");
   await connect("regen", "boden");
   await connect("boden", "regen");
   const lines = p.locator(".paper [data-line]");
@@ -683,7 +697,7 @@ async function preparedPhases() {
   assert.match(await frame.locator("#readyPlan").innerText(),/Ergebnisse sichern · Plenum · 4 min/);
   await shot("Arbeitsphasen-Bereit");
   await framePress(p,btn("Start",frame));
-  await frame.getByText(/Messwerte erfassen · Partnerarbeit/).waitFor();
+  await frame.locator("#phase").filter({hasText:/Messwerte erfassen · Partnerarbeit/}).waitFor();
   await action("Nächste Folie");await action("Vorherige Folie");
   await btn("Pause",frame).waitFor();
   await frame.getByText(/^06:\d{2}$/).waitFor();
@@ -730,15 +744,64 @@ async function values(){
   const saved=await lesson();
   const items=saved.slides.flatMap(s=>s.items),board=items.find(i=>i.id===id);
   assert.equal(board.kind,"valueSquare");
-  assert.equal(board.valueSquare.positions.length,10);
+  assert.equal(board.valueSquare.positions.length,12);
   assert.equal(board.valueSquare.positions[0].name,"Naturschutzverband");
   assert.equal(board.valueSquare.positions[0].color,"#b28705");
   assert.ok(board.valueSquare.positions.every(p=>!p.hatch));
   assert.equal(items.filter(i=>i.kind==="valueLegend"&&i.valueSource===id).length,1);
+  const legend=items.find(i=>i.kind==="valueLegend"&&i.valueSource===id);
+  const geometry=i=>[i.x,i.y,i.w,i.h];
+  const stored=async key=>(await lesson()).slides.flatMap(sl=>sl.items).find(i=>i.id===key);
+  await obj(legend.id).locator(".app-grip").click();
+  await placeSelected(p,legend.x+45,legend.y+20,legend.w+45,legend.h+30);
+  const moved=await stored(legend.id);
+  assert.ok(moved.x>legend.x+20&&moved.y>legend.y+8&&moved.w>legend.w+15&&moved.h>legend.h+10);
+  assert.deepEqual(geometry(await stored(id)),geometry(board));
+  await obj(id).locator(".app-grip").click();
+  await placeSelected(p,board.x+12,board.y+8,board.w-35,board.h-25);
+  assert.deepEqual(geometry(await stored(legend.id)),geometry(moved));
+  await p.keyboard.press("Meta+d");
+  const pair=(await lesson()).slides.flatMap(sl=>sl.items);
+  const copy=pair.find(i=>i.kind==="valueSquare"&&i.id!==id);
+  assert.deepEqual(copy.valueSquare,board.valueSquare);
+  assert.ok(pair.some(i=>i.kind==="valueLegend"&&i.valueSource===copy.id));
+  await p.keyboard.press("Meta+z");assert.equal(await stored(copy.id),undefined);
+  await p.keyboard.press("Meta+Shift+z");assert.ok(await stored(copy.id));
+  await p.keyboard.press("Meta+z");
+  const project=join(temp,"Werte.folio");
+  const saveTo=file=>app.evaluate(({dialog},f)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:f});},file);
+  const waitFile=async file=>{for(let n=0;n<150;n++){const bytes=await readFile(file).catch(()=>null);if(bytes?.length)return bytes;await p.waitForTimeout(100);}throw Error("Ausgabedatei fehlt");};
+  await saveTo(project);await title("Mehr").click();await btn("Projekt exportieren").click();
+  const exported=JSON.parse(await waitFile(project)).slides.flatMap(sl=>sl.items);
+  assert.deepEqual(exported.find(i=>i.id===id).valueSquare,board.valueSquare);
+  assert.equal(exported.find(i=>i.id===legend.id).valueSource,id);
   await live();
   await obj(id).locator("[data-value-group]").first().waitFor();
-  assert.equal(await obj(id).locator("[data-value-group]").count(),10);
-  await exit();
+  assert.equal(await obj(id).locator("[data-value-group]").count(),12);
+  const axis=obj(id).getByLabel("Linkes Achsenende",{exact:true});
+  await axis.fill("Verwerfen");await axis.press("Enter");
+  await exit("Änderungen verwerfen");
+  assert.equal((await stored(id)).valueSquare.axes.left,"Mehr Schutz");
+  await live();
+  const m=await itemMenu(id);await btn("Zu Beginn verdecken",m).click();
+  await obj(id).waitFor({state:"detached"});
+  await obj(legend.id).waitFor({state:"detached"});
+  await action("Werkzeuge einblenden");
+  for(const edition of ["student","full"]){
+    await action("Dateiausgabe");await btn("PDF exportieren").click();
+    const pdf=dlg("Als PDF exportieren"),dest=join(temp,edition+".pdf");
+    assert.equal(await pdf.getByLabel("Fassung").inputValue(),"student");await pdf.getByLabel("Fassung").selectOption(edition);
+    await saveTo(dest);await btn("Exportieren",pdf).click();await waitFile(dest);
+    const text=execFileSync(process.env.PDFTOTEXT||"pdftotext",[dest,"-"],{encoding:"utf8"});
+    if(edition==="student")assert.doesNotMatch(text,/Naturschutzverband|Mehr Schutz/);else {assert.match(text,/Naturschutzverband/);assert.match(text,/Mehr Schutz/);}
+    assert.doesNotMatch(text,/Gruppen erfasst|Schraffur|antippen/);
+  }
+  await exit("Änderungen verwerfen");
+  if(recording){await p.screencast.stop();recording=false;}
+  await app.close();await start();await obj(id).waitFor();
+  assert.deepEqual((await stored(id)).valueSquare,board.valueSquare);
+  assert.equal((await stored(legend.id)).valueSource,id);
+
 }
 const scenarios = {
   Wertequadrat: values,

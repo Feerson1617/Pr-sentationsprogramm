@@ -333,9 +333,9 @@ try {
   await drop([zip], 140, 90);
   await stableCount(4);
   assert.equal(await sel.count(), 1);
-  const iframe = scope.locator('iframe[title="Lernmodell"]');
+  const iframe = scope.locator('iframe[title="Lokale Anwendung"]');
   await iframe.waitFor();
-  const widget = p.frameLocator('iframe[title="Lernmodell"]');
+  const widget = p.frameLocator('iframe[title="Lokale Anwendung"]');
   const inFrame = await widget.locator("#wechsel").evaluate((el) => {
     el.scrollIntoView({ block: "center" });
     const r = el.getBoundingClientRect();
@@ -351,10 +351,10 @@ try {
   );
   await widget.getByText("Dunkel", { exact: true }).waitFor();
   await p.getByTitle("Werkzeuge ausblenden").waitFor();
-  await p.getByTitle("Auswählen oder verschieben · Lernmodell").click({position:{x:32,y:32}});
+  await p.getByTitle("Auswählen oder verschieben · Lokale Anwendung").click({position:{x:32,y:32}});
   await p.keyboard.press(cmd + "+d");
   await stableCount(5);
-  const copies = scope.locator('iframe[title="Lernmodell"]');
+  const copies = scope.locator('iframe[title="Lokale Anwendung"]');
   await copies.nth(1).waitFor();
   assert.notEqual(
     await copies.nth(0).getAttribute("src"),
@@ -362,7 +362,7 @@ try {
   );
   await drop([build], 74, 60);
   await stableCount(6);
-  const folderFrame = p.frameLocator('iframe[title="Bio"]');
+  const folderFrame = scope.locator(".element.selected iframe").contentFrame();
   await folderFrame.getByText("Hell", { exact: true }).waitFor();
   await rm(build, { recursive: true });
   assert.equal(

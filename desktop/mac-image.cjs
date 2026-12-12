@@ -67,8 +67,14 @@ async function recognizeText(packaged, bytes, token="legacy") {
   } finally { if(recognition===job)recognition=null; }
 }
 function cancelRecognition(token){
-  if(recognition?.token!==token)return false;
-  recognition.controller.abort();return true;
+  if(!recognition||recognition.token!==token)return false;
+  stopRecognition();
+  return true;
+}
+function stopRecognition(){
+  const job=recognition;
+  recognition=null;
+  job?.controller.abort();
 }
 let qrBusy=false;
 async function generateQR(packaged, value) {
@@ -81,4 +87,4 @@ async function generateQR(packaged, value) {
   try{return await runHelper(packaged,"qr",Buffer.from(url.href,"ascii"));}
   finally{qrBusy=false;}
 }
-module.exports = { decodeHEIF, pasteImages, recognizeText, cancelRecognition, generateQR };
+module.exports = { decodeHEIF, pasteImages, recognizeText, cancelRecognition, stopRecognition, generateQR };

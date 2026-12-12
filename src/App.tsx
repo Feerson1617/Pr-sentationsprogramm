@@ -1267,7 +1267,7 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       const movingObject =
-        liveObjects && selected.length > 0 && e.key.startsWith("Arrow");
+        liveObjects && tools && selected.length > 0 && e.key.startsWith("Arrow");
       if (!movingObject && (command === "next" || command === "previous")) {
         e.preventDefault();
         advance(command === "previous" ? -1 : 1);
@@ -2168,7 +2168,8 @@ export function App({ initial }: { initial: Workspace }) {
         const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
         target.items.push(...objects);
       });
-      if(answer.kind==="values")st.clear();else st.selectIds(objects.map(obj=>obj.id));
+      if(answer.kind==="values"){st.clear();if(liveMode)setTools(false);}
+      else st.selectIds(objects.map(obj=>obj.id));
     }catch(e){reportImport(e);}
   }
   const mediaInput = useRef<HTMLInputElement>(null);

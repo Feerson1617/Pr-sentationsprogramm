@@ -43,7 +43,7 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
       const lines=await api(bytes,token);
       if(!alive.current||job.current!==token)return;
       setText(lines.join("\n"));if(!lines.length)setError("Kein Text erkannt. Bildqualität und Ausschnitt prüfen.");
-    }catch{if(alive.current&&job.current===token)setError("Text konnte nicht lokal erkannt werden. Bitte Bildqualität und Ausschnitt prüfen.");}
+    }catch(error){if(alive.current&&job.current===token)setError(error instanceof Error&&error.message.includes("Zeitlimit")?"Die lokale Texterkennung hat ihr Zeitlimit erreicht. Bitte erneut versuchen oder einen kleineren Ausschnitt wählen.":"Text konnte nicht lokal erkannt werden. Bitte Bildqualität und Ausschnitt prüfen.");}
     finally{if(alive.current&&job.current===token){job.current=null;working.current=false;setBusy(false);}}
   }
   return <Modal title="Ausschnitt und Texterkennung" close={closeClip} wide>

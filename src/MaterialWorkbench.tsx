@@ -14,6 +14,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   clip:(src:string)=>void;compare:(sources:[string,string])=>void;
 }){
   const [results,setResults]=useState<Result[]>([]),[focus,setFocus]=useState<string|null>(null);
+  const previousView=useRef<{focus:string|null;pages:Result[]}>({focus:null,pages:[]});
   const [projected,setProjected]=useState(false),[zoom,setZoom]=useState(1);
   const [status,setStatus]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[preparing,setPreparing]=useState(false);
   const prepareTicket=useRef(0);
@@ -67,7 +68,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
   function step(id:string,delta:number){
     update(current.current.map(r=>r.doc.id===id?{...r,page:Math.min(r.doc.slides.length-1,Math.max(0,r.page+delta))}:r));
   }
-  const leaveProjection=()=>{setProjected(false);setZoom(1);};
+  const leaveProjection=()=>{setFocus(previousView.current.focus);update(previousView.current.pages);setProjected(false);setZoom(1);};
   return <Modal title={projected?"Schülerergebnisse · Projektion":"Schülerergebnisse"} close={projected?leaveProjection:close} wide className={projected?"material-presentation":""}>
     {projected?<>
       <div className="material-toolbar material-project-controls">
@@ -95,7 +96,7 @@ export function MaterialWorkbench({initialFiles,close,adopt,clip,compare}:{
           const files=Array.from(e.target.files??[]);e.target.value="";void load(files);
         }}/>
         {focus&&<button type="button" disabled={workingView} onClick={()=>setFocus(null)}>Alle Ergebnisse</button>}
-        <button type="button" disabled={!pages.length||workingView} onClick={()=>{setZoom(1);setProjected(true);}}>Groß zeigen</button>
+        <button type="button" disabled={!pages.length||workingView} onClick={()=>{previousView.current={focus,pages:current.current};setZoom(1);setProjected(true);}}>Groß zeigen</button>
         {canCompare&&<button type="button" disabled={workingView} onClick={()=>void prepareView(pages,"compare")}>Bildvergleich</button>}
         <button type="button" className="primary" disabled={!pages.length||workingView} onClick={()=>adopt(pages)}>Auf aktuelle Folie übernehmen</button>
       </div>

@@ -188,6 +188,7 @@ try {
       .filter({ hasText: "Unterrichtserprobung" })
       .getByTitle("Als PDF exportieren")
       .click();
+  await p.getByLabel("Fassung",{exact:true}).selectOption("full");
     await btn("Exportieren").click();
     for (let i = 0; i < 100; i++) {
       if (

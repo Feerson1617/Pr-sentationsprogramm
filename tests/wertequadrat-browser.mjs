@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import { exerciseValueSquare } from "./value-square-ui.mjs";
-const port=4137,dir="evidence-wertequadrat-browser";
+const port=4137,dir=process.env.FOLIO_EVIDENCE_ROOT||"evidence-wertequadrat-browser";
 await mkdir(dir,{recursive:true});
 const server=spawn(process.execPath,["node_modules/vite/bin/vite.js","preview","--host","127.0.0.1","--port",String(port),"--strictPort"],{stdio:"inherit"});
 let browser;
@@ -16,7 +16,7 @@ try{
   }
   assert.ok(ready);
   browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/google-chrome",headless:true,args:["--no-sandbox"]});
-  const context=await browser.newContext({viewport:{width:1440,height:900},hasTouch:true});
+  const context=await browser.newContext({viewport:{width:Number(process.env.FOLIO_VIEW_WIDTH)||1440,height:Number(process.env.FOLIO_VIEW_HEIGHT)||900},hasTouch:true});
   const page=await context.newPage(),errors=[];
   page.setDefaultTimeout(7500);
   page.on("pageerror",error=>errors.push(String(error)));
@@ -29,7 +29,7 @@ try{
   await nav.getByTitle("Neue Folie",{exact:true}).click();
   await exerciseValueSquare(page,n=>page.screenshot({path:dir+"/"+n+".png"}),(x,y)=>page.touchscreen.tap(x,y));
   assert.deepEqual(errors,[]);
-  console.log("PASS Wertequadrat: reale Chromium-Touch- und Mauseingaben, 10 Gruppen, Farb-/Legenden-Synchronisierung, Schraffur, Undo, Folienwechsel.");
+  console.log("PASS Wertequadrat: reale Chromium-Touch- und Mauseingaben, 12 Gruppen, Farb-/Legenden-Synchronisierung, Schraffur, Undo, Folienwechsel.");
 }finally{
   await browser?.close();
   server.kill();

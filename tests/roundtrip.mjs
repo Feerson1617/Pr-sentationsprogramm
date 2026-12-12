@@ -183,8 +183,10 @@ try {
   await pdfImport(fixture, "1", "items");
   await p.locator(".paper [data-kind=image]").waitFor();
   await text("Beobachtung am See");
+  await geometry(220,160,480,200);
   await click("Form hinzufügen");
   await click("Rechteck");
+  await geometry(250,180,360,120);
   await click("Countdown hinzufügen");
   // An image, a text box and a shape share this point. Use the context
   // menu to reach the lower object, then exercise hide/reveal and clipboard.

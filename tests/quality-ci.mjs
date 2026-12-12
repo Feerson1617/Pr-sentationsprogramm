@@ -130,11 +130,14 @@ try{
   await page.screenshot({path:join(evidence,"Qualitaet-01-zwei-Timer.png")});
   // Real repeated navigation while one timer stays global and continues.
   const before=await clock("timer-a").getAttribute("aria-label");
-  for(let i=0;i<24;i++){
+  const switches=process.env.FOLIO_LONG_SESSION==="1"?240:24;
+  metrics.navigationMemoryMiB=[];
+  for(let i=0;i<switches;i++){
+    if(i%24===0)metrics.navigationMemoryMiB.push(await memory());
     const direction=i%12<6?"Nächste Folie":"Vorherige Folie";
-    const old=await nav().locator(":scope>span").textContent(),start=performance.now();
+    const old=await nav().locator(":scope>.live-slide-number").textContent(),start=performance.now();
     await nav().getByTitle(direction,{exact:true}).click();
-    await page.waitForFunction(old=>document.querySelector(".live-navigation>span")?.textContent!==old,old);
+    await page.waitForFunction(old=>document.querySelector(".live-navigation>.live-slide-number")?.textContent!==old,old);
     metrics.slideSwitchMs.push(Math.round(performance.now()-start));
     await object("timer-a").getByTitle("Pausieren",{exact:true}).waitFor();
     if(i===0)assert.equal(await object("timer-b").count(),0);
@@ -202,7 +205,7 @@ try{
   const sorted=[...metrics.slideSwitchMs].sort((a,b)=>a-b);
   metrics.slideSwitchP95Ms=sorted[Math.ceil(sorted.length*.95)-1];
   await writeFile(join(evidence,"Qualitaet-Messungen.json"),JSON.stringify(metrics,null,2));
-  console.log("PASS: ältere Folio-Datei, zwei benannte/gefärbte Timer, Unterrichtsbereitschaft mit Ziel, 24 Folienwechsel, sechs Materialvorschauen, Offlineblockade, Sicherung und Wiederöffnung");
+  console.log("PASS: ältere Folio-Datei, zwei benannte/gefärbte Timer, Unterrichtsbereitschaft mit Ziel, Folienwechsel mit Zeit- und RAM-Messung, sechs Materialvorschauen, Offlineblockade, Sicherung und Wiederöffnung");
   console.log(JSON.stringify(metrics));
 } catch(error){
   if(page)await page.screenshot({path:join(evidence,"Qualitaet-FEHLER.png"),timeout:5000}).catch(()=>{});

@@ -150,11 +150,12 @@ if (!app.requestSingleInstanceLock()) {
       )
         event.preventDefault();
     });
+    const stopOCR=()=>{if(process.platform==="darwin")require("./mac-image.cjs").stopRecognition();};
     main.webContents.on("did-start-navigation", (details) => {
-      if (details.isMainFrame && !details.isSameDocument)
-        void instances.clear();
+      if (details.isMainFrame && !details.isSameDocument) {stopOCR();void instances.clear();}
     });
-    main.webContents.on("destroyed", () => void instances.clear());
+    win.webContents.on("render-process-gone",stopOCR);
+    win.webContents.on("destroyed",()=>{stopOCR();void instances.clear();});
     main.loadURL("folio://studio/index.html");
   }
   app.whenReady().then(async () => {

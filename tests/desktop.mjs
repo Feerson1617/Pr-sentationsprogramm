@@ -53,7 +53,7 @@ try {
   await speaker.getByRole("button", { name: "Weiter" }).click();
   await p.waitForFunction(
     () =>
-      document.querySelector(".live-navigation>span")?.textContent === "2 / 5",
+      document.querySelector(".live-navigation>.live-slide-number")?.textContent === "2 / 5",
   );
   await speaker.screenshot({ path: "evidence/06-Referentenansicht.png" });
   console.log(
@@ -62,7 +62,7 @@ try {
   await speaker.getByRole("button", { name: "Weiter" }).click();
   await p.waitForFunction(
     () =>
-      document.querySelector(".live-navigation>span")?.textContent === "3 / 5",
+      document.querySelector(".live-navigation>.live-slide-number")?.textContent === "3 / 5",
   );
   completed = true;
 } finally {
