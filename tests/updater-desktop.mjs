@@ -63,15 +63,17 @@ try{
   await test.page.getByTitle("Werkzeuge einblenden",{exact:true}).click();
   for(const [width,height] of [[1280,720],[900,620]]){
     await test.page.setViewportSize({width,height});
-    await test.page.locator(".live .inspector").waitFor();
-    const box=await test.page.locator(".live .inspector").evaluate(el=>{
+    const palette=test.page.locator(".live .live-insert-panel");
+    await palette.getByRole("toolbar",{name:"Element einfügen"}).waitFor();
+    assert.equal(await test.page.locator(".live .inspector").count(),0);
+    const box=await palette.evaluate(el=>{
       const a=el.getBoundingClientRect(),b=el.offsetParent.getBoundingClientRect();
       return {right:b.right-a.right,bottom:b.bottom-a.bottom,top:a.top,h:a.height};
     });
     assert.ok(Math.abs(box.right)<2);
     assert.ok(Math.abs(box.bottom-60)<2);
-    assert.ok(box.top>=0 && box.h<=Math.max(320,height/2)+1);
-    console.log("Live-Seitenleiste",width,height,box);
+    assert.ok(box.top>=0 && box.h<=Math.min(height*.65,height-65)+1);
+    console.log("Live-Einfügepalette",width,height,box);
   }
   if(outfile) await test.page.screenshot({path:outfile});
   assert.ok(await test.page.evaluate(()=>window.folioFlushForClose()));

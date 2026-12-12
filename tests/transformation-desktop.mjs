@@ -402,27 +402,30 @@ try {
   for(let n=0;n<6 && !await partialItem.isVisible();n++)
     await p.getByTitle("Nächste Folie").click();
   await partialItem.waitFor();
-  await select();
-  await pull("se", 30);
-  const stored = await p.evaluate(async () => {
-    await window.folioFlushForClose();
-    return (await window.folioDesktop.open()).workspace.live.doc.slides[12]
-      .items;
-  });
-  for (const obj of stored)
-    assert.ok(obj.w > partial.find((old) => old.id === obj.id).w);
+  await partialItem.click();
+  assert.equal(await handles.count(),0,"Ein verborgenes Gruppenmitglied schützt die Live-Geometrie");
   await paper.focus();
   await p.keyboard.press("End");
   await paper.click({ position: { x: 18, y: 18 } });
   await p.keyboard.press(cmd + "+a");
   assert.equal(await handles.count(), 0);
   console.log(
-    "PASS Alle regulären Objekttypen auch in Live gezogen. Verstecktes und noch ausstehendes Gruppenmitglied gemeinsam skaliert und gespeichert. Fixiertes Gruppenmitglied schützt den Rahmen.",
+    "PASS Alle regulären Objekttypen in Live gezogen. Verdeckte oder fixierte Gruppenmitglieder schützen den Live-Rahmen.",
   );
   await p.getByTitle("Live-Präsentation beenden").click();
   await p
     .getByRole("button", { name: "Änderungen verwerfen", exact: true })
     .click();
+  await p.locator(".thumb").nth(12).click();
+  await select();
+  await pull("se",30);
+  const stored=await p.evaluate(async()=>{
+    if(!await window.folioFlushForClose())throw Error("Präsentation nicht gesichert");
+    const {workspace}=await window.folioDesktop.open();
+    return (await window.folioDesktop.project(workspace.active)).doc.slides[12].items;
+  });
+  for(const obj of stored)assert.ok(obj.w>partial.find(old=>old.id===obj.id).w);
+  console.log("PASS In der Vorbereitung skaliert der Gruppenzug auch unsichtbare und ausstehende Mitglieder. Alle drei Objektmaße aus der gespeicherten Datei geprüft.");
   await p.getByRole("button", { name: "Materialbibliothek" }).click();
   const dest = join(dir, "Marker.pdf");
   await app.evaluate(({ dialog }, f) => {

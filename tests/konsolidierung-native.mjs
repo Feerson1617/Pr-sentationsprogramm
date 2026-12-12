@@ -150,10 +150,10 @@ const lesson = async () => {
     doc.id,
   );
 };
-async function start() {
+async function start(testProfile = profile, testRoot = root) {
   app = await _electron.launch({
     executablePath: join(bundle, "Contents/MacOS/Folio"),
-    args: ["--user-data-dir=" + profile, "--use-fake-device-for-media-stream"],
+    args: ["--user-data-dir=" + testProfile, "--use-fake-device-for-media-stream"],
     env: {
       ...process.env,
       HOME: home,
@@ -167,11 +167,11 @@ async function start() {
   await p.locator(".paper").waitFor();
   assert.equal(
     await app.evaluate(({ app }) => app.getPath("userData")),
-    profile,
+    testProfile,
   );
   assert.equal(
     await p.evaluate(async () => (await window.folioDesktop.open()).path),
-    root,
+    testRoot,
   );
 }
 async function live() {
@@ -648,7 +648,17 @@ async function preparedPhases() {
   assert.deepEqual(exported.slides[0].items[0].phasePlan,widget.phasePlan);
   assert.ok(execFileSync("/usr/bin/unzip",["-Z1",portable],{encoding:"utf8"}).includes("revisions/"+widget.app.rev));
   if(recording){await p.screencast.stop();recording=false;}
-  await app.close();await start();
+  await app.close();
+  const importProfile=join(temp,"Importprofil"),importRoot=join(temp,"Importbibliothek");
+  await mkdir(importProfile);await mkdir(importRoot);
+  await writeFile(join(importProfile,"material.json"),JSON.stringify({root:importRoot}));
+  await start(importProfile,importRoot);
+  await p.locator(".breadcrumb").click();
+  const library=dlg("Materialbibliothek");
+  await library.locator('input[accept=".folio,application/json"]').setInputFiles(portable);
+  await btn(doc.name+" öffnen",library).click();
+  await library.waitFor({state:"detached"});
+  assert.deepEqual((await lesson()).slides[0].items[0].phasePlan,widget.phasePlan);
   if(process.env.FOLIO_DEMO){
     await p.screencast.start({path:join(evidence,"VorbereitetePhasen-Live.webm"),size:{width:1000,height:650}});
     recording=true;
@@ -668,6 +678,8 @@ async function preparedPhases() {
   await frame.getByText(/Messwerte erfassen · Partnerarbeit/).waitFor();
   await action("Nächste Folie");await action("Vorherige Folie");
   await btn("Pause",frame).waitFor();
+  await frame.getByText(/^06:\d{2}$/).waitFor();
+  await shot("Arbeitsphasen-Laufend");
   await framePress(p,btn("Pause",frame));
   await shot("Arbeitsphasen-Live");
   await framePress(p,btn("Weiter",frame));
@@ -689,7 +701,7 @@ async function preparedPhases() {
   await framePress(p,btn("Zurücksetzen",frame));
   assert.equal(await frame.locator("#time").innerText(),"00:00");
   await frame.locator("#p0").fill("Nur diese Sitzung");
-  await frame.locator("summary").click();
+  await framePress(p,frame.locator("summary"));
   await frame.locator("#accent").fill("#ffffff");
   assert.equal(await frame.locator("#start").evaluate(e=>getComputedStyle(e).color),"rgb(0, 0, 0)");
   assert.notEqual(await frame.locator("#time").evaluate(e=>getComputedStyle(e).color),"rgb(255, 255, 255)");

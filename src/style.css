@@ -1855,6 +1855,8 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .unified-insert .insert-tools{padding:0;gap:5px}
 .unified-insert .tool{height:auto;min-height:45px;padding:5px 3px;text-wrap:balance;overflow-wrap:anywhere}
 .unified-insert .tool span{line-height:1.15}
+.unified-insert>.insert-tools:last-child,.editor-extra-content>.insert-tools:last-child{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (pointer:fine){.unified-insert .live-primary-tools:has(.time-more){grid-template-columns:repeat(2,minmax(0,1fr)) minmax(max-content,1fr)}.unified-insert .time-split>.tool span{white-space:nowrap}}
 .editor-extra-insert{border:1px solid var(--line);border-radius:7px;min-width:0}
 .editor-extra-insert>summary,.material-formats>summary{cursor:pointer;padding:7px 8px;font-size:12px;font-weight:600;min-height:30px}
 .editor-extra-content{display:grid;gap:5px;padding:0 6px 6px}

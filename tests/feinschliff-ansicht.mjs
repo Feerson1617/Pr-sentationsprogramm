@@ -46,6 +46,17 @@ export async function inspectViews({
       sizes.every(([w, h]) => w >= 24 && h >= 24),
       "Direkte Werkzeuge erreichbar",
     );
+    for (const selector of [".time-split .tool", '[title="Anwendung einfügen"]']) {
+      const label = toolbar.locator(selector + " span");
+      const fits = await label.evaluate((span) => {
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        const text = range.getBoundingClientRect();
+        const button = span.closest("button").getBoundingClientRect();
+        return range.getClientRects().length === 1 && text.left >= button.left && text.right <= button.right;
+      });
+      assert.ok(fits, `${await label.textContent()} bei ${w} px vollständig in einer Zeile`);
+    }
     await shot("Editor-" + mode + "-" + w);
     const group = toolbar.locator('[data-insert-group="materials"]');
     await group.locator(":scope > summary").click();
