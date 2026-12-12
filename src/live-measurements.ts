@@ -71,7 +71,7 @@ export function convertMeasurement(value:string,from:string,to:string){
   return Number(out.toPrecision(14)).toString().replace(".",",");
 }
 export type Reading={value:string;unit:string};
-export type Measurement={x:Reading;y:Reading;series:number;category?:string};
+export type Measurement={x:Reading;y:Reading;series:number;category?:string;targetRow?:string};
 function reading(doc:Doc,it:Item,col:number,v:Reading){
   const opts=measurementUnits(doc,it,col);
   if(!opts.choices.includes(v.unit))throw Error("Die gewählte Einheit passt nicht zur vorhandenen Messreihe.");
@@ -81,6 +81,35 @@ function reading(doc:Doc,it:Item,col:number,v:Reading){
 }
 function unitLabel(label:string|undefined,fallback:string,unit:string){
   return (label?.trim()||fallback)+(unit?" ("+unit+")":"");
+}
+
+function sameX(a:string,b:string,numeric:boolean){
+  if(!a.trim()||!b.trim())return false;
+  return numeric?numberValue(a)!==null&&numberValue(a)===numberValue(b):a.trim()===b.trim();
+}
+type Target={key:string;label:string};
+/** An explicit target is always an empty cell at the same X/category.
+ * Repeated measurements remain separate by default; row ids survive table edits. */
+export function measurementTargets(doc:Doc,it:Item,input:Measurement):Target[]{
+  const c=it.chart;
+  if(!c||it.locked||!validChart(c)||!Number.isInteger(input.series)||input.series<1||input.series>=c.data[0].length)return [];
+  const numeric=usesNumericX(c);
+  const x=numeric?reading(doc,it,0,input.x).value:(input.category??"").trim();
+  if(!x)return [];
+  const b=c.source;
+  if(b){
+    const src=doc.slides.flatMap(s=>s.items).find(i=>i.id===b.table),t=src?.table;
+    if(!src||src.locked||!t?.rowIds||!t.colIds)return [];
+    const xc=t.colIds.indexOf(b.x),yc=t.colIds.indexOf(b.series[input.series-1]);
+    if(xc<0||yc<0)return [];
+    return t.cells.flatMap((r,i)=>{
+      const key=t.rowIds![i];
+      return key!==b.header&&(!b.rows||b.rows.includes(key))&&sameX(r[xc].text,x,numeric)&&!r[yc].text.trim()
+        ?[{key,label:"Tabellenzeile "+(i+1)+" · "+r[xc].text}]:[];
+    });
+  }
+  return c.data.flatMap((r,i)=>i>0&&sameX(r[0],x,numeric)&&!r[input.series].trim()
+    ?[{key:String(i),label:"Messzeile "+i+" · "+r[0]}]:[]);
 }
 
 /** One atomic edit of a draft Doc. A linked chart adds to its source table,
@@ -94,6 +123,8 @@ export function appendMeasurement(doc:Doc,id:string,input:Measurement){
   const x=numeric?reading(doc,obj,0,input.x):{value:(input.category??"").trim(),target:"",newUnit:""};
   if(!x.value||x.value.length>200)throw Error("Bitte eine gültige Kategorie angeben.");
   const y=reading(doc,obj,series,input.y);
+  if(input.targetRow!==undefined&&!measurementTargets(doc,obj,input).some(t=>t.key===input.targetRow))
+    throw Error("Diese Messzeile ist nicht mehr frei oder passt nicht zum X-Wert.");
   const row=Array(c.data[0].length).fill("") as string[];
   row[0]=x.value;row[series]=y.value;
   const labels=[...c.data[0]];
@@ -105,7 +136,7 @@ export function appendMeasurement(doc:Doc,id:string,input:Measurement){
     const columns=[b.x,...b.series].map(k=>t.colIds!.indexOf(k));
     if(columns.some(k=>k<0))throw Error("Die verknüpfte Spalte fehlt.");
     const empty=t.cells.findIndex((r,i)=>t.rowIds![i]!==b.header&&r.every(cell=>!cell.text.trim())&&(!b.rows||b.rows.includes(t.rowIds![i])));
-    let next=t,r=empty;
+    let next=t,r=input.targetRow!==undefined?t.rowIds.indexOf(input.targetRow):empty;
     if(r<0){
       next=alterTracks(t,"rows","insert",[],t.rows.length);
       if(next===t)throw Error("Die Quelltabelle enthält bereits 64 Zeilen.");
@@ -114,13 +145,20 @@ export function appendMeasurement(doc:Doc,id:string,input:Measurement){
     source.table=next;
     const rid=next.rowIds![r];
     if(b.rows&&!b.rows.includes(rid))b.rows.push(rid);
-    columns.forEach((col,i)=>{next.cells[r][col].text=row[i];});
+    if(input.targetRow!==undefined){
+      next.cells[r][columns[series]].text=y.value;
+      columns.forEach((col,i)=>{row[i]=next.cells[r][col].text;});
+    }else columns.forEach((col,i)=>{next.cells[r][col].text=row[i];});
     const header=next.rowIds!.indexOf(b.header??"");
     if(header>=0)columns.forEach((col,i)=>{next.cells[header][col].text=labels[i];});
     else c.data[0]=labels;
   }else{
     const empty=c.data.findIndex((r,i)=>i>0&&r.every(v=>!v.trim()));
-    if(empty>0)c.data[empty]=row;
+    if(input.targetRow!==undefined){
+      const target=c.data[Number(input.targetRow)];
+      target[series]=y.value;
+      target.forEach((v,i)=>{row[i]=v;});
+    }else if(empty>0)c.data[empty]=row;
     else{
       if(c.data.length>=65)throw Error("Das Diagramm enthält bereits 64 Messzeilen.");
       c.data.push(row);

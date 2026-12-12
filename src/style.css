@@ -1812,3 +1812,9 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .live-measurements p[role="status"]{font-size:13px;margin:0;color:var(--ink)}
 
 .wheel-caption select{max-width:130px;min-height:32px}
+
+/* Compact measurement entry, full precision on demand. */
+.measurement-entry-heading{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.measurement-entry-heading strong{flex:1;min-width:100px}
+.measurement-entry-heading button{font-size:12px;min-height:32px;padding:4px 8px}
+.reading-wheels input{width:100%;font-size:22px;font-variant-numeric:tabular-nums}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {blank,item} from "../src/model";
 import {emptyChart,bind} from "../src/chart";
 import {makeTable} from "../src/table";
-import {appendMeasurement,convertMeasurement,measurementUnits,usesNumericX} from "../src/live-measurements";
+import {appendMeasurement,convertMeasurement,measurementUnits,usesNumericX,measurementTargets} from "../src/live-measurements";
 const reading=(x:string,y:string,xUnit="s",yUnit="g",series=1)=>({x:{value:x,unit:xUnit},y:{value:y,unit:yUnit},series});
 test("Empty graph gets decimal values and units, not an additional empty row",()=>{
   const d=blank(),it=item("chart",{chart:emptyChart("line")});
@@ -40,4 +40,34 @@ test("Linked chart appends a genuine row, preserves row identity and refuses a l
   assert.ok(it.chart!.source!.rows!.includes(table.table!.rowIds![2]));
   table.locked=true;
   assert.throws(()=>appendMeasurement(d,it.id,reading("12","1")),/fixiert/);
+});
+
+test("Parallel independent series fill an explicit empty cell, not a repeated measurement",()=>{
+  const d=blank(),it=item("chart",{chart:{...emptyChart("scatter"),data:[["Zeit (s)","A (g)","B (g)"],["10","2",""],["10,0","3",""]]}});
+  d.slides[0].items=[it];
+  const input=reading("10","4","s","g",2);
+  assert.deepEqual(measurementTargets(d,it,input).map(t=>t.key),["1","2"]);
+  appendMeasurement(d,it.id,{...input,targetRow:"2"});
+  assert.deepEqual(it.chart!.data,[["Zeit (s)","A (g)","B (g)"],["10","2",""],["10,0","3","4"]]);
+  const before=JSON.stringify(d);
+  assert.throws(()=>appendMeasurement(d,it.id,{...input,targetRow:"2"}),/nicht mehr frei/);
+  assert.equal(JSON.stringify(d),before);
+  appendMeasurement(d,it.id,input);
+  assert.deepEqual(it.chart!.data[3],["10","","4"]);
+});
+test("Linked row completion preserves the other cells, stable row ID and selection",()=>{
+  const d=blank(),table=item("table",{table:makeTable(3,4)});
+  const values=[["Zeit (s)","A (g)","B (g)","Notiz"],["60","2","","Gruppe 1"],["60","3","","Gruppe 2"]];
+  values.forEach((row,r)=>row.forEach((v,c)=>table.table!.cells[r][c].text=v));
+  const it=item("chart",{chart:bind(table,"scatter",0,[1,2],0,[1],true)});
+  d.slides[0].items=[table,it];
+  const input=reading("1","4500","min","mg",2),key=table.table!.rowIds![1];
+  assert.deepEqual(measurementTargets(d,it,input).map(t=>t.key),[key]);
+  appendMeasurement(d,it.id,{...input,targetRow:key});
+  assert.deepEqual(table.table!.cells[1].map(c=>c.text),["60","2","4,5","Gruppe 1"]);
+  assert.deepEqual(table.table!.cells[2].map(c=>c.text),values[2]);
+  assert.deepEqual(it.chart!.data[1],["60","2","4,5"]);
+  assert.equal(table.table!.rows.length,3);
+  assert.equal(table.table!.rowIds![1],key);
+  assert.deepEqual(measurementTargets(d,it,input),[]);
 });

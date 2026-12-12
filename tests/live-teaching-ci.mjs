@@ -73,6 +73,7 @@ export async function liveTeachingChecks(page,evidence){
   await dialog.getByRole("status").filter({hasText:"10,3 · 2,5 g"}).waitFor();
   // Compatible units convert into the first measurement's established unit.
   await spin("X · X (s) Einer").press("1");
+  await dialog.getByRole("button",{name:"Mehr Stellen / Vorzeichen",exact:true}).last().click();
   await spin("Y · Messwert (g) Hunderter").press("2");
   await spin("Y · Messwert (g) Zehner").press("5");
   await dialog.getByRole("combobox",{name:"Y · Messwert (g) Einheit direkt wählen",exact:true}).selectOption("mg");
