@@ -344,6 +344,9 @@ const clockRevisions = new Set([
   // The original bundled stopwatch and phases in existing presentations.
   "752ecc7777598692b63619336330a0da97eb1086b72ce1e544042441f8d85237",
   "8872adffc20b6a6bcd77c88da5e8e92da9b2d36b347e984eeda453c9a555b4d9",
+  // Codex-tested revisions from 119db317 remain active across slides.
+  "3b5cbbe868f9dbf532148fffe233cdaad153e15b50980beec7bc2495fda873d0",
+  "276cea9612e28a8f77c251672138536e1db943c28eaa9fa07e732da2a397d793",
 ]);
 export function SlideSurface({
   doc,
@@ -1082,6 +1085,7 @@ export function SlideSurface({
                     key={applications?.session}
                     viewport={it.proportional ? it.appViewport : undefined}
                     refData={it.app}
+                    phasePlan={it.phasePlan}
                     interactive={!!applications}
                     generation={applications?.generation[it.id] ?? 0}
                   />

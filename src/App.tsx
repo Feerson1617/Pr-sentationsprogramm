@@ -51,6 +51,8 @@ import {
 import { slidePoint, bounds } from "./geometry";
 import { coordinateBoard, timeBoard, relationBoard, extendRelation, canStartRelation, connectRelation } from "./board-generators";
 import {LiveTimerSettings} from "./LiveTimerSettings";
+import {PhasePlanDialog} from "./PhasePlanDialog";
+import {defaultPhasePlan,supportsPreparedPhases,legacyPhaseWidget,validPhasePlan,type PhasePlan} from "./phase-plan";
 import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
 import {widgetScope,widgetScopes} from "./widget-scope";
@@ -1608,6 +1610,19 @@ export function App({ initial }: { initial: Workspace }) {
     null,
   );
   const [timerSettingsId,setTimerSettingsId]=useState<string|null>(null);
+  const [phaseSettingsId,setPhaseSettingsId]=useState<string|null>(null);
+  const phaseSettingsItem=!liveMode&&phaseSettingsId?st.stack.find(obj=>obj.id===phaseSettingsId&&!obj.locked&&obj.kind==="app"&&supportsPreparedPhases(obj.app)):undefined;
+  function savePhaseSettings(id:string,plan:PhasePlan){
+    try{
+      if(liveMode||!validPhasePlan(plan))throw Error("Arbeitsphasen können nur in der Vorbereitung gespeichert werden.");
+      st.change(d=>{
+        const target=d.slides.find(sl=>sl.id===s.id),obj=target&&stackItems(d,target).find(i=>i.id===id);
+        if(!obj||obj.locked||!supportsPreparedPhases(obj.app))throw Error("Arbeitsphasen nicht mehr verfügbar.");
+        obj.phasePlan=structuredClone(plan);
+      });
+      setPhaseSettingsId(null);
+    }catch(error){report(error);}
+  }
   const [measurementId,setMeasurementId]=useState<string|null>(null);
   const visibleLiveItem=(id:string|null)=>liveMode&&id?st.stack.find(obj=>obj.id===id&&!obj.locked&&shownAt(obj,step)&&!concealed(obj,new Set(st.uncovered))):undefined;
   const timerSettings=visibleLiveItem(timerSettingsId),measurementItem=visibleLiveItem(measurementId);
@@ -1670,7 +1685,7 @@ export function App({ initial }: { initial: Workspace }) {
     }catch(error){report(error);}
   }
   useEffect(() => {
-    setTimerSettingsId(null);setMeasurementId(null);
+    setTimerSettingsId(null);setMeasurementId(null);setPhaseSettingsId(null);
     setPanel(null);
     setPicker(null);
     setMapping(null);
@@ -2033,6 +2048,7 @@ export function App({ initial }: { initial: Workspace }) {
       const viewport={w:480,h:answer.widget==="gruppen"?430:answer.widget==="arbeitsphasen"?360:240};
       const width=Math.min(doc.width*.60,doc.height*.72*viewport.w/viewport.h);
       const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,...widgetScope(answer.scope)});
+      if(supportsPreparedPhases(obj.app))obj.phasePlan=defaultPhasePlan();
       st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");target.items.push(placeItem(obj,target,d));});
       st.selectIds([obj.id]);
     }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
@@ -2819,6 +2835,8 @@ export function App({ initial }: { initial: Workspace }) {
                 ) : (
                   it?.kind === "app" && (
                     <div className="app-actions">
+                      {supportsPreparedPhases(it.app)&&<button disabled={it.locked} onClick={()=>setPhaseSettingsId(it.id)}>Arbeitsphasen vorbereiten</button>}
+                      {legacyPhaseWidget(it.app)&&<small>Vorhandene Arbeitsphasen bleiben unverändert. Für einen speicherbaren Plan ein neues Arbeitsphasen-Werkzeug einfügen.</small>}
                       <label>
                         <input
                           type="checkbox"
@@ -3034,6 +3052,7 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
                     {liveMode&&it.chart&&!it.locked&&
                       <button onClick={()=>openMeasurements(it.id)}>Messwert hinzufügen</button>}
+                    {!liveMode&&selected.length===1&&!it.locked&&supportsPreparedPhases(it.app)&&<button onClick={()=>{setContext(null);setPhaseSettingsId(it.id);}}>Arbeitsphasen vorbereiten</button>}
                     {liveMode&&selected.length===1&&!it.locked&&(it.kind==="app"||it.kind==="timer")&&<details>
                       <summary>Gültigkeit und Sichtbarkeit</summary>
                       <button onClick={()=>{st.patch({temporary:!it.temporary});setContext(null);}}>{it.temporary?"Dauerhaft übernehmen":"Nur diese Stunde"}</button>
@@ -3480,6 +3499,7 @@ export function App({ initial }: { initial: Workspace }) {
         {timerSettings?.kind==="timer"&&<LiveTimerSettings key={timerSettings.id} it={timerSettings} close={()=>setTimerSettingsId(null)} save={patch=>{
           try{saveTimerSettings(timerSettings.id,patch);}catch(e){setTimerSettingsId(null);report(e);}
         }}/>}
+        {phaseSettingsItem&&<PhasePlanDialog key={phaseSettingsItem.id} initial={phaseSettingsItem.phasePlan} close={()=>setPhaseSettingsId(null)} save={plan=>savePhaseSettings(phaseSettingsItem.id,plan)}/>}
         {measurementItem?.chart&&<LiveMeasurements key={measurementItem.id} doc={doc} it={measurementItem}
           close={()=>setMeasurementId(null)} add={input=>addLiveMeasurement(measurementItem.id,input)}
           details={()=>{setMeasurementId(null);setPanel({id:measurementItem.id});}}/>}

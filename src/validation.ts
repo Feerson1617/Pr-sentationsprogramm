@@ -9,6 +9,7 @@ import { fitContentFrame, validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
 import { validTimerName } from "./timer-caption";
+import { validPhasePlan } from "./phase-plan";
 export const cleanHTML = (html: string) =>
   DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
@@ -176,6 +177,7 @@ export function readDoc(value: unknown): Doc {
       check(image(s.bgAsset), "Das Hintergrundbild fehlt.");
     for (const it of s.items) {
       unique(it.id);
+      check(it.phasePlan===undefined||(it.kind==="app"&&it.app?.entry==="arbeitsphasen.html"&&validPhasePlan(it.phasePlan)),"Ungültige Vorbereitung der Arbeitsphasen.");
       check(it.statisticsSource===undefined||(it.kind==="table"&&validStatisticsSource(it.statisticsSource)&&it.statisticsSource.table!==it.id),"Ungültige Auswertungsverknüpfung.");
       check(
         [

@@ -1,16 +1,19 @@
 import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import type { AppRef } from "./app-types";
+import {preparedPhaseUrl,type PhasePlan} from "./phase-plan";
 import { pilotApplications } from "./scorm";
 export function Application({
   viewport,
   refData,
   interactive,
   generation,
+  phasePlan,
 }: {
   refData: AppRef;
   viewport?: { w: number; h: number };
   interactive: boolean;
   generation: number;
+  phasePlan?:PhasePlan;
 }) {
   const [grants, setGrants] = useState<string[]>([]);
   const [frame, setFrame] = useState(""),
@@ -57,11 +60,13 @@ export function Application({
     ro.observe(el);
     return () => ro.disconnect();
   }, [viewport?.w, viewport?.h, interactive, pilot, frame]);
-  if (interactive && (pilot || frame))
+  const configuredFrame=frame?preparedPhaseUrl(frame,refData,phasePlan):frame;
+  if(interactive&&frame&&configuredFrame===null)return <div className="app-poster"><strong>{refData.name}</strong><small>Vorbereiteter Arbeitsphasen-Plan kann mit dieser Werkzeugversion nicht geöffnet werden.</small></div>;
+  if (interactive && (pilot || configuredFrame))
     return (
       <div className="app-viewport" ref={surface}>
         <iframe
-          key={pilot ? generation : frame}
+          key={pilot ? generation : configuredFrame}
           className="app-content"
           title={refData.name}
           style={
@@ -80,7 +85,7 @@ export function Application({
           allow={pilot ? undefined : "camera; microphone"}
           referrerPolicy="no-referrer"
           srcDoc={pilot || undefined}
-          src={pilot ? undefined : frame}
+          src={pilot ? undefined : configuredFrame??undefined}
         />
         {grants.length > 0 && (
           <span className="app-media-status" role="status">

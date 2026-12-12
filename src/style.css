@@ -1861,3 +1861,9 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .unified-insert .time-split:has(.time-more)>.tool{padding-right:3px}
 .unified-insert .time-more{position:static;width:24px;min-width:24px;border:1px solid var(--line);border-radius:6px;min-height:100%}
 @media (pointer:coarse){.unified-insert .time-split:has(.time-more){grid-column:span 2;grid-template-columns:minmax(0,1fr) 44px}.unified-insert .time-more{width:44px;min-width:44px;min-height:44px}.editor-extra-insert>summary,.material-formats>summary,.unified-insert .tool{min-height:44px}}
+
+.phase-plan-dialog{display:grid;gap:12px}.phase-plan-dialog>p{margin:0;font-size:13px}
+.planned-phase{display:grid;grid-template-columns:minmax(0,2fr) minmax(64px,.75fr) minmax(0,1.3fr) 40px;gap:8px;align-items:end;border:1px solid var(--line);border-radius:8px;padding:8px}
+.planned-phase legend{font-size:12px;font-weight:600}.planned-phase .field{margin:0;min-width:0}.planned-phase input,.planned-phase select{width:100%;min-width:0}
+.phase-remove{height:36px;width:36px;padding:6px;display:grid;place-items:center}.phase-total{padding:9px 10px;background:var(--soft);border-radius:7px}
+@media(max-width:640px){.planned-phase{grid-template-columns:minmax(0,1fr) 80px 40px}.planned-phase>.field:nth-of-type(3){grid-column:span 2}}

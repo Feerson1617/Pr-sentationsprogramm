@@ -5,6 +5,7 @@ import { makeTable, type TableData } from "./table";
 import { remapStatistics, type StatisticsSource } from "./statistics";
 import { limitTranslation } from "./geometry";
 import type { AppRef } from "./app-types";
+import type { PhasePlan } from "./phase-plan";
 import type { Ink } from "./board";
 export type Mode = "editor" | "live";
 export type Kind =
@@ -38,6 +39,7 @@ export interface Item {
   cover?: boolean;
   reveal?: number;
   app?: AppRef;
+  phasePlan?: PhasePlan;
   loop?: boolean;
   chart?: Chart;
   table?: TableData;
