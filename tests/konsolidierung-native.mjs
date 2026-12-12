@@ -99,6 +99,21 @@ if(mode==="Statistik"){
   syncStatistics(doc);
   pageOne.items.push(item("chart",{id:"statdiagramm",x:685,y:35,w:530,h:290,chart:bind(result,"column",0,[1],0,undefined,true)}));
 }
+if(mode==="StatistikAnzeige"){
+  const input=[
+    ["Masse (mg)","Spur (g)","Teilchen"],
+    ["2000","0,000000123456789","1234567890123"],
+    ["2001","0,000000123456789","1234567890123"],
+    ["","",""]
+  ];
+  input.forEach((row,r)=>row.forEach((v,c)=>raw.table.cells[r][c].text=v));
+  raw.w=690;raw.h=190;raw.size=18;
+  result.statisticsSource=bindStatistics(raw,true,[0,1,2]);
+  result.y=255;result.h=205;result.size=18;
+  pageOne.items=[raw,result];
+  syncStatistics(doc);
+  pageOne.items.push(item("chart",{id:"aenderung",x:735,y:9,w:510,h:222,chart:bind(result,"column",0,[5],0,undefined,false)}));
+}
 if (mode === "Sichtbarkeit") {
   raw.cover = true;
   pageOne.items.push(
@@ -123,6 +138,8 @@ if (mode === "Kamera")
 if (mode === "Tafel") for (const it of pageOne.items) it.group = "karten";
 doc.slides.push(slide("Ausblick"));
 syncStatistics(doc);
+// A linked result from before the optional display marker existed.
+if(mode==="StatistikAnzeige") for(const cell of result.table.cells.flat())delete cell.numberFormat;
 await writeFile(join(root, "Unterricht.folio"), JSON.stringify(doc));
 const oldFile = process.env.FOLIO_ALTDATEI;
 if (mode === "Bibliothek" && oldFile) {
@@ -736,7 +753,103 @@ async function preparedPhases() {
   assert.equal(await frame.locator("#time").innerText(),"07:00");
   await exit();
 }
+async function reimport(file){
+  if(recording){await p.screencast.stop();recording=false;}
+  await app.close();
+  const next=join(temp,"NeuesProfil"),folder=join(temp,"NeueBibliothek");
+  await mkdir(next);await mkdir(folder);
+  await writeFile(join(next,"material.json"),JSON.stringify({root:folder}));
+  await start(next,folder);
+  await p.locator(".breadcrumb").click();
+  const library=dlg("Materialbibliothek");
+  await library.locator('input[accept=".folio,application/json"]').setInputFiles(file);
+  await btn(doc.name+" öffnen",library).click();
+  await library.waitFor({state:"detached"});
+}
+async function exportFile(file,format){
+  await app.evaluate(({dialog},f)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:f});},file);
+  await title("Mehr").click();
+  if(format){
+    await btn("PDF exportieren").click();
+    const pdf=dlg("Als PDF exportieren");
+    await pdf.getByLabel("Seitenlayout").selectOption(format);
+    await btn("Exportieren",pdf).click();
+  }else await btn("Projekt exportieren").click();
+  for(let n=0;n<150;n++){
+    const bytes=await readFile(file).catch(()=>null);
+    if(bytes?.length)return bytes;
+    await p.waitForTimeout(100);
+  }
+  throw Error("Dateiausgabe fehlt");
+}
+async function roundedStatistics(){
+  const cell=(id,rc)=>obj(id).locator('[data-cell="'+rc+'"]');
+  const rawText="0,000000123456789";
+  async function check(id){
+    assert.equal(await cell("rohdaten","1-1").innerText(),rawText);
+    assert.equal(await cell(id,"1-5").innerText(),"0,05");
+    assert.equal(await cell(id,"2-4").innerText(),"1,23457E-7");
+    assert.equal(await cell(id,"3-2").innerText(),"1,23457E12");
+  }
+  await check("auswertung");
+  await shot("Statistik-Anzeige-und-Rohwerte");
+  await p.locator(".breadcrumb").click();
+  const lib=dlg("Materialbibliothek"),preview=lib.locator(".lib-preview");
+  await preview.waitFor();
+  assert.equal(await preview.locator(".value-plus,textarea,.table-edge").count(),0);
+  assert.match(await preview.innerText(),/1,23457E-7/);
+  await shot("Statistik-Bibliothek");
+  await btn("Schließen",lib).click();
+  await live();await check("auswertung");await shot("Statistik-Live");
+  await btn("Messwerte auswerten",await itemMenu("rohdaten")).click();
+  const dialog=dlg("Messwerte auswerten");
+  await dialog.locator("summary").click();
+  assert.match(await dialog.innerText(),/2000 → letzter gültiger Wert 2001/);
+  await dialog.getByLabel(/Mit Rohdaten verknüpfen/).uncheck();
+  await shot("Statistik-Momentaufnahme");
+  await btn("Auswertung auf Folie übernehmen",dialog).click();
+  await exit("Änderungen übernehmen");
+  const saved=await lesson();
+  const snapshot=saved.slides[0].items.find(i=>i.kind==="table"&&!i.statisticsSource&&i.id!=="rohdaten");
+  assert.ok(snapshot);
+  await check(snapshot.id);
+  assert.ok(snapshot.y>=result.y+result.h,"Die neue Momentaufnahme lässt die verknüpfte Tabelle frei");
+  assert.deepEqual(await obj(snapshot.id).locator("[data-cell]").evaluateAll(nodes=>nodes.filter(n=>n.scrollHeight>n.clientHeight+1||n.scrollWidth>n.clientWidth+1).map(n=>n.textContent)),[]);
+  await shot("Statistik-Verknuepfung-und-Momentaufnahme");
+  for(const layout of ["1","2","4"]){
+    const file=join(temp,"Zahlen-"+layout+".pdf");
+    const pdf=await exportFile(file,layout);
+    const text=execFileSync(process.env.PDFTOTEXT||"pdftotext",[file,"-"],{encoding:"utf8"}).replace(/\s+/g,"");
+    for(const value of ["0,05","1,23457E-7","1,23457E12",rawText])assert.ok(text.includes(value),value+" in PDF "+layout+" "+text);
+    if(process.env.FOLIO_DEMO)await writeFile(join(evidence,"Statistik-"+layout+".pdf"),pdf);
+  }
+  const file=join(temp,"Statistik.folio");
+  const out=JSON.parse(await exportFile(file));
+  for(const id of ["auswertung",snapshot.id]){
+    const data=out.slides[0].items.find(i=>i.id===id).table.cells;
+    assert.equal(data[2][4].numberFormat,"statistics");
+    assert.equal(Number(data[2][4].text.replace(",",".")),1.23456789e-7);
+  }
+  assert.equal(out.slides[0].items.find(i=>i.id==="aenderung").chart.data[1][1],"0,05");
+  await reimport(file);
+  await check("auswertung");await check(snapshot.id);
+  console.log("PASS Anzeige und Rohdaten, Diagramm, ältere verknüpfte Tabelle, neue Momentaufnahme, Projektimport, PDF und beide Handouts");
+}
 async function values(){
+  const methods=p.locator('.method-koffer[data-insert-group="methods"]');
+  if(!await methods.isVisible())await title("Seitenleiste einblenden").click();
+  await methods.locator("summary").click();
+  assert.equal(await methods.locator(".method-choice").count(),1);
+  assert.equal(await p.locator(".live-primary-tools button.tool").count(),6);
+  await shot("Methodenkoffer-Editor");
+  await methods.getByTitle("Wertequadrat einfügen",{exact:true}).click();
+  const editorBoard=p.locator(".paper [data-value-board]");
+  await editorBoard.waitFor();
+  await p.locator('.paper [data-kind="valueSquare"] .app-grip').click();
+  assert.ok(await methods.isVisible());
+  await p.locator(".paper").focus();await p.keyboard.press("Meta+z");
+  await editorBoard.waitFor({state:"detached"});
+  if(await methods.getAttribute("open")!==null)await methods.locator("summary").click();
   await live();
   await action("Werkzeuge einblenden");
   const id=await exerciseValueSquare(p,shot);
@@ -768,6 +881,12 @@ async function values(){
   await p.keyboard.press("Meta+z");assert.equal(await stored(copy.id),undefined);
   await p.keyboard.press("Meta+Shift+z");assert.ok(await stored(copy.id));
   await p.keyboard.press("Meta+z");
+  // Keep the enlarged legend on the left without obscuring the axis
+  // caption in the exported specimen.
+  await obj(legend.id).locator(".app-grip").click();
+  await placeSelected(p,4,legend.y+20,moved.w,moved.h);
+  const arranged=await stored(legend.id);
+  assert.ok(arranged.x+arranged.w<=(await stored(id)).x);
   const project=join(temp,"Werte.folio");
   const saveTo=file=>app.evaluate(({dialog},f)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:f});},file);
   const waitFile=async file=>{for(let n=0;n<150;n++){const bytes=await readFile(file).catch(()=>null);if(bytes?.length)return bytes;await p.waitForTimeout(100);}throw Error("Ausgabedatei fehlt");};
@@ -794,6 +913,7 @@ async function values(){
     assert.equal(await pdf.getByLabel("Fassung").inputValue(),"student");await pdf.getByLabel("Fassung").selectOption(edition);
     await saveTo(dest);await btn("Exportieren",pdf).click();await waitFile(dest);
     const text=execFileSync(process.env.PDFTOTEXT||"pdftotext",[dest,"-"],{encoding:"utf8"});
+    if(process.env.FOLIO_DEMO)await writeFile(join(evidence,"Wertequadrat-"+edition+".pdf"),await readFile(dest));
     if(edition==="student")assert.doesNotMatch(text,/Naturschutzverband|Mehr Schutz/);else {assert.match(text,/Naturschutzverband/);assert.match(text,/Mehr Schutz/);}
     assert.doesNotMatch(text,/Gruppen erfasst|Schraffur|antippen/);
   }
@@ -802,10 +922,21 @@ async function values(){
   await app.close();await start();await obj(id).waitFor();
   assert.deepEqual((await stored(id)).valueSquare,board.valueSquare);
   assert.equal((await stored(legend.id)).valueSource,id);
+  await reimport(project);
+  assert.deepEqual((await stored(id)).valueSquare,board.valueSquare);
+  assert.equal((await stored(legend.id)).valueSource,id);
+  await p.locator(".breadcrumb").click();
+  const preview=dlg("Materialbibliothek").locator(".lib-preview").filter({has:p.locator("[data-value-board]")});
+  await preview.waitFor();
+  assert.equal(await preview.locator(".value-plus,.value-inline-name,.value-axis-hit").count(),0);
+  assert.equal(await preview.locator("[data-value-group]").count(),12);
+  assert.equal(await preview.locator("[data-value-segment]").count(),4);
+  await shot("Wertequadrat-Bibliothek");
 
 }
 const scenarios = {
   Wertequadrat: values,
+  StatistikAnzeige: roundedStatistics,
   Ansichten:()=>inspectViews({p,app,shot,live,action,btn,dlg,exit}),
   Statistik:()=>inspectDerived({p,live,action,itemMenu,obj,btn,dlg,shot,exit}),
   Bildausschnitt:()=>cropChecks({p,app,shot,live,action,itemMenu,obj,btn,dlg,lesson,temp}),
