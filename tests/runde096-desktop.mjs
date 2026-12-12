@@ -113,12 +113,14 @@ try {
     await p.keyboard.press("ArrowLeft");
     await obj("antwort").waitFor();
     await p.getByTitle("Live-Präsentation beenden").click();
-    await btn("Änderungen verwerfen").click();
+    await p.locator(".studio.editor").waitFor();
+    assert.equal(await btn("Änderungen verwerfen").count(),0);
     await btn("Live präsentieren").click();
     await eye().waitFor();
     assert.equal(await obj("antwort").count(), 0);
     await p.getByTitle("Live-Präsentation beenden").click();
-    await btn("Änderungen verwerfen").click();
+    await p.locator(".studio.editor").waitFor();
+    assert.equal(await btn("Änderungen verwerfen").count(),0);
     assert.deepEqual(
       JSON.parse(await readFile(file, "utf8")).slides[0].items[0].html,
       "<b>Antwort</b> 42",

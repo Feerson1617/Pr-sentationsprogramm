@@ -16,6 +16,8 @@ import { makeTable } from "../src/table.ts";
 import { bind } from "../src/chart.ts";
 import { bindStatistics, syncStatistics } from "../src/statistics.ts";
 import { nativeScreenshot } from "./native-screenshot.mjs";
+import { inspectViews, inspectDerived } from "./feinschliff-ansicht.mjs";
+import { cropFixture, cropChecks, importChecks } from "./feinschliff-material.mjs";
 import { framePress } from "./frame-input.mjs";
 
 const mode = process.argv[2] || process.env.FOLIO_SCENARIO;
@@ -86,9 +88,15 @@ const card = (id, html, x) =>
     align: "center",
   });
 const pageOne = doc.slides[0];
+if(mode==="Bildausschnitt")cropFixture(doc);
 pageOne.name = "Messung";
 if (mode === "Biologie" || mode === "Sichtbarkeit")
   pageOne.items = [raw, graph, result];
+if(mode==="Statistik"){
+  pageOne.items=[raw,result];
+  syncStatistics(doc);
+  pageOne.items.push(item("chart",{id:"statdiagramm",x:685,y:35,w:530,h:290,chart:bind(result,"column",0,[1],0,undefined,true)}));
+}
 if (mode === "Sichtbarkeit") {
   raw.cover = true;
   pageOne.items.push(
@@ -193,6 +201,8 @@ async function biology() {
   await p.locator('[data-quick-for="verlauf"]').click();
   await btn("Messwert hinzufügen").click();
   const dialog = dlg("Messwert hinzufügen");
+  await dialog.getByLabel(/Y .* Nachkommastellen/).selectOption("0");
+  assert.equal(await dialog.locator(".reading-wheels").last().locator(".wheel-comma").count(),0);
   await dialog.getByLabel("Messreihe", { exact: true }).selectOption("2");
   await typed(dialog, 0, "0");
   await typed(dialog, 1, "250");
@@ -592,6 +602,7 @@ async function preparedPhases() {
   await btn("Arbeitsphasen").click();
   const prepare=btn("Arbeitsphasen vorbereiten");
   await prepare.waitFor();
+  const originalPlan=(await lesson()).slides[0].items[0].phasePlan;
   await prepare.click();
   const form=dlg("Arbeitsphasen vorbereiten");
   await form.getByLabel("Name Phase 1",{exact:true}).fill("Messwerte erfassen");
@@ -602,14 +613,46 @@ async function preparedPhases() {
   await form.getByLabel("Sozialform Phase 2",{exact:true}).selectOption("Plenum");
   await btn("Phase 3 entfernen",form).click();
   await form.getByLabel("Eigene Phasenfarbe",{exact:true}).fill("#245bb0");
+  await form.getByLabel("Signalton am Phasenende").check();
   assert.match(await form.innerText(),/11 min/);
   await shot("Arbeitsphasen-Vorbereitung");
   await btn("Plan übernehmen",form).click();
   const saved=await lesson(),widget=saved.slides[0].items.find(i=>i.app?.entry==="arbeitsphasen.html");
-  assert.deepEqual(widget.phasePlan,{version:1,phases:[{name:"Messwerte erfassen",minutes:7,form:"Partnerarbeit"},{name:"Ergebnisse sichern",minutes:4,form:"Plenum"}],color:"#245bb0",sound:false});
+  assert.deepEqual(widget.phasePlan,{version:1,phases:[{name:"Messwerte erfassen",minutes:7,form:"Partnerarbeit"},{name:"Ergebnisse sichern",minutes:4,form:"Plenum"}],color:"#245bb0",sound:true});
   assert.equal(Object.keys(widget.phasePlan).length,4);
+  await prepare.click();
+  await form.getByLabel("Name Phase 1",{exact:true}).fill("Verworfen");
+  await btn("Abbrechen",form).click();
+  assert.deepEqual((await lesson()).slides[0].items[0].phasePlan,widget.phasePlan);
+  await p.locator(".paper").focus();
+  await p.keyboard.press("Meta+z");
+  assert.deepEqual((await lesson()).slides[0].items[0].phasePlan,originalPlan);
+  await p.keyboard.press("Meta+Shift+z");
+  assert.deepEqual((await lesson()).slides[0].items[0].phasePlan,widget.phasePlan);
+  await obj(widget.id).locator(".app-grip").click({button:"right"});
+  await btn("Duplizieren",p.getByRole("menu",{name:"Kontextmenü"})).click();
+  const copies=(await lesson()).slides[0].items;
+  assert.equal(copies.length,2);
+  assert.notEqual(copies[1].id,widget.id);
+  assert.deepEqual(copies[1].phasePlan,widget.phasePlan);
+  await p.keyboard.press("Meta+z");
+  assert.equal((await lesson()).slides[0].items.length,1);
+  const portable=join(temp,"Phasenplan.folio");
+  await app.evaluate(({dialog},f)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath:f});},portable);
+  await title("Mehr").click();await btn("Projekt exportieren").click();
+  let exported;
+  for(let n=0;n<80&&!exported;n++){
+    if(await readFile(portable).then(()=>true,()=>false))exported=JSON.parse(execFileSync("/usr/bin/unzip",["-p",portable,"project.json"]));
+    else await p.waitForTimeout(100);
+  }
+  assert.deepEqual(exported.slides[0].items[0].phasePlan,widget.phasePlan);
+  assert.ok(execFileSync("/usr/bin/unzip",["-Z1",portable],{encoding:"utf8"}).includes("revisions/"+widget.app.rev));
   if(recording){await p.screencast.stop();recording=false;}
   await app.close();await start();
+  if(process.env.FOLIO_DEMO){
+    await p.screencast.start({path:join(evidence,"VorbereitetePhasen-Live.webm"),size:{width:1000,height:650}});
+    recording=true;
+  }
   await live();
   const iframe=p.locator('iframe[title="Arbeitsphasen"]'),frame=p.frameLocator('iframe[title="Arbeitsphasen"]');
   await iframe.waitFor();
@@ -627,6 +670,30 @@ async function preparedPhases() {
   await btn("Pause",frame).waitFor();
   await framePress(p,btn("Pause",frame));
   await shot("Arbeitsphasen-Live");
+  await framePress(p,btn("Weiter",frame));
+  // Advance the clock only. The widget interval, oscillator and output remain real.
+  await app.evaluate(({BrowserWindow})=>{
+    globalThis.phaseAudio=false;
+    BrowserWindow.getAllWindows()[0].webContents.on("audio-state-changed",(event)=>{if(event.audible)globalThis.phaseAudio=true;});
+  });
+  const iframeUrl=await iframe.getAttribute("src");
+  const active=p.frames().find(f=>f.url()===iframeUrl);
+  await active.evaluate(()=>{const now=Date.now.bind(Date); Date.now=()=>now()+8*60000;});
+  await frame.getByText(/Zeit abgelaufen/).waitFor();
+  assert.ok(await btn("Start",frame).isDisabled());
+  await framePress(p,btn("Nächste Phase",frame));
+  assert.equal(await frame.locator("#time").innerText(),"04:00");
+  await framePress(p,btn("Start",frame));
+  await active.evaluate(()=>{const now=Date.now.bind(Date); Date.now=()=>now()+5*60000;});
+  await frame.getByText("Alle Phasen abgeschlossen.").waitFor();
+  await framePress(p,btn("Zurücksetzen",frame));
+  assert.equal(await frame.locator("#time").innerText(),"00:00");
+  await frame.locator("#p0").fill("Nur diese Sitzung");
+  await frame.locator("summary").click();
+  await frame.locator("#accent").fill("#ffffff");
+  assert.equal(await frame.locator("#start").evaluate(e=>getComputedStyle(e).color),"rgb(0, 0, 0)");
+  assert.notEqual(await frame.locator("#time").evaluate(e=>getComputedStyle(e).color),"rgb(255, 255, 255)");
+  assert.ok(await app.evaluate(()=>globalThis.phaseAudio),"Chromium muss die Phasenend-Signalausgabe als hörbar melden");
   await exit();
   assert.deepEqual((await lesson()).slides[0].items.find(i=>i.id===widget.id).phasePlan,widget.phasePlan);
   await live();
@@ -635,6 +702,10 @@ async function preparedPhases() {
   await exit();
 }
 const scenarios = {
+  Ansichten:()=>inspectViews({p,app,shot,live,action,btn,dlg,exit}),
+  Statistik:()=>inspectDerived({p,live,action,itemMenu,obj,btn,dlg,shot,exit}),
+  Bildausschnitt:()=>cropChecks({p,app,shot,live,action,itemMenu,obj,btn,dlg,lesson,temp}),
+  Materialimport:()=>importChecks({p,app,shot,live,action,btn,dlg,temp,doc}),
   VorbereitetePhasen: preparedPhases,
   Biologie: biology,
   Sichtbarkeit: visibility,

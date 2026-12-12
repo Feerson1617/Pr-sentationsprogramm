@@ -74,7 +74,8 @@ try {
   };
   const finish = async () => {
     await p.getByTitle("Live-Präsentation beenden").click();
-    await btn("Änderungen verwerfen").click();
+    await p.locator(".studio.editor").waitFor();
+    assert.equal(await btn("Änderungen verwerfen").count(),0);
     await idle();
     assert.equal(await full(), false);
     assert.ok(await p.evaluate(() => window.folioFlushForClose()));

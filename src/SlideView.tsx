@@ -347,7 +347,7 @@ const clockRevisions = new Set([
   // Codex-tested revisions from 119db317 remain active across slides.
   "3b5cbbe868f9dbf532148fffe233cdaad153e15b50980beec7bc2495fda873d0",
   "276cea9612e28a8f77c251672138536e1db943c28eaa9fa07e732da2a397d793",
-  // Feinschliff: preserve time state for already embedded prepared widgets.
+  // Previously shipped Feinschliff clocks retain their instances across slide changes.
   "9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024",
   "ad87309ceb0dc804bf00c2a7ee1725c180e803d98d124c77b24cf98f14947069",
 ]);
@@ -1209,7 +1209,9 @@ export function SlideSurface({
               data-quick-for={it.id}
               aria-label="Elementaktionen öffnen"
               title="Elementaktionen öffnen"
-              style={{ left: inset(box.x + box.w), top: inset(box.y + box.h) }}
+              style={{ left: inset(box.x + box.w), top: isLine(it)
+                ? "clamp(calc(22 * var(--screen-pixel,1px)), calc("+ (box.y + box.h) +"px + 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))"
+                : inset(box.y + box.h) }}
               onPointerDown={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
               onClick={(e) => {

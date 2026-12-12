@@ -174,15 +174,15 @@ try {
     );
     await p.getByTitle("Mehr", { exact: true }).click();
     await btn("Unterrichtsbereitschaft prüfen").click();
-    const msg = p.getByRole("alert");
+    const notice = p.getByRole("dialog",{name:"Unterrichtsbereitschaft"});
+    const msg = notice.locator(".quality-findings");
     assert.match(await msg.innerText(), /Zeile 1, Spalte 1/);
     assert.doesNotMatch(
       await msg.innerText(),
       /Arbeitsauftrag|„Tipp“|„PFEILWEG“/,
     );
-    const notice = p.getByRole("dialog", { name: "Hinweis" });
     await notice.screenshot({ path: join(out, "Bereitschaft.png") });
-    await notice.locator("footer button").click();
+    await notice.getByRole("button",{name:"Schließen",exact:true}).click();
     const path = join(profile, "Lesbarkeit.pdf");
     await app.evaluate(({ dialog }, f) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });

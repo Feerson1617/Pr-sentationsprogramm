@@ -33,7 +33,7 @@ function plain(root:Element){
   }
   visit(root);return out.replace(/\n+$/,"");
 }
-export async function wordResources(file:File,doc:Doc,check=()=>{}):Promise<ImportResult>{
+export async function wordResources(file:File,doc:Doc,check=()=>{},displayName=file.name):Promise<ImportResult>{
   if(file.size>35_000_000)throw Error("Word-Datei zu groß.");
   const zip=openBoundedZip(new Uint8Array(await file.arrayBuffer()));
   if(!zip.names.includes("[Content_Types].xml")||!zip.names.includes("word/document.xml"))throw Error("Kein gültiges DOCX-Dokument.");
@@ -107,7 +107,7 @@ export async function wordResources(file:File,doc:Doc,check=()=>{}):Promise<Impo
   if(blocks.length>1000)throw Error("Zu viele Word-Bausteine. Bitte Datei aufteilen.");
   await document.fonts.ready;
   const media:Record<string,string>={},slides:Slide[]=[];
-  const base=file.name.replace(/\.docx$/i,""),margin=Math.min(doc.width,doc.height)*.06,width=doc.width-2*margin;
+  const base=displayName.replace(/\.docx$/i,""),margin=Math.min(doc.width,doc.height)*.06,width=doc.width-2*margin;
   const normal=Math.max(9,24*Math.min(doc.width/1280,doc.height/720));
   let current=slide(base+" · Bausteine 1"),y=margin;
   function next(){

@@ -34,8 +34,7 @@ try {
       .or(p.getByTitle(name, { exact: true }))
       .first()
       .click();
-  await click("Live präsentieren");
-  await click("Werkzeuge einblenden");
+  await click("Neue Folie");
   await click("Neue Folie");
   for (const seconds of [8, 14]) {
     await click("Countdown hinzufügen");
@@ -43,13 +42,16 @@ try {
     await field.fill(String(seconds));
     await field.press("Enter");
     await p.getByLabel("Auf allen Folien").check();
-    await p
-      .locator(".paper .element.selected")
-      .getByRole("button", { name: "Starten", exact: true })
-      .click();
+    const box = await p.locator(".paper .element.selected").boundingBox();
+    const x = box.x + box.width * .25, y = box.y + box.height * .2;
+    await p.mouse.move(x, y); await p.mouse.down();
+    await p.mouse.move(x + (seconds === 8 ? -145 : 145), y, {steps: 10}); await p.mouse.up();
   }
-  await click("Neue Folie");
-  await click("Werkzeuge ausblenden");
+  await click("Live präsentieren");
+  const starts = p.locator('.paper button[aria-label="Starten"]');
+  await starts.first().click();
+  await starts.last().click();
+  await click("Vorherige Folie");
   assert.equal(await p.locator(".paper .countdown").count(), 2);
   const second = await ctx.newPage();
   await second.goto("about:blank");

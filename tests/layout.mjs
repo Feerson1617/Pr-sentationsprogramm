@@ -196,7 +196,8 @@ try {
   await click("Live präsentieren");
   assert.deepEqual(await order(), ["blue", "clock", "red"]);
   await click("Live-Präsentation beenden");
-  await click("Änderungen verwerfen");
+  await p.locator(".studio.live").waitFor({state:"detached"});
+  assert.equal(await p.getByRole("dialog",{name:"Live-Präsentation beenden",exact:true}).count(),0);
   await p.evaluate(() => {
     window.folioDesktop = {
       savePDF: () => new Promise((resolve) => (window.releasePDF = resolve)),

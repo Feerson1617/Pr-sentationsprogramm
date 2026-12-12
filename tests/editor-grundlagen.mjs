@@ -351,7 +351,7 @@ try {
   );
   await widget.getByText("Dunkel", { exact: true }).waitFor();
   await p.getByTitle("Werkzeuge ausblenden").waitFor();
-  await p.getByTitle("Auswählen oder verschieben · Lernmodell").click();
+  await p.getByTitle("Auswählen oder verschieben · Lernmodell").click({position:{x:32,y:32}});
   await p.keyboard.press(cmd + "+d");
   await stableCount(5);
   const copies = scope.locator('iframe[title="Lernmodell"]');
@@ -412,10 +412,9 @@ try {
   await p.locator(".studio:not(.live) .paper").waitFor();
   const beforeDelayed = await els.count();
   await p.evaluate(() => window.completeDroppedImage());
-  await p
-    .getByText(/Dateiablage abgebrochen/)
-    .first()
-    .waitFor();
+  await p.waitForFunction(()=>!document.querySelector(".busy"));
+  assert.ok(await p.evaluate(()=>window.folioFlushForClose()));
+  assert.equal(await p.getByRole("dialog",{name:"Hinweis"}).count(),0);
   assert.equal(await els.count(), beforeDelayed);
   console.log(
     "PASS Verzögerter Dateiimport nach Sitzungswechsel im selben Projekt verworfen.",

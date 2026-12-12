@@ -180,6 +180,7 @@ export async function pptxResources(file:File,doc:Doc,check=()=>{}):Promise<Impo
 export async function importPowerPoint(file:File,doc:Doc,ask:Ask,check=()=>{}){
   const result=await pptxResources(file,doc,check);
   const detail=result.warnings.slice(0,20).join("\n")+(result.warnings.length>20?"\nWeitere Hinweise stehen bei den importierten Folien.":"");
+  check();
   if(!(await ask("PowerPoint-Grundimport","Importieren",[],detail)))return null;
   check();return result;
 }

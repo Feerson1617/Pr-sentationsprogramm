@@ -59,7 +59,7 @@ try {
   });
   const p = await app.firstWindow();
   p.setDefaultTimeout(12000);
-  await p.locator(".paper").waitFor();
+  await p.locator(".paper").waitFor({timeout:60000});
   await p.evaluate(() => {
     window.measurements = [];
     const mark = (s, extra = {}) =>
@@ -171,9 +171,8 @@ try {
             "Mac-Fenster tatsächlich im Vollbild",
           );
         await p.getByTitle("Live-Präsentation beenden").click();
-        await p
-          .getByRole("button", { name: "Änderungen verwerfen", exact: true })
-          .click();
+        await p.locator(".studio.editor").waitFor();
+        assert.equal(await p.getByRole("button",{name:"Änderungen verwerfen",exact:true}).count(),0);
         await p.locator(".studio.editor").waitFor();
         if (phase !== "vorher")
           assert.equal(

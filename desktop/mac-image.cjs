@@ -9,7 +9,9 @@ function runHelper(packaged, mode, input) {
   return new Promise((resolve, reject) => {
     const process = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"] });
     const chunks = [];
-    const timer = setTimeout(() => process.kill("SIGKILL"), 60_000);
+    // Vision can need over a minute to initialize its local recognition model.
+    const timeout = mode === "ocr" ? 150_000 : 60_000;
+    const timer = setTimeout(() => process.kill("SIGKILL"), timeout);
     const failure = () => Error("macOS konnte die Bilddaten nicht lesen.");
     process.stdout.on("data", (chunk) => chunks.push(chunk));
     process.stdin.on("error", () => {

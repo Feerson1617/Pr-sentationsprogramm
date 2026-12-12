@@ -91,7 +91,7 @@ try {
   await p.getByTitle("Werkzeuge einblenden").click();
   async function insert(name, scope) {
     await clickInsertTool(p.getByTitle("Anwendung einfügen"));
-    await p.getByLabel("Einfügen", { exact: true }).selectOption(scope);
+    await p.getByRole("dialog",{name:"Anwendungen",exact:true}).getByLabel("Einfügen", { exact: true }).selectOption(scope);
     await p.getByRole("button", { name, exact: true }).click();
     await p.locator("iframe[title='" + name + "']").waitFor();
     return p.frameLocator("iframe[title='" + name + "']");
@@ -193,10 +193,14 @@ try {
       Number((await geometry())[4]),
   );
   await p.getByTitle("Auswählen oder verschieben · Kontrast").click();
+  async function appCommand(name){
+    await p.locator(".paper .element.selected .app-grip").click({button:"right"});
+    await p.getByRole("menu",{name:"Kontextmenü"}).getByRole("button",{name,exact:true}).click();
+  }
   const initial = await geometry();
   const frameWidth = () => frame.locator("body").evaluate(() => innerWidth);
   const originalWidth = await frameWidth();
-  await p.getByRole("button", { name: "Maximieren", exact: true }).click();
+  await appCommand("Maximieren");
   assert.ok((await frameWidth()) > originalWidth);
   assert.ok(
     Number((await geometry())[4]) >
@@ -208,8 +212,8 @@ try {
   await frame.getByText("Dunkel", { exact: true }).waitFor();
   await p.getByRole("button", { name: "Größe wiederherstellen" }).click();
   assert.deepEqual(await geometry(), initial);
-  await p.getByLabel("Seitenverhältnis beibehalten").check();
-  await p.getByRole("button", { name: "Maximieren", exact: true }).click();
+  await appCommand("Seitenverhältnis beibehalten");
+  await appCommand("Maximieren");
   assert.equal(await frameWidth(), originalWidth);
   assert.ok(
     await p
@@ -230,9 +234,7 @@ try {
   );
   await p.getByTitle("Werkzeuge einblenden").click();
   await p.getByTitle("Auswählen oder verschieben · Kontrast").click();
-  await p
-    .getByRole("button", { name: "Anwendung schließen", exact: true })
-    .click();
+  await appCommand("Löschen");
   assert.equal(await p.locator("iframe[title=Kontrast]").count(), 0);
   console.log(
     "PASS Interaktion, Maximieren, Wiederherstellen, Werkzeuge, Folienwechsel und Schließen der isolierten HTML-Anwendung.",
@@ -481,9 +483,7 @@ try {
     await stop();
     await p.getByTitle("Werkzeuge einblenden").click();
     await p.getByTitle("Auswählen oder verschieben · Auge in 3D").click();
-    await p
-      .getByRole("button", { name: "Anwendung schließen", exact: true })
-      .click();
+    await appCommand("Löschen");
     await visual.waitFor({ state: "detached" });
     console.log("Linux-Prozessspeicher nach Schließen (MiB)", await memory());
     console.log(
@@ -521,9 +521,7 @@ try {
   const choices = await app.evaluate(() => globalThis.folioMediaChoices);
   assert.equal(choices.length, 2);
   await p.getByTitle("Auswählen oder verschieben · Pegel").click();
-  await p
-    .getByRole("button", { name: "Neu starten · Freigaben widerrufen" })
-    .click();
+  await appCommand("Neu starten · Freigaben widerrufen");
   await mic.getByText("Bereit", { exact: true }).waitFor();
   assert.equal(
     await p.getByText("Mikrofon freigegeben", { exact: true }).count(),
@@ -535,9 +533,7 @@ try {
     (await app.evaluate(() => globalThis.folioMediaChoices)).length,
     3,
   );
-  await p
-    .getByRole("button", { name: "Anwendung schließen", exact: true })
-    .click();
+  await appCommand("Löschen");
   console.log(
     "PASS Synthetischer Mikrofoneingang in Electron: Verweigern, getrennte ausdrückliche Freigabe, Signal des synthetischen Geräts und Folienwechsel. Frame geschlossen.",
   );
@@ -548,9 +544,7 @@ try {
   const oldCamera = await p
     .locator("iframe[title=Kamerabild]")
     .getAttribute("src");
-  await p
-    .getByRole("button", { name: "Neu starten · Freigaben widerrufen" })
-    .click();
+  await appCommand("Neu starten · Freigaben widerrufen");
   await camera.getByText("Bereit", { exact: true }).waitFor();
   assert.notEqual(
     await p.locator("iframe[title=Kamerabild]").getAttribute("src"),
@@ -566,9 +560,7 @@ try {
     (await app.evaluate(() => globalThis.folioMediaChoices)).length,
     5,
   );
-  await p
-    .getByRole("button", { name: "Anwendung schließen", exact: true })
-    .click();
+  await appCommand("Löschen");
   console.log(
     "PASS Virtuelle Kamera: Bildstrom aktiv, Widerruf, neue Instanz verlangt erneut ausdrückliche Freigabe, Schließen.",
   );

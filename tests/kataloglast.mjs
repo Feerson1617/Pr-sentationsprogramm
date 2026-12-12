@@ -39,7 +39,7 @@ async function launch() {
   });
   p = await app.firstWindow();
   p.setDefaultTimeout(90000);
-  await p.locator(".paper").waitFor();
+  await p.locator(".paper").waitFor({timeout:60000});
   return Math.round(performance.now() - start);
 }
 const rss = () =>
@@ -147,9 +147,8 @@ try {
         await p.getByRole("button", { name: "Live präsentieren" }).click();
         await p.locator(".live-navigation").waitFor();
         await p.getByTitle("Live-Präsentation beenden").click();
-        await p
-          .getByRole("button", { name: "Änderungen verwerfen", exact: true })
-          .click();
+        await p.locator(".studio.editor").waitFor();
+        assert.equal(await p.getByRole("button",{name:"Änderungen verwerfen",exact:true}).count(),0);
         await p.locator(".studio:not(.live) .paper").waitFor();
         await p.evaluate(() => window.folioFlushForClose());
       }),

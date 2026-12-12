@@ -65,9 +65,11 @@ export async function pdfResources(
   ask: Ask,
   dropped: boolean,
   displayName=file.name,
+  check=()=>{},
 ): Promise<ImportResult | null> {
   const pdf = await openPDF(file);
   try {
+    check();
     const answer =
       dropped && pdf.numPages === 1
         ? { as: "items", pages: "" }
@@ -95,8 +97,9 @@ export async function pdfResources(
             ],
             displayName + " · " + pdf.numPages + " Seiten",
           );
+    check();
     if(answer?.as==="tiles"||answer?.as==="text")
-      return await worksheetPDFResources(pdf,displayName,answer.pages,doc,answer.as);
+      return await worksheetPDFResources(pdf,displayName,answer.pages,doc,answer.as,check);
     return answer
       ? await importPages(
           pdf,
@@ -104,6 +107,7 @@ export async function pdfResources(
           answer.pages,
           doc,
           answer.as === "items",
+          {check},
         )
       : null;
   } finally {
@@ -245,8 +249,9 @@ export async function readDrop(
     );
   try {
     for (const { file, directory } of files) {
+      check();
       if(!directory&&/\.zip$/i.test(file.name)){
-        const bundle=await readPDFBundle(file,{...doc,media:{...doc.media,...result.media}},check);
+        const bundle=await readPDFBundle(file,{...doc,media:{...doc.media,...result.media}},check,false,projected);
         if(bundle){Object.assign(result.media,bundle.media);result.slides.push(...bundle.slides);continue;}
       }
       let mystery: Awaited<ReturnType<typeof readMystery>> | undefined;
@@ -265,7 +270,7 @@ export async function readDrop(
         const chunk=await importPowerPoint(file,doc,ask,check);if(!chunk)return null;
         Object.assign(result.media,chunk.media);result.slides.push(...chunk.slides);
       } else if (!directory && /\.docx$/i.test(file.name)) {
-        const chunk=await wordResources(file,doc,check);
+        const chunk=await wordResources(file,doc,check,projected?"Arbeitsblatt":file.name);
         Object.assign(result.media,chunk.media);result.slides.push(...chunk.slides);
       } else if (mystery) {
         if(mystery.omitted && !(await ask("MysteryBoard-Entwurf","Veröffentlichte Karten importieren",[],
@@ -298,7 +303,7 @@ export async function readDrop(
             w,
             h: info.video ? w / info.aspect : 70,
             loop: false,
-            app: { id: uid(), rev: build.rev, entry, name: file.name },
+            app: { id: uid(), rev: build.rev, entry, name: projected?(info.video?"Video":"Audio"):file.name },
           }),
         );
       } else if (
@@ -311,6 +316,7 @@ export async function readDrop(
           ask,
           true,
           projected?"PDF-Dokument":file.name,
+          check,
         );
         if (!chunk) return null;
         Object.assign(result.media, chunk.media);

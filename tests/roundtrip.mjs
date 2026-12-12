@@ -169,7 +169,7 @@ try {
   );
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><path fill="#527862" d="M0 80 Q50 20 100 50 T160 20V90H0Z"/></svg>';
-  await p.locator('input[accept^="image/png"]').setInputFiles({
+  await p.locator('input[multiple][accept^="image/png"]:not([aria-label])').setInputFiles({
     name: "Uferprofil.svg",
     mimeType: "image/svg+xml",
     buffer: Buffer.from(svg),

@@ -128,7 +128,7 @@ try {
   await input.fill("Spontane Unterrichtsnotiz");
   await input.press("Escape");
   await click("Countdown hinzufügen");
-  const id = await clock.locator("..").locator("..").getAttribute("data-item");
+  const id = await clock.locator("xpath=ancestor::*[@data-item][1]").getAttribute("data-item");
   const deadline = async () => (await live()).clocks[id]?.end;
   await clock.getByRole("button", { name: "Starten", exact: true }).click();
   await expect(async () => Number.isFinite(await deadline()));

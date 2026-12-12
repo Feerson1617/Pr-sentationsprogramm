@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {clickInsertTool} from "./insert-tool.mjs";
 import {framePress} from "./frame-input.mjs";
 export async function materialToolsChecks(page){
   const paper=page.locator(".paper"),nav=page.locator(".live-navigation");
@@ -28,7 +29,7 @@ export async function materialToolsChecks(page){
   const clip=page.getByRole("dialog",{name:"Ausschnitt und Texterkennung",exact:true});
   await clip.locator(".clip-selection").waitFor();
   await clip.getByRole("button",{name:"Text lokal erkennen",exact:true}).click();
-  await clip.getByRole("textbox").waitFor({timeout:60000});
+  await clip.getByRole("textbox").waitFor({timeout:155000});
   assert.match(await clip.getByRole("textbox").inputValue(),/FOLIO\s+UNTERRICHT/i);
   await clip.getByRole("button",{name:"Schließen",exact:true}).click();
   await board.getByRole("button",{name:"Schließen",exact:true}).click();
@@ -106,7 +107,7 @@ export async function qrChecks(page){
   const png=await page.evaluate(async()=>Array.from(await window.folioDesktop.generateQR("https://example.org/unterricht?q=1")));
   assert.deepEqual(png.slice(0,8),[137,80,78,71,13,10,26,10]);
   await assert.rejects(page.evaluate(()=>window.folioDesktop.generateQR("file:///private/secret")));
-  await page.getByTitle("QR-Code einfügen",{exact:true}).click();
+  await clickInsertTool(page.getByTitle("QR-Code einfügen",{exact:true}));
   const dialog=page.getByRole("dialog",{name:"QR-Code für eine Webadresse",exact:true});
   await dialog.getByLabel("Vollständige Webadresse (http/https)",{exact:true}).fill("https://example.org/unterricht");
   await dialog.getByRole("button",{name:"Einfügen",exact:true}).click();
@@ -116,7 +117,7 @@ export async function qrChecks(page){
   console.log("PASS: lokaler QR-Code mit Ruecklesepruefung und Folien-Undo");
 }
 
-export async function pptxChecks(page){
+export async function presentationFixture(){
   const {default:yazl}=await import("yazl");
   const archive=new yazl.ZipFile(),parts=[];
   const done=new Promise((resolve,reject)=>{archive.outputStream.on("data",c=>parts.push(c));archive.outputStream.on("end",()=>resolve(Buffer.concat(parts)));archive.outputStream.on("error",reject)});
@@ -130,12 +131,17 @@ export async function pptxChecks(page){
   add("ppt/slides/slide1.xml",slide("Zweite Folie"));
   add("ppt/slides/slide2.xml",slide("Erste Folie"));
   archive.end();
-  const file={name:"Pruef-Praesentation.pptx",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation",buffer:await done};
+  return {name:"Pruef-Praesentation.pptx",mimeType:"application/vnd.openxmlformats-officedocument.presentationml.presentation",buffer:await done};
+}
+export async function pptxChecks(page){
+  const file=await presentationFixture();
   const nav=page.locator(".live-navigation");
   await nav.getByTitle("Schülerergebnisse zeigen",{exact:true}).click();
   const results=page.getByRole("dialog",{name:"Schülerergebnisse",exact:true});
   await results.getByLabel("Schülerdateien",{exact:true}).setInputFiles(file);
   await results.getByText("Erste Folie",{exact:true}).waitFor();
+  assert.match(await results.innerText(),/PowerPoint-Grundimport.*PDF/);
+  assert.ok(!(await results.innerText()).includes(file.name));
   await results.getByRole("button",{name:"Nächste Seite Ergebnis 1",exact:true}).click();
   await results.getByText("Zweite Folie",{exact:true}).waitFor();
   if(process.env.RUNNER_TEMP){

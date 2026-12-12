@@ -190,7 +190,8 @@ try {
     assert.match(await note.first().textContent(), /1 von 2.*g/);
     await snap("Live-Einheitenwechsel");
     await p.waitForTimeout(700);
-    await charts().last().dblclick();
+    await charts().last().click({button:"right"});
+    await btn("Diagrammdaten bearbeiten").click();
     await panel.getByLabel("Einheit der Wertachse").selectOption("kg");
     await panel.getByTitle("Datenbearbeitung schließen").click();
     assert.match(await note.last().textContent(), /kg/);

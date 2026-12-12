@@ -5,7 +5,7 @@ import {readFile} from "node:fs/promises";
 import {preparedPhaseRevision} from "../src/phase-plan";
 import {defaultPhasePlan,normalizePhaseName,validPhasePlan,supportsPreparedPhases,preparedPhaseUrl,legacyPhaseWidget} from "../src/phase-plan";
 import {blank,item,copyItems,startLive,endLive,type Workspace} from "../src/model";
-const revision="a".repeat(64),ref={id:"app",rev:revision,entry:"arbeitsphasen.html",name:"Arbeitsphasen"};
+const revision=preparedPhaseRevision,ref={id:"app",rev:revision,entry:"arbeitsphasen.html",name:"Arbeitsphasen"};
 const url="folio-app://12345678-1234-1234-1234-123456789abc/arbeitsphasen.html";
 test("Prepared plan stores only validated settings, not runtime state",()=>{
   const plan=defaultPhasePlan();assert.ok(validPhasePlan(plan));
@@ -14,14 +14,15 @@ test("Prepared plan stores only validated settings, not runtime state",()=>{
   assert.ok(validPhasePlan({...plan,phases:[{name:"X",minutes:1,form:"Plenum"}]}));
 });
 test("Only the exact trusted local phase revision receives the bounded plan",()=>{
-  const plan=defaultPhasePlan();assert.equal(supportsPreparedPhases(ref,revision),true);
-  const frame=preparedPhaseUrl(url,ref,plan,revision)!;
+  const plan=defaultPhasePlan();assert.equal(supportsPreparedPhases(ref),true);
+  const frame=preparedPhaseUrl(url,ref,plan)!;
   assert.ok(frame.startsWith(url+"#folio-phase="));
   assert.deepEqual(JSON.parse(decodeURIComponent(frame.split("#folio-phase=")[1])),plan);
-  assert.equal(preparedPhaseUrl("https://example.org/arbeitsphasen.html",ref,plan,revision),null);
-  assert.equal(preparedPhaseUrl(url,{...ref,rev:"b".repeat(64)},plan,revision),null);
-  assert.equal(preparedPhaseUrl(url,{...ref,entry:"index.html"},plan,revision),null);
-  assert.equal(preparedPhaseUrl(url,ref,undefined,revision),url);
+  assert.equal(preparedPhaseUrl("https://example.org/arbeitsphasen.html",ref,plan),null);
+  assert.equal(preparedPhaseUrl(url,{...ref,rev:"b".repeat(64)},plan),null);
+  assert.equal(preparedPhaseUrl(url,{...ref,entry:"index.html"},plan),null);
+  assert.equal(preparedPhaseUrl(url,ref,undefined),url);
+  assert.ok(preparedPhaseUrl(url,{...ref,rev:"9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024"},plan)?.includes("#folio-phase="));
   assert.ok(legacyPhaseWidget({...ref,rev:"276cea9612e28a8f77c251672138536e1db943c28eaa9fa07e732da2a397d793"}));
 });
 test("Prepared phase configuration survives copying and lesson persistence independently of live clocks",()=>{

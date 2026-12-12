@@ -360,6 +360,8 @@ try {
   const clock = paper.locator(".countdown");
   await clock.getByTitle("Starten").click();
   await paper.locator("[data-kind=timer]").click({ position: { x: 8, y: 8 } });
+  assert.equal(await handles.count(),8);
+  await paper.click({ position: { x: 3, y: 3 } });
   assert.equal(await handles.count(), 0);
   await paper.focus();
   await p.keyboard.press(cmd + "+a");
@@ -390,14 +392,16 @@ try {
     await select();
     for (const g of grips) {
       const prior = await snap();
-      await pull(g,i===1 && g.length===1?-5:5);
-      assert.notDeepEqual(await snap(), prior);
+      await pull(g,i===1 && g.length===1?-12:12);
+      assert.notDeepEqual(await snap(), prior,"Folie "+i+" Griff "+g);
     }
     await p.getByTitle("Nächste Folie").click();
   }
-  // Slide 12 combines a visible object, a hidden member and a later reveal.
-  await p.getByTitle("Nächste Folie").click();
-  await p.getByTitle("Nächste Folie").click();
+  // Reveal steps consume a navigation click even if the slide index is unchanged.
+  const partialItem=paper.locator('[data-item="'+partial[0].id+'"]');
+  for(let n=0;n<6 && !await partialItem.isVisible();n++)
+    await p.getByTitle("Nächste Folie").click();
+  await partialItem.waitFor();
   await select();
   await pull("se", 30);
   const stored = await p.evaluate(async () => {

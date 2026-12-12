@@ -18,14 +18,14 @@ export function validPhasePlan(value:unknown):value is PhasePlan{
     p.name.length>0&&p.name===normalizePhaseName(p.name)&&typeof p.minutes==="number"&&Number.isInteger(p.minutes)&&
     p.minutes>=1&&p.minutes<=180&&phaseForms.includes(p.form as PhaseForm));
 }
-// Content hash of the manifest for the first widget that understands plans.
-// Keep this revision readable when a newer widget is shipped.
-export const preparedPhaseRevision="9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024";
-const currentPhaseRevision=()=>preparedPhaseRevision;
-/** Configuration is allowed only for a content-addressed bundled phase widget.
- * Add future compatible revisions explicitly; never rely on app title or filename alone. */
-export function supportsPreparedPhases(ref:AppRef|undefined,revision=currentPhaseRevision()):boolean{
-  return !!ref&&!!revision&&/^[a-f0-9]{64}$/.test(revision)&&ref.entry==="arbeitsphasen.html"&&ref.rev===revision;
+// The previous revision also accepts version 1 plans in existing presentations.
+export const preparedPhaseRevision="4ef4095e1c7642b2c6acbed0c521ae818e86d3c191dafa335485f576cb2858a9";
+const compatibleRevisions = new Set([
+  preparedPhaseRevision,
+  "9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024",
+]);
+export function supportsPreparedPhases(ref:AppRef|undefined):boolean{
+  return !!ref && ref.entry==="arbeitsphasen.html" && compatibleRevisions.has(ref.rev);
 }
 export function legacyPhaseWidget(ref:AppRef|undefined):boolean{
   return !!ref&&ref.entry==="arbeitsphasen.html"&&[
@@ -36,9 +36,9 @@ export function legacyPhaseWidget(ref:AppRef|undefined):boolean{
 /** The fragment is read only by the verified local HTML file, never sent to an
  * external service or added to the native IPC API. Fail closed if a prepared
  * plan cannot be delivered, rather than silently running a different plan. */
-export function preparedPhaseUrl(url:string,ref:AppRef,plan:PhasePlan|undefined,revision=currentPhaseRevision()):string|null{
+export function preparedPhaseUrl(url:string,ref:AppRef,plan:PhasePlan|undefined):string|null{
   if(!plan)return url;
-  if(!supportsPreparedPhases(ref,revision)||!validPhasePlan(plan)||
+  if(!supportsPreparedPhases(ref)||!validPhasePlan(plan)||
     !/^folio-app:\/\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\/arbeitsphasen\.html$/.test(url))return null;
   return url+"#folio-phase="+encodeURIComponent(JSON.stringify(plan));
 }

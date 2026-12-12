@@ -20,7 +20,7 @@ export async function readMaterial(file:File,check=()=>{}):Promise<Doc>{
     if(payload&&!legacyMysteryPayload(payload))result=await mysteryResources(await readMystery(payload,true),doc);
   }
   if(!result&&/\.pptx$/i.test(file.name))result=await pptxResources(file,doc,check);
-  if(!result&&/\.docx$/i.test(file.name))result=await wordResources(file,doc,check);
+  if(!result&&/\.docx$/i.test(file.name))result=await wordResources(file,doc,check,"Ergebnis");
   if(!result&&(file.type==="application/pdf"||/\.pdf$/i.test(file.name))){
     const pdf=await openPDF(file);
     try{

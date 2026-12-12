@@ -1,3 +1,4 @@
+import { clickInsertTool } from "./insert-tool.mjs";
 import { chromium } from "playwright-core";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -47,7 +48,7 @@ try {
   await page.goto("http://127.0.0.1:4173");
   await page.locator(".paper").waitFor();
   await page.getByTitle("Neue Folie", { exact: true }).click();
-  await page.getByTitle("Tafelwerkzeuge öffnen").click();
+  await clickInsertTool(page.getByTitle("Tafelwerkzeuge öffnen"));
   const rect = await page.locator(".board-input").boundingBox(),
     times = [];
   const writes = await page.evaluate(() => window.writes),

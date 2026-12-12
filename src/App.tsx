@@ -839,6 +839,8 @@ export function App({ initial }: { initial: Workspace }) {
   useLayoutEffect(() => {
     importEpoch.current++;
   }, [doc.id, s.id, st.session.current]);
+  useLayoutEffect(()=>{setMaxApp("");},[doc.id,st.session.current]);
+  useLayoutEffect(()=>{if(maxApp&&!st.stack.some(obj=>obj.id===maxApp))setMaxApp("");},[maxApp,st.stack]);
   function importGuard() {
     const epoch = importEpoch.current;
     return () => {
@@ -886,7 +888,7 @@ export function App({ initial }: { initial: Workspace }) {
   async function importPDF(file: File) {
     try {
       const check = importGuard();
-      const result = await pdfResources(file, doc, ask, false, liveMode?"PDF-Dokument":file.name);
+      const result = await pdfResources(file, doc, ask, false, liveMode?"PDF-Dokument":file.name,check);
       check();
       if (!result) return;
       st.change((d) => {
@@ -909,16 +911,17 @@ export function App({ initial }: { initial: Workspace }) {
       if(/\.goodnotes$/i.test(file.name)){
         throw Error("In Goodnotes als PDF exportieren; ganze Ordner können als PDF-ZIP importiert werden.");
       }else if(/\.zip$/i.test(file.name)){
-        result=await readPDFBundle(file,doc,check,true);
+        result=await readPDFBundle(file,doc,check,true,liveMode);
       }else if(/\.pptx$/i.test(file.name)){
         result=await importPowerPoint(file,doc,ask,check);
       }else if(/\.docx$/i.test(file.name)){
         if(!(await ask("Word-Inhalte übernehmen","Importieren",[],
           "Absätze, Tabellenwerte und unterstützte Bilder werden als editierbare Bausteine übernommen, nicht das ursprüngliche Seitenlayout. Für Layouttreue PDF verwenden.")))return;
-        check();result=await wordResources(file,doc,check);
+        check();result=await wordResources(file,doc,check,liveMode?"Arbeitsblatt":file.name);
       }else if(file.type==="application/pdf"||/\.pdf$/i.test(file.name)){
         const pdf=await openPDF(file);
         try{
+          check();
           const answer=await ask("Arbeitsblatt zerlegen","Importieren",[
             {name:"pages",label:"Seiten (leer für alle)",optional:true,initial:""},
             {name:"as",label:"Bausteine",initial:"tiles",options:[
@@ -952,6 +955,9 @@ export function App({ initial }: { initial: Workspace }) {
   ) {
     try {
       const check = importGuard();
+      if(files.some(({file,directory})=>!directory&&/\.goodnotes$/i.test(file.name))){
+        report("Goodnotes bitte als PDF exportieren. Ganze Ordner können als PDF-ZIP eingefügt werden.");return;
+      }
       const result = await readDrop(files, doc, ask, position, check, liveMode);
       check();
       if (!result) return;
@@ -1228,6 +1234,7 @@ export function App({ initial }: { initial: Workspace }) {
         setBlackout(false);
         return;
       }
+      if (maxApp && e.key === "Escape") {e.preventDefault();setMaxApp("");return;}
       if (panning && e.key === "Escape") {
         e.preventDefault();
         setPanning(false);panDrag.current=null;setMenu("");
@@ -1240,7 +1247,7 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       const movingObject =
-        (tools || liveObjects) && selected.length > 0 && e.key.startsWith("Arrow");
+        tools && selected.length > 0 && e.key.startsWith("Arrow");
       if (!movingObject && (command === "next" || command === "previous")) {
         e.preventDefault();
         advance(command === "previous" ? -1 : 1);
@@ -3065,6 +3072,7 @@ export function App({ initial }: { initial: Workspace }) {
                     {selected.length===1&&isLine(it)&&!it.locked&&<button onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}>Pfeilbeschriftung bearbeiten</button>}
                     {liveMode&&selected.length===1&&(it.kind==="app"||it.kind==="video")&&<>
                       <button onClick={()=>{setMaxApp(maxApp===it.id?"":it.id);setContext(null);}}>{maxApp===it.id?"Größe wiederherstellen":"Maximieren"}</button>
+                      {it.kind==="app"&&<button disabled={it.locked} aria-pressed={!!it.proportional} onClick={()=>{st.patch({proportional:!it.proportional,appViewport:it.proportional?undefined:{w:it.w,h:it.h}});setContext(null);}}>Seitenverhältnis beibehalten</button>}
                       {it.kind==="app"&&<button onClick={()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));setContext(null);}}>Neu starten · Freigaben widerrufen</button>}
                     </>}
                     {liveMode&&st.stack.some(i=>selected.includes(i.id)&&i.cover)&&
@@ -3295,6 +3303,7 @@ export function App({ initial }: { initial: Workspace }) {
         {liveMode && (
           <div className={"live-overlay " + (tools ? "expanded" : "")+(panning?" panning":"")}>
             <div className="live-navigation">
+              {maxApp&&<IconButton title="Größe wiederherstellen" onClick={()=>setMaxApp("")}><Minimize2/></IconButton>}
               <IconButton
                 title="Vorherige Folie"
                 disabled={!index && !step}

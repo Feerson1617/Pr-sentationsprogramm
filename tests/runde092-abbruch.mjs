@@ -112,7 +112,8 @@ try {
     await start.click();
     await p.locator(".studio.live").waitFor();
     await p.getByTitle("Live-Präsentation beenden").click();
-    await btn("Änderungen verwerfen").click();
+    await p.locator(".studio.editor").waitFor();
+    assert.equal(await btn("Änderungen verwerfen").count(),0);
     await p.locator(".studio.editor").waitFor();
     assert.ok(await p.evaluate(() => window.folioFlushForClose()));
     console.log("Erneuter echter Start, Rückkehr und Speichern erfolgreich.");

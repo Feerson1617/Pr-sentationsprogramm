@@ -434,7 +434,8 @@ try {
     const g1 = await geom();
     assert.notEqual(g0[0], g1[0]);
     assert.ok(g1[1] > g0[1]);
-    await art().dblclick();
+    await art().click({button:"right"});
+    await btn("Diagrammdaten bearbeiten").click();
     await pause();
     await panel.getByLabel("Diagrammtyp").selectOption("scatter");
     await panel.getByLabel("Titel", { exact: true }).fill("Temperaturverlauf");

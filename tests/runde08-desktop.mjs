@@ -258,7 +258,8 @@ try {
   assert.equal(await paper().locator("[data-kind=table]").count(), 0);
   await p.getByTitle("Werkzeuge einblenden").click();
   await p.getByTitle("Live-Präsentation beenden").click();
-  await button("Änderungen verwerfen").click();
+  await p.locator(".studio.live").waitFor({state:"detached"});
+  assert.equal(await p.getByRole("dialog",{name:"Live-Präsentation beenden",exact:true}).count(),0);
   await thumb(0).click({ button: "right" });
   await button("Als Vorlage speichern").click();
   await p.getByLabel("Vorlagenname").fill("Versuchsauftrag");
