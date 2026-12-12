@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   FileDown,
   Clock3,
+  Play,
 } from "lucide-react";
 import {
   type Doc,
@@ -37,7 +38,7 @@ interface Props {
   w: Workspace;
   update: (fn: (w: Workspace) => Workspace) => void;
   close: () => void;
-  open: (id: string) => Promise<void>;
+  open: (id: string, present?: boolean) => Promise<void>;
   ask: Ask;
   pdf: (d: Doc) => void;
   error: (e: unknown) => void;
@@ -61,10 +62,10 @@ export function Library({
     [menu, setMenu] = useState("");
   const [actionAnchor, setActionAnchor] = useState<HTMLElement | null>(null);
   const [opening, setOpening] = useState("");
-  async function show(id: string) {
+  async function show(id: string,present=false) {
     setOpening(id);
     try {
-      await open(id);
+      await open(id,present);
     } finally {
       setOpening("");
     }
@@ -551,6 +552,7 @@ export function Library({
                 {new Date(e.touched).toLocaleDateString("de-DE")}
               </small>
             </div>
+            <IconButton title="Direkt präsentieren" disabled={!!opening} onClick={()=>void show(e.doc.id,true)}><Play/></IconButton>
             <IconButton
               title="Favorit"
               active={e.favorite}

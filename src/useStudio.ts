@@ -31,6 +31,7 @@ import {
   clone,
   startLive,
   endLive,
+  liveChanges,
   slide,
 } from "./model";
 import {
@@ -744,6 +745,7 @@ export function useStudio(initial: Workspace) {
     open,
     begin,
     finish,
+    liveChanges:()=>liveChanges(latest.current),
     select,
     patch,
     action,

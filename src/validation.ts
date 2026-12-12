@@ -236,6 +236,7 @@ export function readDoc(value: unknown): Doc {
       if (it.global !== undefined)
         check(typeof it.global === "boolean", "Ungültige Folienzuordnung.");
       if (it.global) globals.add(it.id);
+      if(it.temporary!==undefined)check(typeof it.temporary==="boolean","Ungültige Werkzeug-Lebensdauer.");
       if (it.kind === "image") {
         check(
           image(it.asset!) &&

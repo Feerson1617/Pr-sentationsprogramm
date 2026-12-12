@@ -11,6 +11,8 @@ import {
   slideNumbers,
   startLive,
   endLive,
+  liveChanges,
+  persistableLiveDoc,
   descendants,
   type Workspace,
 } from "../src/model";
@@ -173,4 +175,23 @@ test("Fortschrittsring verteilt eine spontane Zeitkorrektur über die Gesamtdaue
   assert.equal(paused.span, shorter.span);
   assert.equal(clockAction(paused, 120, 62000, "reset").left, 120000);
   assert.equal(clockAction(start, 120, 130000, "adjust", 12).span, 12000);
+});
+
+test("Only runtime state and temporary timer/app do not require a save decision",()=>{
+  const w=startLive(initial(),0);
+  const original=JSON.stringify(w.entries[0].doc);
+  w.live!.clocks[w.live!.doc.slides[0].items[0].id]=clockAction(undefined,300,1000,"toggle");
+  w.live!.doc.slides[0].items.push(item("timer",{temporary:true,global:true}),item("app",{temporary:true,global:false}));
+  assert.equal(liveChanges(w).changed,false);
+  assert.equal(JSON.stringify(persistableLiveDoc(w.live!.doc)),original);
+  assert.equal(w.live!.doc.slides[0].items.length,3);
+  assert.equal(JSON.stringify(endLive(w,"apply").entries[0].doc),original);
+});
+test("A permanent edit survives and is counted even when a session widget is present",()=>{
+  const w=startLive(initial(),0);
+  w.live!.doc.slides[0].items.push(item("text",{html:"Sicherung"}),item("timer",{temporary:true}));
+  assert.deepEqual(liveChanges(w),{changed:true,slides:1,details:"1 Folie wurde geändert"});
+  const out=endLive(w,"copy");
+  assert.equal(out.entries[0].doc.slides[0].items.length,1);
+  assert.deepEqual(out.entries[1].doc.slides[0].items.map(i=>i.kind),["timer","text"]);
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AppCard } from "./app-types";
 import { Modal, type Ask } from "./ui";
+import {widgetScopes} from "./widget-scope";
 async function thumbnail(file: File) {
   const image = await createImageBitmap(file);
   try {
@@ -136,13 +137,7 @@ export function Applications({
               value={scope}
               onChange={(e) => chooseScope(e.target.value)}
             >
-              <option value="slide">Auf dieser Folie</option>
-              <option value="global">Auf allen Folien</option>
-              {live && (
-                <option value="temporary">
-                  Nur für diese Unterrichtsstunde
-                </option>
-              )}
+              {widgetScopes.filter(s=>live||!s.value.startsWith("temporary")).map(s=><option value={s.value} key={s.value}>{s.label}</option>)}
             </select>
           </label>
         )}

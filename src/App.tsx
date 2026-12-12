@@ -53,6 +53,7 @@ import { coordinateBoard, timeBoard, relationBoard, extendRelation, relationCard
 import {LiveTimerSettings} from "./LiveTimerSettings";
 import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
+import {widgetScope,widgetScopes} from "./widget-scope";
 import {EyeOff} from "lucide-react";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
@@ -271,6 +272,8 @@ export function App({ initial }: { initial: Workspace }) {
     [notes, setNotes] = useState(false),
     [menu, setMenu] = useState(""),
     [exit, setExit] = useState(false),
+    [exitDetails,setExitDetails]=useState(""),
+    [directPresentation,setDirectPresentation]=useState<string|null>(null),
     [keys, setKeys] = useState(false),
     [zoom, setZoom] = useState(1),
     [presenter, setPresenter] = useState<Window | null>(null),
@@ -708,6 +711,17 @@ export function App({ initial }: { initial: Workspace }) {
       preparing.current = null;
     }
   }
+  function requestExit(){
+    if(pilotMode()){setExit(true);return;}
+    const summary=st.liveChanges();
+    if(!summary.changed){void finish("discard");return;}
+    setExitDetails(summary.details);setExit(true);
+  }
+  useEffect(()=>{
+    if(directPresentation===null)return;
+    if(liveMode||library||doc.id!==directPresentation)return;
+    setDirectPresentation(null);void present();
+  },[directPresentation,liveMode,library,doc.id]);
   async function finish(result: "apply" | "discard" | "copy") {
     if (finishing.current) return;
     let name: string | undefined;
@@ -1188,7 +1202,7 @@ export function App({ initial }: { initial: Workspace }) {
         k = e.key.toLowerCase();
       if (liveMode && e.key === "Escape") {
         e.preventDefault();
-        setExit(true);
+        requestExit();
         return;
       }
       if (command === "tools") {
@@ -1871,17 +1885,19 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([obj.id]);
     }catch(e){report(e);}
   }
-  async function insertTeachingWidget(){
+  async function insertTeachingWidget(preset?:string){
     const api=window.folioDesktop?.apps;
     if(!api?.builtin)return;
     const ticket=st.session.current,slideId=s.id,docId=doc.id;
     let token:string|undefined;
     try{
       const names:Record<string,string>={stoppuhr:"Stoppuhr",arbeitsphasen:"Arbeitsphasen",sozialform:"Sozialform",gruppen:"Namens- und Gruppenauswahl"};
-      const fields:Field[]=[{name:"widget",label:"Werkzeug",initial:"stoppuhr",options:Object.entries(names).map(([value,label])=>({value,label}))}];
-      if(liveMode)fields.push({name:"scope",label:"Einfügen",initial:"temporary",options:[{value:"temporary",label:"Nur diese Unterrichtsstunde"},{value:"slide",label:"Auf dieser Folie"},{value:"global",label:"Auf allen Folien"}]});
-      const answer=await ask("Unterrichtswerkzeuge","Einfügen",fields,"Werkzeuge laufen lokal. Eingaben in den Werkzeugen werden nicht im Projekt gespeichert.");
-      if(!answer||!Object.hasOwn(names,answer.widget))return;
+      const fields:Field[]=preset?[]:[{name:"widget",label:"Werkzeug",initial:"stoppuhr",options:Object.entries(names).map(([value,label])=>({value,label}))}];
+      if(liveMode)fields.push({name:"scope",label:"Einfügen",initial:"temporary-slide",options:widgetScopes});
+      const selection:Record<string,string>|null=fields.length?await ask(preset?names[preset]:"Unterrichtswerkzeuge","Einfügen",fields,"Werkzeuge laufen lokal. Eingaben in den Werkzeugen werden nicht im Projekt gespeichert."):{};
+      if(!selection)return;
+      const answer={widget:preset??selection.widget,scope:selection.scope??"slide"};
+      if(!Object.hasOwn(names,answer.widget))return;
       if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
       const result=await api.builtin(answer.widget);
       if(!result)return;
@@ -1892,7 +1908,7 @@ export function App({ initial }: { initial: Workspace }) {
       if(ticket!==st.session.current)throw Error("Unterrichtssitzung gewechselt.");
       const viewport={w:480,h:answer.widget==="gruppen"?430:answer.widget==="arbeitsphasen"?360:240};
       const width=Math.min(doc.width*.60,doc.height*.72*viewport.w/viewport.h);
-      const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,global:answer.scope==="global",temporary:answer.scope==="temporary"});
+      const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,...widgetScope(answer.scope)});
       st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");target.items.push(placeItem(obj,target,d));});
       st.selectIds([obj.id]);
     }catch(e){report(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
@@ -2820,6 +2836,11 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
                     {liveMode&&it.chart&&!it.locked&&
                       <button onClick={()=>openMeasurements(it.id)}>Messwert hinzufügen</button>}
+                    {liveMode&&selected.length===1&&!it.locked&&(it.kind==="app"||it.kind==="timer")&&<details>
+                      <summary>Gültigkeit und Sichtbarkeit</summary>
+                      <button onClick={()=>{st.patch({temporary:!it.temporary});setContext(null);}}>{it.temporary?"Dauerhaft übernehmen":"Nur diese Stunde"}</button>
+                      <button onClick={()=>{st.patch({global:!it.global});setContext(null);}}>{it.global?"Nur auf der Ursprungsfolie":"Auf allen Folien"}</button>
+                    </details>}
                     {liveMode&&selected.length===1&&(it.kind==="app"||it.kind==="video")&&<>
                       <button onClick={()=>{setMaxApp(maxApp===it.id?"":it.id);setContext(null);}}>{maxApp===it.id?"Größe wiederherstellen":"Maximieren"}</button>
                       {it.kind==="app"&&<button onClick={()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));setContext(null);}}>Neu starten · Freigaben widerrufen</button>}
@@ -3154,7 +3175,7 @@ export function App({ initial }: { initial: Workspace }) {
               )}
               <IconButton
                 title="Live-Präsentation beenden"
-                onClick={() => setExit(true)}
+                onClick={requestExit}
               >
                 <LogOut />
               </IconButton>
@@ -3192,9 +3213,10 @@ export function App({ initial }: { initial: Workspace }) {
             w={w}
             update={st.update}
             close={() => setLibrary(false)}
-            open={async (id) => {
+            open={async (id,show) => {
               if (await st.open(id)) {
                 focusSlide.current = true;
+                if(show)setDirectPresentation(id);
                 setLibrary(false);
               }
             }}
@@ -3235,8 +3257,7 @@ export function App({ initial }: { initial: Workspace }) {
                         name: card.name,
                         preview: card.preview,
                       },
-                      global: scope !== "slide",
-                      temporary: scope === "temporary",
+                      ...widgetScope(scope),
                       w: doc.width * 0.6,
                       h: doc.height * 0.65,
                     });
@@ -3267,18 +3288,15 @@ export function App({ initial }: { initial: Workspace }) {
               </button>
             ) : (
               <>
-                <p>
-                  Wie möchtest du die Änderungen dieser Unterrichtsstunde
-                  speichern?
-                </p>
+                <p>{exitDetails}. Wie möchtest du die Änderungen speichern?</p>
                 <div className="exit-options">
-                  <button className="primary" onClick={() => finish("apply")}>
-                    <Check />
-                    Änderungen übernehmen
-                  </button>
-                  <button onClick={() => finish("copy")}>
+                  <button className="primary" onClick={() => finish("copy")}>
                     <Copy />
                     Als Unterrichtsfassung speichern
+                  </button>
+                  <button onClick={() => finish("apply")}>
+                    <Check />
+                    Änderungen übernehmen
                   </button>
                   <button onClick={() => finish("discard")}>
                     <Trash2 />

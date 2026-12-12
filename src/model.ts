@@ -271,32 +271,46 @@ export function startLive(w: Workspace, index: number): Workspace {
     },
   };
 }
+/** Session-only widgets are not part of the lesson saved after presentation. */
+export function persistableLiveDoc(source:Doc):Doc {
+  const temporary = new Set(
+    source.slides.flatMap((s) =>
+      s.items
+        .filter((it) => (it.kind === "app" || it.kind === "timer") && it.temporary)
+        .map((it) => it.id),
+    ),
+  );
+  if(!temporary.size)return source;
+  const doc=clone(source);
+  for(const s of doc.slides){
+    s.items=s.items.filter(it=>!temporary.has(it.id));
+    if(s.order)s.order=s.order.filter(id=>!temporary.has(id));
+  }
+  syncLines(doc);
+  return doc;
+}
+/** Only call at an explicit exit request, not during every timer tick.
+ * A missing original is deliberately considered changed (never silently discard). */
+export function liveChanges(w:Workspace):{changed:boolean;slides:number;details:string}{
+  if(!w.live)return {changed:false,slides:0,details:""};
+  const original=w.entries.find(e=>e.doc.id===w.live!.doc.id);
+  if(!original||original.deferred)return {changed:true,slides:0,details:"Unterrichtsfassung prüfen"};
+  const doc=persistableLiveDoc(w.live.doc),before=original.doc;
+  if(JSON.stringify(doc)===JSON.stringify(before))return {changed:false,slides:0,details:""};
+  const previous=new Map(before.slides.map(s=>[s.id,s]));
+  const changed=doc.slides.filter((s,i)=>before.slides[i]?.id!==s.id||JSON.stringify(previous.get(s.id))!==JSON.stringify(s)).length;
+  const removed=before.slides.filter(s=>!doc.slides.some(sl=>sl.id===s.id)).length;
+  const slides=changed+removed;
+  return {changed:true,slides,details:slides?slides+" "+(slides===1?"Folie wurde geändert":"Folien wurden geändert"):"Die Unterrichtsfassung wurde verändert"};
+}
 export function endLive(
   w: Workspace,
   decision: "apply" | "discard" | "copy",
   name?: string,
 ): Workspace {
   if (!w.live) return w;
-  const temporary = new Set(
-    w.live.doc.slides.flatMap((s) =>
-      s.items
-        .filter((it) => it.kind === "app" && it.temporary)
-        .map((it) => it.id),
-    ),
-  );
-  const doc = temporary.size
-      ? {
-          ...w.live.doc,
-          slides: w.live.doc.slides.map((s) => ({
-            ...s,
-            items: s.items.filter((it) => !temporary.has(it.id)),
-            order: s.order?.filter((id) => !temporary.has(id)),
-          })),
-        }
-      : w.live.doc,
-    original = w.entries.find((e) => e.doc.id === doc.id)!;
-  if (temporary.size) syncLines(doc);
   if (decision === "discard") return { ...w, live: null };
+  const doc=persistableLiveDoc(w.live.doc),original=w.entries.find(e=>e.doc.id===doc.id)!;
   if (decision === "apply")
     return {
       ...w,
