@@ -31,3 +31,7 @@ Der neue vom Nutzer ausdrücklich beauftragte begrenzte Revisionsumfang ist auf 
 ## Zweiter Feinschliff (12.12.2026)
 
 Der vom Nutzer beauftragte Feinschliff A–F liegt auf `revision/folio-feinschliff-chatgpt` und baut auf 119db317 auf. Verbindliche Übergabe: [docs/Revision-Feinschliff.md](docs/Revision-Feinschliff.md). Native Fertigstellung und Abnahme bleiben erforderlich. Die reguläre Freigabe, alte Entwicklungsstände, persönliche Daten sowie alle obigen Sicherheits-, Usability- und SCORM-Regeln bleiben geschützt. Keine Veröffentlichung oder Zusammenführung ohne gesonderte Zustimmung.
+
+## Dritte Revision: Unterrichtswerkzeuge (12.12.2026)
+
+Der ausdrücklich beauftragte neue Umfang einschließlich Wertequadrat und Bedienrevision liegt auf `revision/folio-unterrichtswerkzeuge-chatgpt`, auf Basis des nativ geprüften d28aaaec. Maßgebliche Übergabe: [docs/Revision-Unterrichtswerkzeuge.md](docs/Revision-Unterrichtswerkzeuge.md). Die älteren Begrenzungen des Funktionsumfangs gelten für diese ausdrücklich genehmigten Änderungen nicht; alle Sicherheits-, Datenbestands-, SCORM- und Freigabegrenzen gelten unverändert. Keine Veröffentlichung oder Zusammenführung ohne gesonderte Zustimmung.

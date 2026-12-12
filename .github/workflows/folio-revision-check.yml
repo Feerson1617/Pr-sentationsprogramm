@@ -29,3 +29,6 @@ jobs:
           npm run build
           npm test
           node --test tests/teaching-widgets.test.mjs tests/scorm-bundle.test.mjs tests/updater-safety.test.mjs
+      - name: Wertequadrat im echten Chromium-Renderer
+        if: github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt'
+        run: CHROMIUM_PATH="$(command -v google-chrome)" node --import tsx tests/wertequadrat-browser.mjs

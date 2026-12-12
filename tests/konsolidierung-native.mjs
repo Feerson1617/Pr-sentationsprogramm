@@ -19,6 +19,7 @@ import { nativeScreenshot } from "./native-screenshot.mjs";
 import { inspectViews, inspectDerived } from "./feinschliff-ansicht.mjs";
 import { cropFixture, cropChecks, importChecks } from "./feinschliff-material.mjs";
 import { framePress } from "./frame-input.mjs";
+import { exerciseValueSquare } from "./value-square-ui.mjs";
 
 const mode = process.argv[2] || process.env.FOLIO_SCENARIO;
 const bundle = process.env.FOLIO_APP,
@@ -721,7 +722,26 @@ async function preparedPhases() {
   assert.equal(await frame.locator("#time").innerText(),"07:00");
   await exit();
 }
+async function values(){
+  await live();
+  await action("Werkzeuge einblenden");
+  const id=await exerciseValueSquare(p,shot);
+  await exit("Änderungen übernehmen");
+  const saved=await lesson();
+  const items=saved.slides.flatMap(s=>s.items),board=items.find(i=>i.id===id);
+  assert.equal(board.kind,"valueSquare");
+  assert.equal(board.valueSquare.positions.length,10);
+  assert.equal(board.valueSquare.positions[0].name,"Naturschutzverband");
+  assert.equal(board.valueSquare.positions[0].color,"#b28705");
+  assert.ok(board.valueSquare.positions.every(p=>!p.hatch));
+  assert.equal(items.filter(i=>i.kind==="valueLegend"&&i.valueSource===id).length,1);
+  await live();
+  await obj(id).locator("[data-value-group]").first().waitFor();
+  assert.equal(await obj(id).locator("[data-value-group]").count(),10);
+  await exit();
+}
 const scenarios = {
+  Wertequadrat: values,
   Ansichten:()=>inspectViews({p,app,shot,live,action,btn,dlg,exit}),
   Statistik:()=>inspectDerived({p,live,action,itemMenu,obj,btn,dlg,shot,exit}),
   Bildausschnitt:()=>cropChecks({p,app,shot,live,action,itemMenu,obj,btn,dlg,lesson,temp}),

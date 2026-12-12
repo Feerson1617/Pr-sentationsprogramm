@@ -31,7 +31,7 @@ type AxisPick={axis:ValueCoordinate;value:number};
 type Correction={id:number;axis:ValueCoordinate};
 export function ValueSquareArt({it,plan,active,interactive=false,pending,correction,axisTap,keyboard,keyboardMove,plusPoints}:{it:Item;plan:ValueData;active?:number;interactive?:boolean;pending?:AxisPick;correction?:Correction;axisTap?:(axis:ValueCoordinate,value:number)=>void;keyboard?:{x:number;y:number};keyboardMove?:(axis:ValueCoordinate,delta:number)=>void;plusPoints?:Map<number,{x:number;y:number}>}){
   const token=useId().replace(/[^a-zA-Z0-9_-]/g,""),svg=useRef<SVGSVGElement>(null);
-  const {w,h}=it,g=valueLayout(w,h),{f,boxes}=labels(w,h),stroke=Math.max(1.7,Math.min(w,h)*.007),r=stroke*1.15;
+  const {w,h}=it,g=valueLayout(w,h),{f,boxes}=labels(w,h),stroke=Math.max(2,Math.min(w,h)*.0085),r=stroke*1.15;
   const markerPoints=plusPoints??valueControlPositions(w,h,plan.positions,stroke*5);
   const ordered=[...plan.positions].sort((a,b)=>Number(a.id===active)-Number(b.id===active));
   const at=(e:React.MouseEvent<SVGRectElement>,axis:ValueCoordinate)=>{
@@ -47,7 +47,7 @@ export function ValueSquareArt({it,plan,active,interactive=false,pending,correct
     <defs>{ordered.map(p=>{
       const pattern=valuePattern(p.id),space=pattern.space*Math.max(.35,stroke/4);
       return <pattern key={p.id} id={token+"h"+p.id} patternUnits="userSpaceOnUse" width={space} height={space} patternTransform={"rotate("+pattern.angle+")"}>
-        <path d={`M0 0 V${space}`} stroke={p.color} strokeWidth={stroke*.34} opacity=".68"/>
+        <path d={`M0 0 V${space}`} stroke={p.color} strokeWidth={stroke*.28} strokeDasharray={pattern.dash||undefined} opacity=".68"/>
       </pattern>;
     })}</defs>
     {ordered.filter(p=>p.hatch).map(p=>{const b=valueGeometry(w,h,p).rect;return <rect key={p.id} data-value-hatch={p.id} x={b.x} y={b.y} width={b.w} height={b.h} fill={`url(#${token}h${p.id})`} opacity={active!==undefined&&active!==p.id ? .35 : 1}/>;})}
