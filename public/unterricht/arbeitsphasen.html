@@ -34,7 +34,9 @@
       #settings{display:grid;gap:4px}
       #settings label{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 56px auto;gap:4px;font-size:12px}
       #settings input,#settings select{width:100%;min-width:0}
-      #settings[hidden]{display:none}
+      #settings[hidden],#editPlan[hidden],#readyPlan[hidden]{display:none}
+      #readyPlan{margin:0 auto;padding:5px 8px;max-width:100%;font-size:12px;line-height:1.4;text-align:center;white-space:pre-line;overflow-wrap:anywhere;color:#526357}
+      #editPlan{font-size:12px;min-height:32px;padding:4px 10px}
       #phase{font-weight:600;text-align:center;overflow-wrap:anywhere;font-size:18px;line-height:1.2}
       #planHint{font-size:11px;color:#526357;text-align:center}
       @media(max-height:255px){body{gap:6px;padding:8px 12px}output{font-size:clamp(28px,12vw,56px)}}
@@ -102,6 +104,8 @@
         min</label>
       <p id="planHint">Einstellungen hier gelten für die laufende Sitzung.</p>
     </div>
+    <p id="readyPlan" hidden></p>
+    <div class="row"><button id="editPlan" hidden>Phasen bearbeiten</button></div>
     <p id="phase" class="large">Bereit</p>
     <output id="time">00:00</output
     ><progress id="progress" max="1" value="0"></progress>
@@ -156,7 +160,7 @@
 
       // Only a fixed, data-only fragment is accepted. No messages, network,
       // storage, eval or parent privileges are needed by the local widget.
-      let badPlan=false;
+      let badPlan=false,prepared=false;
       if(typeof location!=="undefined"&&location.hash.startsWith("#folio-phase=")){
         try{
           if(location.hash.length>12000)throw Error("Plan zu groß");
@@ -175,6 +179,7 @@
             $("form"+i).value=phase?.form??"";
             $("m"+i).value=String(phase?.minutes??5);
           }
+          prepared=true;
           color.value=plan.color;color.oninput();
           $("sound").checked=plan.sound;
           if($("planHint"))$("planHint").textContent="Vorbereitet · Änderungen hier gelten nur für diese Sitzung.";
@@ -200,6 +205,23 @@
           }))
           .filter((p) => p.label);
       }
+      function valid(list){return list.length>0&&list.every(p=>Number.isInteger(p.ms/60000)&&p.ms>=60000&&p.ms<=10800000);}
+      function ready(){
+        if(!prepared||badPlan)return;
+        const list=read();
+        $("readyPlan").textContent=list.map((p,i)=>(i+1)+". "+p.label+" · "+p.ms/60000+" min").join("\n");
+        $("phase").textContent=valid(list)?"Bereit · "+list[0].label:"Plan prüfen";
+        const seconds=valid(list)?list[0].ms/1000:0;
+        $("time").textContent=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+        $("readyPlan").hidden=false;$("editPlan").hidden=false;
+        $("start").disabled=!valid(list);
+      }
+      $("editPlan").onclick=()=>{
+        if(index>=0||!prepared||badPlan)return;
+        if($("settings").hidden){$("settings").hidden=false;$("readyPlan").hidden=true;$("editPlan").textContent="Plan anzeigen";}
+        else{ready();if(!valid(read()))return;$("settings").hidden=true;$("editPlan").textContent="Phasen bearbeiten";}
+      };
+      for(let i=0;i<3;i++)for(const key of ["p","m","form"])$(key+i).oninput=()=>{if(prepared&&index<0){$("start").disabled=!valid(read());}};
       function draw() {
         if (index < 0) return;
         const ms = Math.max(0, running ? deadline - Date.now() : remaining),
@@ -253,6 +275,7 @@
             return;
           }
           $("settings").hidden = true;
+          $("readyPlan").hidden=true;$("editPlan").hidden=true;
           phase(0);
         }
         if (running) {
@@ -288,7 +311,9 @@
         $("start").textContent = "Start";
         $("next").disabled = true;
         $("notice").textContent = "";
+        if(prepared){$("settings").hidden=true;$("editPlan").textContent="Phasen bearbeiten";ready();}
       };
+      if(prepared&&!badPlan){$("settings").hidden=true;ready();}
     </script>
   </body>
 </html>

@@ -351,6 +351,7 @@ const clockRevisions = new Set([
   "276cea9612e28a8f77c251672138536e1db943c28eaa9fa07e732da2a397d793",
   // Previously shipped Feinschliff clocks retain their instances across slide changes.
   "9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024",
+  "4ef4095e1c7642b2c6acbed0c521ae818e86d3c191dafa335485f576cb2858a9",
   "ad87309ceb0dc804bf00c2a7ee1725c180e803d98d124c77b24cf98f14947069",
 ]);
 export function SlideSurface({

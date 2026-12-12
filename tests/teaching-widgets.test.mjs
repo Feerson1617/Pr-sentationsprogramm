@@ -5,7 +5,7 @@ import vm from "node:vm";
 async function widget(name,ids,initial={},hash=""){
   const html=await readFile(new URL("../public/unterricht/"+name+".html",import.meta.url),"utf8");
   assert.doesNotMatch(html,/<script[^>]+src=|https?:\/\/|localStorage|sessionStorage|fetch\(|getUserMedia/);
-  const elements=Object.fromEntries([...ids,"accent","sound","form0","form1","form2","planHint"].map(id=>[id,{value:initial[id]||"",textContent:"",hidden:false,disabled:false,click(){this.onclick?.()}}]));
+  const elements=Object.fromEntries([...ids,"accent","sound","form0","form1","form2","planHint","readyPlan","editPlan"].map(id=>[id,{value:initial[id]||"",textContent:"",hidden:false,disabled:false,click(){this.onclick?.()}}]));
   let now=0;
   vm.runInNewContext(html.match(/<script>([\s\S]+)<\/script>/)[1],{document:{getElementById:id=>elements[id],documentElement:{style:{setProperty(){}}}},location:{hash},performance:{now:()=>now},requestAnimationFrame:()=>1,cancelAnimationFrame(){},setInterval:()=>1,clearInterval(){},Date:{now:()=>now}});
   return {elements,setNow:n=>{now=n}};
@@ -20,11 +20,13 @@ test("Prepared phase data is validated, applied before start, and never starts a
   const hash="#folio-phase="+encodeURIComponent(JSON.stringify(plan));
   const {elements:e,setNow}=await widget("arbeitsphasen",ids,{},hash);
   assert.equal(e.p0.value,"Messen");assert.equal(e.m0.value,"7");assert.equal(e.form0.value,"Partnerarbeit");assert.equal(e.p2.value,"");
-  assert.equal(e.accent.value,"#245bb0");assert.equal(e.sound.checked,false);assert.equal(e.settings.hidden,false);
+  assert.equal(e.accent.value,"#245bb0");assert.equal(e.sound.checked,false);assert.equal(e.settings.hidden,true);
+  assert.equal(e.time.textContent,"07:00");assert.match(e.readyPlan.textContent,/Sichern · Plenum · 4 min/);setNow(5000);assert.equal(e.time.textContent,"07:00");
+  e.editPlan.click();assert.equal(e.settings.hidden,false);e.editPlan.click();assert.equal(e.settings.hidden,true);setNow(0);
   e.start.click();assert.equal(e.phase.textContent,"1/2 · Messen · Partnerarbeit");assert.equal(e.time.textContent,"07:00");
   setNow(420000);e.start.click();assert.equal(e.start.disabled,true);assert.match(e.notice.textContent,/Zeit abgelaufen/);
   e.next.click();assert.equal(e.time.textContent,"04:00");assert.equal(e.start.textContent,"Start");
-  e.reset.click();assert.equal(e.settings.hidden,false);assert.equal(e.p0.value,"Messen");
+  e.reset.click();assert.equal(e.settings.hidden,true);assert.equal(e.p0.value,"Messen");assert.equal(e.time.textContent,"07:00");
   const invalid=await widget("arbeitsphasen",ids,{},"#folio-phase="+encodeURIComponent(JSON.stringify({...plan,phases:[{name:"",minutes:0,form:"Plenum"}]})));
   assert.equal(invalid.elements.start.disabled,true);assert.match(invalid.elements.notice.textContent,/konnte nicht gelesen/);
   invalid.elements.start.click();invalid.elements.reset.click();assert.equal(invalid.elements.start.disabled,true);

@@ -19,9 +19,10 @@ export function validPhasePlan(value:unknown):value is PhasePlan{
     p.minutes>=1&&p.minutes<=180&&phaseForms.includes(p.form as PhaseForm));
 }
 // The previous revision also accepts version 1 plans in existing presentations.
-export const preparedPhaseRevision="4ef4095e1c7642b2c6acbed0c521ae818e86d3c191dafa335485f576cb2858a9";
+export const preparedPhaseRevision="c8b8a5118e9fbb321425d665f1b06e5e2771d67b6d942b693dfa79e38c3d39dc";
 const compatibleRevisions = new Set([
   preparedPhaseRevision,
+  "4ef4095e1c7642b2c6acbed0c521ae818e86d3c191dafa335485f576cb2858a9",
   "9e8bf7ce90080b88fd28e4c3d699d37f68e817fc2dcb524e8aa2dd116e951024",
 ]);
 export function supportsPreparedPhases(ref:AppRef|undefined):boolean{

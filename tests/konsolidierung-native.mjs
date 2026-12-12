@@ -671,12 +671,15 @@ async function preparedPhases() {
   const iframe=p.locator('iframe[title="Arbeitsphasen"]'),frame=p.frameLocator('iframe[title="Arbeitsphasen"]');
   await iframe.waitFor();
   assert.match(await iframe.getAttribute("src"),/^folio-app:\/\/[^/]+\/arbeitsphasen\.html#folio-phase=/);
-  await frame.locator("#p0").waitFor();
+  await frame.locator("#p0").waitFor({state:"attached"});
+  assert.ok(await frame.locator("#settings").isHidden());
+  await frame.getByText(/Bereit · Messwerte erfassen/).waitFor();
   assert.equal(await frame.locator("#p0").inputValue(),"Messwerte erfassen");
   assert.equal(await frame.locator("#m0").inputValue(),"7");
   assert.equal(await frame.locator("#form0").inputValue(),"Partnerarbeit");
   assert.equal(await frame.locator("#accent").inputValue(),"#245bb0");
-  assert.equal(await frame.locator("#time").innerText(),"00:00");
+  assert.equal(await frame.locator("#time").innerText(),"07:00");
+  assert.match(await frame.locator("#readyPlan").innerText(),/Ergebnisse sichern · Plenum · 4 min/);
   await shot("Arbeitsphasen-Bereit");
   await framePress(p,btn("Start",frame));
   await frame.getByText(/Messwerte erfassen · Partnerarbeit/).waitFor();
@@ -703,7 +706,8 @@ async function preparedPhases() {
   await active.evaluate(()=>{const now=Date.now.bind(Date); Date.now=()=>now()+5*60000;});
   await frame.getByText("Alle Phasen abgeschlossen.").waitFor();
   await framePress(p,btn("Zurücksetzen",frame));
-  assert.equal(await frame.locator("#time").innerText(),"00:00");
+  assert.equal(await frame.locator("#time").innerText(),"07:00");
+  await framePress(p,btn("Phasen bearbeiten",frame));
   await frame.locator("#p0").fill("Nur diese Sitzung");
   await framePress(p,frame.locator("summary"));
   await frame.locator("#accent").fill("#ffffff");
@@ -714,7 +718,7 @@ async function preparedPhases() {
   assert.deepEqual((await lesson()).slides[0].items.find(i=>i.id===widget.id).phasePlan,widget.phasePlan);
   await live();
   await btn("Start",frame).waitFor();
-  assert.equal(await frame.locator("#time").innerText(),"00:00");
+  assert.equal(await frame.locator("#time").innerText(),"07:00");
   await exit();
 }
 const scenarios = {

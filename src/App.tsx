@@ -2129,7 +2129,7 @@ export function App({ initial }: { initial: Workspace }) {
       const viewport={w:480,h:answer.widget==="gruppen"?430:answer.widget==="arbeitsphasen"?360:240};
       const width=Math.min(doc.width*.60,doc.height*.72*viewport.w/viewport.h);
       const obj=item("app",{app:{id:uid(),rev:result.rev,entry,name:names[answer.widget]},w:width,h:width*viewport.h/viewport.w,proportional:true,appViewport:viewport,...widgetScope(answer.scope)});
-      if(supportsPreparedPhases(obj.app))obj.phasePlan=defaultPhasePlan();
+      if(supportsPreparedPhases(obj.app)&&!liveMode)obj.phasePlan=defaultPhasePlan();
       st.change(d=>{const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");target.items.push(placeItem(obj,target,d));});
       st.selectIds([obj.id]);
     }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
