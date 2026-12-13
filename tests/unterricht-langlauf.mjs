@@ -548,13 +548,19 @@ try {
   await btn("Pausieren", clock).waitFor();
   await act(1);
   if (long) {
-    const count = await p.locator(".paper .element").count();
+    // Duplication retains the configured cover, not the ephemeral reveal.
+    const all = p.locator(".paper .element,.paper [data-concealed]");
+    const count = await all.count();
+    const eyes = p.locator(".paper [data-concealed]");
+    const hidden = await eyes.count();
     await p.locator('[data-quick-for="tile1"]').click();
     await key("Spontane Kopie", () => btn("Duplizieren").click());
-    assert.equal(await p.locator(".paper .element").count(), count + 1);
+    assert.equal(await all.count(), count + 1);
+    assert.equal(await eyes.count(), hidden + 1);
     await go("Rückgängig");
     await rAF();
-    assert.equal(await p.locator(".paper .element").count(), count);
+    assert.equal(await all.count(), count);
+    assert.equal(await eyes.count(), hidden);
   }
   if (!short) {
     for (let n = 2; n <= 3; n++) {
