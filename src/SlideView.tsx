@@ -1239,6 +1239,26 @@ export function SlideSurface({
             quickTop=Math.max(pad,box.y+pad)+"px";
             quickLeft=(it.kind==="valueSquare" || it.kind==="valueLegend" ? right-3*pad : box.x+4*pad)+"px";
           }
+          // A bound arrow ends inside its card's hit area. Keep the action
+          // button beside the span, clear of both cards and the selection grips.
+          if (isLine(it) && it.connection?.ends.some(e => e.target)) {
+            const cards = it.connection.ends.flatMap(({ target }) => {
+              const card = target && drawn.get(target);
+              return card ? [outerBox(card)] : [];
+            });
+            const x = box.x + box.w / 2, y = box.y + box.h / 2;
+            const horizontal = [[x, bottom + gap], [x, box.y - gap]];
+            const vertical = [[right + gap, y], [box.x - gap, y]];
+            const choices = box.w >= box.h ? horizontal.concat(vertical) : vertical.concat(horizontal);
+            const spot = choices.find(([cx, cy]) =>
+              cx >= pad && cx <= doc.width - pad && cy >= pad && cy <= doc.height - pad &&
+              cards.every(c => cx + pad <= c.x || cx - pad >= c.x + c.w ||
+                cy + pad <= c.y || cy - pad >= c.y + c.h));
+            if (spot) {
+              quickLeft = spot[0] + "px";
+              quickTop = spot[1] + "px";
+            }
+          }
           return (
             <button
               key={"quick-" + it.id}

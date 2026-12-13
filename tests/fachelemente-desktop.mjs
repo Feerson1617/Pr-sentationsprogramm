@@ -134,6 +134,22 @@ try {
     ["probe", "resultat"],
   );
   const end = await center(target("resultat"));
+  const action = paper.locator('[data-quick-for="' + bound.id + '"]');
+  const hit = await action.boundingBox();
+  assert.ok(hit && hit.width >= 43.9 && hit.height >= 43.9);
+  for (const id of ["probe", "resultat"]) {
+    const card = await target(id).boundingBox();
+    assert.ok(
+      hit.x + hit.width <= card.x || hit.x >= card.x + card.width ||
+        hit.y + hit.height <= card.y || hit.y >= card.y + card.height,
+      "Die Pfeilaktion muss die verbundene Karte freilassen",
+    );
+  }
+  assert.equal(
+    await p.evaluate(({ x, y }) =>
+      document.elementFromPoint(x + 40, y + 18)?.closest("[data-item]")?.dataset.item, end),
+    "resultat",
+  );
   await p.mouse.move(end.x + 40, end.y + 18);
   await p.mouse.down();
   await p.mouse.move(end.x + 65, end.y + 35, { steps: 8 });
