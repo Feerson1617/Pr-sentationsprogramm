@@ -4,6 +4,7 @@ import {
   mkdtemp,
   mkdir,
   readdir,
+  lstat,
   copyFile,
   rm,
   access,
@@ -19,9 +20,19 @@ const stage = await mkdtemp(join(release, ".entwicklung-")),
   pack = join(stage, name),
   app = join(pack, "Folio.app"),
   fixed = join(release, name);
-let done = false;
+let done = false,
+  candidate;
 try {
   const env = { ...process.env, FOLIO_PACKAGE_OUT: stage };
+  if (!env.FOLIO_SOURCE_COMMIT) {
+    const clean = !execFileSync("git", ["status", "--porcelain"], {
+      encoding: "utf8",
+    }).trim();
+    if (clean)
+      env.FOLIO_SOURCE_COMMIT = execFileSync("git", ["rev-parse", "HEAD"], {
+        encoding: "utf8",
+      }).trim();
+  }
   if (!env.FOLIO_ELECTRON_ZIPS) {
     const cache = join(homedir(), "Library/Caches/electron"),
       version = JSON.parse(
@@ -60,6 +71,7 @@ try {
   for (const entry of await readdir(pack, { withFileTypes: true }))
     if (entry.isFile())
       await copyFile(join(pack, entry.name), join(fixed, entry.name));
+  candidate = await lstat(app, { bigint: true });
   execFileSync(
     "swift",
     [
@@ -72,6 +84,17 @@ try {
   );
   done = true;
 } finally {
-  if (done) await rm(stage, { recursive: true, force: true });
-  else console.error("Bereitstellungsverzeichnis zur Diagnose erhalten", stage);
+  // A failed swap can leave the previous installation in the staging
+  // directory. Never remove an ambiguous bundle, even after an interruption.
+  const remaining = await lstat(app, { bigint: true }).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (
+    done ||
+    !candidate ||
+    !remaining ||
+    (candidate.dev === remaining.dev && candidate.ino === remaining.ino)
+  ) {
+    await rm(stage, { recursive: true, force: true });
+  } else console.error("Austausch unklar. Vorherige Fassung gesichert", stage);
 }

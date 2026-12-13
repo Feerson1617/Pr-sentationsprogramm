@@ -11,6 +11,7 @@ import zipfile
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument("ziel", type=Path)
+parser.add_argument("--unterricht", action="store_true", help="Folio-Entwicklungsstand mit lokaler Rückfallanleitung")
 parser.add_argument("--nachweise", type=Path, default=root/"evidence/runde096/lieferung", help="Ordner mit den aktuellen kompakten Laufzeitnachweisen")
 parser.add_argument("pakete", nargs="*", default=["entwicklung", "browser", "sicht"])
 args = parser.parse_args()
@@ -19,6 +20,8 @@ target.mkdir(parents=True, exist_ok=True)
 sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
 branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=root, text=True).strip()
 names = {"entwicklung": "Praesentationsprogramm_Entwicklungsstand", "sicht": "Praesentationsprogramm_Sichtpruefung", "browser": "Folio_Browser_Laufzeitpruefung"}
+if args.unterricht:
+    names["entwicklung"] = "Folio_Entwicklungsstand"
 for kind in args.pakete:
     name = names[kind] + "_" + sha[:8]
     with tempfile.TemporaryDirectory() as work:
@@ -33,6 +36,25 @@ for kind in args.pakete:
             subprocess.run(["tar","xf",tar,"-C",src],check=True)
             shutil.copytree(root/"release/Folio-darwin-arm64",stage/"macOS",symlinks=True)
             (stage/"START.md").write_text("Auf einem Apple-Silicon-Mac das ZIP vollständig entpacken und macOS/Folio.app öffnen. Ad-hoc-signierte Entwicklungsfassung. Anleitung und Grenzen der Geräteprüfung stehen in Quellcode/README.md und Quellcode/docs/Pruefbericht.md.\n",encoding="utf-8")
+            if args.unterricht:
+                subprocess.run(["codesign", "--verify", "--deep", "--strict", str(stage/"macOS/Folio.app")], check=True)
+                import plistlib
+                with (stage/"macOS/Folio.app/Contents/Info.plist").open("rb") as f:
+                    info = plistlib.load(f)
+                if info.get("FolioSourceCommit") != sha or info["CFBundleIdentifier"] != "de.folio.unterricht":
+                    raise ValueError("Bundle und Quellstand stimmen nicht überein")
+                (stage/"START.md").write_text(
+                    "# Folio für Apple Silicon\n\n"
+                    "Am Unterrichts-Mac den vorhandenen Alias **Folio – Entwicklung** verwenden. Dieses Archiv bleibt geschlossen. "
+                    "Es enthält die ad hoc signierte Entwicklungsfassung und den vollständigen Quellstand.\n\n"
+                    "Für eine erneute Bereitstellung im festen Git-Checkout den Stand aus COMMIT.txt prüfen, "
+                    "mit `npm ci` die Abhängigkeiten installieren und bei geschlossener App `npm run mac:entwicklung` ausführen. "
+                    "Vorher persönliche Daten extern sichern. Keine Profile oder Bibliotheken aus Testläufen übernehmen.\n\n"
+                    "Für den Rückfall den geprüften Basisstand 820946c9 aus dem bisherigen Entwicklungsarchiv verwenden. "
+                    "Nach dem Entpacken in einem temporären Verzeichnis mit `shasum -a 256 -c SHA256SUMS` prüfen. "
+                    "Folio schließen, nur das verifizierte App-Bundle am festen Ort zurücksetzen und das Aliasziel prüfen. "
+                    "Entpackte Kopien nach der Kontrolle entfernen. Keine neueren Präsentationen mit einem älteren Stand überschreiben.\n",
+                    encoding="utf-8")
         elif kind == "browser":
             shutil.copytree(root/"dist",stage/"dist")
             shutil.copytree(root/"tests",stage/"tests",ignore=shutil.ignore_patterns(".DS_Store","__pycache__"))
