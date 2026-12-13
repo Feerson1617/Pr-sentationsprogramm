@@ -222,7 +222,8 @@ export function ValueLegendWidget({it,board,controls,requestAxis}:Props&{board?:
   const count=plan?.positions.length??0,row=it.h/(Math.max(1,count)+1.55),f=Math.max(4,Math.min(row*.58,it.w*.075));
   const pixel=1/Math.max(.05,controls?.screenScale??1);
   const controlWidth=Math.max(28,44*pixel);
-  const nameWidth=Math.max(1,it.w-2*controlWidth-24);
+  // Include padding, two gaps and borders; reserve room for wider glyphs.
+  const nameWidth=Math.max(1,it.w-2*controlWidth-30);
   const [menu,setMenu]=useState<{id:number;anchor:HTMLElement}|null>(null);
   const group=plan?.positions.find(p=>p.id===menu?.id);
   if(!interactive||!board||!plan||!controls)return <ValueLegendArt it={it} plan={plan} active={active}/>;
@@ -230,8 +231,8 @@ export function ValueLegendWidget({it,board,controls,requestAxis}:Props&{board?:
     <div className="value-legend-head" style={{height:row}}><strong>Legende</strong><button type="button" className="value-all-hatch" aria-label="Schraffierung aller Gruppen" aria-pressed={count>0&&plan.positions.every(p=>p.hatch)} disabled={!count} title="Schraffierung aller Gruppen ein- oder ausschalten" onPointerDown={stop} onClick={()=>controls.commit(board.id,{type:"allHatch",value:!plan.positions.every(p=>p.hatch)})}>Schraffur</button></div>
     {!count&&<span className="value-empty">Noch keine Positionen</span>}
     <div className="value-legend-rows" onPointerDown={stop}>{plan.positions.map(p=><div key={p.id} data-value-legend-row={p.id} className={"value-legend-row"+(active===p.id?" active":"")} style={{"--legend-row":row+"px"} as React.CSSProperties}>
-      <button type="button" className="value-legend-dot" title={p.name+" hervorheben"} aria-label={p.name+" hervorheben"} aria-pressed={active===p.id} style={{color:ink(p.color),"--group-color":p.color,fontSize:Math.min(row*.43,it.w*.075)} as React.CSSProperties} onPointerDown={stop} onClick={()=>controls.select(board.id,p.id)}><span>{p.id}</span></button>
-      <InlineName value={p.name} label={"Name Gruppe "+p.id} style={{position:"relative",left:0,top:0,width:"100%",height:"100%",fontSize:Math.max(13*pixel,fittedText(p.name,nameWidth,f)),textAlign:"left"}} change={text=>controls.commit(board.id,{type:"name",id:p.id,text})}/>
+      <button type="button" className="value-legend-dot" title={p.name+" hervorheben"} aria-label={p.name+" hervorheben"} aria-pressed={active===p.id} style={{color:ink(p.color),"--group-color":p.color,fontSize:Math.min(row*.43,it.w*.075,controlWidth*(p.id>9?.49:.62))} as React.CSSProperties} onPointerDown={stop} onClick={()=>controls.select(board.id,p.id)}><span>{p.id}</span></button>
+      <InlineName value={p.name} label={"Name Gruppe "+p.id} style={{position:"relative",left:0,top:0,width:"100%",fontSize:Math.max(13*pixel,fittedText(p.name,nameWidth*.95,f)),textAlign:"left"}} change={text=>controls.commit(board.id,{type:"name",id:p.id,text})}/>
       <button type="button" className="value-legend-more" title={p.name+" einstellen"} aria-label={p.name+" über Legende einstellen"} onPointerDown={stop} onClick={e=>setMenu({id:p.id,anchor:e.currentTarget})}><Plus/></button>
     </div>)}</div>
     {menu&&group&&<GroupOptions group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={a=>controls.commit(board.id,a)}

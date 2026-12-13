@@ -127,6 +127,14 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
     [node.getAttribute("data-value-members")??node.getAttribute("data-value-markers"),
      node.querySelector("[data-value-contour]")?.getAttribute("d"),
      node.querySelector("circle")?.getAttribute("cx"),node.querySelector("circle")?.getAttribute("cy")].join(":")).sort());
+  // Check real line boxes, not only the saved name. A fixed 44px height
+  // used to clip the final character on a large scaled presentation.
+  const names=await legend.locator(".value-legend-row .value-inline-name").evaluateAll(els=>
+    els.map(el=>[el.value,el.getBoundingClientRect().height,el.clientWidth,el.scrollWidth,el.clientHeight,el.scrollHeight]));
+  assert.equal(names.length,12);
+  for(const [value,h,cw,sw,ch,sh] of names){
+    assert.ok(h>=43.5&&sw<=cw+1&&sh<=ch+1,"Gruppenname abgeschnitten "+JSON.stringify({value,h,cw,sw,ch,sh}));
+  }
   const identical=await geometry();
   assert.equal(identical.length,5,"12 identische Positionen ergeben zwei Strecken und drei Punkte");
   await assertExactContours();
