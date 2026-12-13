@@ -14,3 +14,10 @@ Fächerübergreifende Sammlung für spezialisierte Unterrichtsmethoden, nicht f�
 | Lebendiges Modell | Konzept offen: Lernende verknüpfen Modell und Erklärung; zunächst didaktisches Bedienkonzept statt Implementierung. |
 
 Erst nach ausdrücklicher Beauftragung einzeln konzipieren, programmieren und im realen Unterricht erproben. Kein eigener Geografie- oder Biologie-Baukasten, keine doppelten Implementierungen.
+
+## Spätere Vorhaben zur Bedienung
+
+- Für die lokale Texterkennung „Schnell erkennen“ und „Genau erkennen“ getrennt erproben. Beide Varianten sollen abbrechbar sein und Korrekturen vor der Übernahme erlauben. Die bisherige präzise Erkennung bleibt erhalten.
+- Eine aufklappbare Bildschirmtastatur für das Smartboard eigenständig konzipieren. Sie braucht große Tasten, deutsche Umlaute, Zahlen und fachtypische Zeichen.
+
+Diese Vorhaben sind zurückgestellt. Sie erhalten bis zur Umsetzung keine Platzhalter in der Oberfläche.

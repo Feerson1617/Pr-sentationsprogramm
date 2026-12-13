@@ -14,6 +14,11 @@ const ink=(color:string)=>contrastOnWhite(color)<4.5?"#24332b":"#ffffff";
 const dot=(x:number,y:number,r:number,color:string,key:string|number)=><circle key={key} cx={x} cy={y} r={r} fill={color} stroke={edge(color)} strokeWidth={Math.max(1,r*.32)}/>;
 const axisName:Record<ValueAxis,string>={left:"Linkes Achsenende",right:"Rechtes Achsenende",top:"Oberes Achsenende",bottom:"Unteres Achsenende"};
 function InlineName({value,label,placeholder,style,change}:{value:string;label:string;placeholder?:string;style:React.CSSProperties;change:(s:string)=>void}){
+  if(!placeholder)return <textarea className="value-inline-name" aria-label={label} title={value}
+    key={value} defaultValue={value} rows={1} maxLength={80} style={style}
+    onPointerDown={stop} onDoubleClick={stop} onClick={stop} onFocus={e=>e.currentTarget.select()}
+    onBlur={e=>{const next=valueText(e.currentTarget.value);if(next!==value)change(next);e.currentTarget.value=next;e.currentTarget.scrollTop=0;}}
+    onKeyDown={e=>{e.stopPropagation();if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}else if(e.key==="Escape"){e.preventDefault();e.currentTarget.value=value;e.currentTarget.blur();}}}/>;
   return <input className="value-inline-name" aria-label={label} title={label} defaultValue={value} key={value} placeholder={placeholder}
     style={style} maxLength={80} onPointerDown={stop} onDoubleClick={stop} onClick={stop}
     onFocus={e=>e.currentTarget.select()} onBlur={e=>{const next=valueText(e.currentTarget.value);if(next!==value)change(next);e.currentTarget.value=next;}}
@@ -142,7 +147,7 @@ function GroupOptions({group,anchor,close,commit,correct}:{group:ValuePosition;a
     <button type="button" onClick={()=>{commit({type:"remove",id:group.id});close();}}><Trash2/> Position entfernen</button>
   </Floating>;
 }
-export function ValueSquareWidget({it,controls}:Props){
+export function ValueSquareWidget({it,controls,requested}:Props&{requested?:Correction}){
   const plan=it.valueSquare!,active=controls?.active?.board===it.id?plan.positions.find(p=>p.id===controls.active?.group)?.id:undefined;
   const interactive=!!controls&&!it.locked;
   const [pending,setPending]=useState<AxisPick|undefined>();
@@ -164,6 +169,11 @@ export function ValueSquareWidget({it,controls}:Props){
     const esc=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!document.querySelector("dialog[open]")&&!(e.target instanceof Element&&e.target.closest("input,textarea,select,.floating"))){e.preventDefault();e.stopImmediatePropagation();setPending(undefined);setCorrection(undefined);setKeyboard(undefined);}};
     window.addEventListener("keydown",esc,true);return()=>window.removeEventListener("keydown",esc,true);
   },[interactive,pending,correction,keyboard]);
+  useEffect(()=>{
+    if(requested && interactive && plan.positions.some(p=>p.id===requested.id)){
+      setPending(undefined);setKeyboard(undefined);setMenu(null);setCorrection(requested);
+    }
+  },[requested]);
   const targetSize=controls?.screenScale?(controls.large?50:44)/Math.max(.05,controls.screenScale):diameter;
   const size=Math.max(12,Math.min(Math.max(32,targetSize),Math.min(it.w,it.h)/5));
   const points=useMemo(()=>interactive?valueControlPositions(it.w,it.h,plan.positions,size):undefined,[interactive,it.w,it.h,plan.positions,size]);
@@ -206,11 +216,12 @@ export function ValueLegendArt({it,plan,active}:{it:Item;plan?:ValueData;active?
     })}
   </svg>;
 }
-export function ValueLegendWidget({it,board,controls}:Props&{board?:Item}){
+export function ValueLegendWidget({it,board,controls,requestAxis}:Props&{board?:Item;requestAxis?:(c:Correction&{board:string})=>void}){
   const plan=board?.valueSquare,interactive=!!controls&&!!plan&&!it.locked&&!board?.locked;
   const active=controls?.active?.board===board?.id?plan?.positions.find(p=>p.id===controls?.active?.group)?.id:undefined;
   const count=plan?.positions.length??0,row=it.h/(Math.max(1,count)+1.55),f=Math.max(4,Math.min(row*.58,it.w*.075));
-  const controlWidth=Math.max(28,(controls?.large?44:26)/Math.max(.05,controls?.screenScale??1));
+  const pixel=1/Math.max(.05,controls?.screenScale??1);
+  const controlWidth=Math.max(28,44*pixel);
   const nameWidth=Math.max(1,it.w-2*controlWidth-24);
   const [menu,setMenu]=useState<{id:number;anchor:HTMLElement}|null>(null);
   const group=plan?.positions.find(p=>p.id===menu?.id);
@@ -218,11 +229,12 @@ export function ValueLegendWidget({it,board,controls}:Props&{board?:Item}){
   return <div className="value-widget value-legend" style={{fontSize:f}}>
     <div className="value-legend-head" style={{height:row}}><strong>Legende</strong><button type="button" className="value-all-hatch" aria-label="Schraffierung aller Gruppen" aria-pressed={count>0&&plan.positions.every(p=>p.hatch)} disabled={!count} title="Schraffierung aller Gruppen ein- oder ausschalten" onPointerDown={stop} onClick={()=>controls.commit(board.id,{type:"allHatch",value:!plan.positions.every(p=>p.hatch)})}>Schraffur</button></div>
     {!count&&<span className="value-empty">Noch keine Positionen</span>}
-    <div className="value-legend-rows">{plan.positions.map(p=><div key={p.id} data-value-legend-row={p.id} className={"value-legend-row"+(active===p.id?" active":"")} style={{"--legend-row":row+"px"} as React.CSSProperties}>
+    <div className="value-legend-rows" onPointerDown={stop}>{plan.positions.map(p=><div key={p.id} data-value-legend-row={p.id} className={"value-legend-row"+(active===p.id?" active":"")} style={{"--legend-row":row+"px"} as React.CSSProperties}>
       <button type="button" className="value-legend-dot" title={p.name+" hervorheben"} aria-label={p.name+" hervorheben"} aria-pressed={active===p.id} style={{color:ink(p.color),"--group-color":p.color,fontSize:Math.min(row*.43,it.w*.075)} as React.CSSProperties} onPointerDown={stop} onClick={()=>controls.select(board.id,p.id)}><span>{p.id}</span></button>
-      <InlineName value={p.name} label={"Name Gruppe "+p.id} style={{position:"relative",left:0,top:0,width:"100%",height:"100%",fontSize:fittedText(p.name,nameWidth,f),textAlign:"left"}} change={text=>controls.commit(board.id,{type:"name",id:p.id,text})}/>
+      <InlineName value={p.name} label={"Name Gruppe "+p.id} style={{position:"relative",left:0,top:0,width:"100%",height:"100%",fontSize:Math.max(13*pixel,fittedText(p.name,nameWidth,f)),textAlign:"left"}} change={text=>controls.commit(board.id,{type:"name",id:p.id,text})}/>
       <button type="button" className="value-legend-more" title={p.name+" einstellen"} aria-label={p.name+" über Legende einstellen"} onPointerDown={stop} onClick={e=>setMenu({id:p.id,anchor:e.currentTarget})}><Plus/></button>
     </div>)}</div>
-    {menu&&group&&<GroupOptions group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={a=>controls.commit(board.id,a)}/>}
+    {menu&&group&&<GroupOptions group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={a=>controls.commit(board.id,a)}
+      correct={requestAxis?axis=>requestAxis({board:board.id,id:group.id,axis}):undefined}/>}
   </div>;
 }

@@ -126,11 +126,15 @@ export async function liveInteractionChecks(page) {
   await quick.click();
   const menu = page.getByRole("menu", {name: "Elementaktionen"});
   await menu.waitFor();
-  await menu.getByRole("button", {name: "Fixieren", exact: true}).click();
+  assert.equal(await menu.getByRole("button",{name:"Fixieren",exact:true}).count(),0);
+  await menu.getByRole("button",{name:"Mehr",exact:true}).click();
+  const contextMenu=page.getByRole("menu",{name:"Kontextmenü",exact:true});
+  await contextMenu.getByRole("button", {name: "Fixieren", exact: true}).click();
   await quick.click();
-  await menu.waitFor();
-  assert.ok(await menu.getByRole("button",{name:"Löschen",exact:true}).isDisabled(), "Locked objects cannot be deleted");
-  await menu.getByRole("button",{name:"Entsperren",exact:true}).click();
+  await contextMenu.waitFor();
+  assert.equal(await menu.count(),0);
+  assert.ok(await contextMenu.getByRole("button",{name:"Löschen",exact:true}).isDisabled(), "Locked objects cannot be deleted");
+  await contextMenu.getByRole("button",{name:"Entsperren",exact:true}).click();
   await quick.click();
   await menu.getByRole("button",{name:"Löschen",exact:true}).click();
   await object.waitFor({state:"detached"});
@@ -144,7 +148,7 @@ export async function liveInteractionChecks(page) {
   const textId = await text.getAttribute("data-item");
   assert.ok(textId);
   await paper.locator('[data-quick-for="'+textId+'"]').click();
-  await menu.getByRole("button",{name:"Zu Beginn verdecken",exact:true}).click();
+  await menu.getByRole("button",{name:"Verdecken",exact:true}).click();
   assert.equal(await page.locator(".studio.live .inspector").count(),0);
   assert.equal(await page.locator(".live-insert-panel").count(),0);
   const eye = paper.locator('[data-concealed="'+textId+'"]');
@@ -179,7 +183,7 @@ export async function liveInteractionChecks(page) {
   assert.ok(await object.evaluate(el=>el.classList.contains("selected")));
   assert.ok(await textObject.evaluate(el=>el.classList.contains("selected")));
   await quick.click();
-  await menu.getByRole("button",{name:"Zu Beginn verdecken",exact:true}).click();
+  await menu.getByRole("button",{name:"Verdecken",exact:true}).click();
   assert.equal(await page.locator(".studio.live .inspector").count(),0);
   assert.equal(await page.locator(".live-insert-panel").count(),0);
   const groupEye = paper.getByRole("button",{name:"Gruppe aufdecken",exact:true});

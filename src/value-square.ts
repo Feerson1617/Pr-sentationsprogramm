@@ -84,7 +84,7 @@ export function applyValueAction(doc:Doc,id:string,action:ValueAction){
   if(JSON.stringify(next)===JSON.stringify(board.valueSquare))return;
   board.valueSquare=next;
   if(action.type==="add")for(const legend of all.filter(it=>it.kind==="valueLegend"&&it.valueSource===id&&!it.locked)){
-    const row=Math.min(40,Math.max(22,legend.w/8));
+    const row=Math.min(48,Math.max(28,legend.w/5.6));
     const height=Math.min(doc.height*.9,Math.max(legend.h,row*(next.positions.length+1.6)));
     if(height>legend.h){
       legend.h=height;

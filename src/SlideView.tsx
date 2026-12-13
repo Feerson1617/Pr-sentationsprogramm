@@ -424,13 +424,17 @@ export function SlideSurface({
     start: { x: number; y: number };
     started: boolean;
   } | null>(null);
+  const [axisRequest,requestAxis]=useState<{board:string;id:number;axis:"x"|"y"}>();
   const relationDrag=useRef<{id:string;pointer:number;x:number;y:number;start:{x:number;y:number};moved:boolean}|null>(null);
   const [relationPreview,setRelationPreview]=useState<{from:{x:number;y:number};to:{x:number;y:number};target?:string}|null>(null);
   const relationSkip=useRef(0);
   useEffect(()=>{relationDrag.current=null;setRelationPreview(null);},[slide.id,boardInput?.tool,!!edit]);
+  // React may batch a continuous move behind a discrete pointer-up. Retain the
+  // actual projection, including its snap decision, independently of paint.
+  const projected = useRef<{x:number;y:number;changes:Changes}|null>(null);
   const [preview, setPreview] = useState<Changes>(new Map());
   const [guides, setGuides] = useState<Guides>({});
-  const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number } | null>(
+  const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number; start: {x:number;y:number} } | null>(
     null,
   );
   const turning = useRef<{
@@ -439,6 +443,7 @@ export function SlideSurface({
     cx: number;
     cy: number;
     angle: number;
+    start: {x:number;y:number};
   } | null>(null);
   const items = stackItems(doc, slide);
   const draftItems = items.map((it) =>
@@ -457,7 +462,7 @@ export function SlideSurface({
     coverBatches(items.filter(sourceVisible), revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
   );
   const picked = items.filter((it) => edit?.selected.includes(it.id));
-  const frame = canTransformSelection(picked, revealed, step)
+  const frame = !picked.some(i=>suppressedData.has(i.id)) && canTransformSelection(picked, revealed, step)
     ? selectionFrame(picked.map((it) => drawn.get(it.id)!))
     : null;
   const [marquee, setMarquee] = useState<{
@@ -556,6 +561,7 @@ export function SlideSurface({
       excludesTouchMenu(e.target as Element);
   }
   function cancel() {
+    projected.current = null;
     endpoint.current = null;
     turning.current = null;
     drag.current = null;
@@ -563,8 +569,9 @@ export function SlideSurface({
     setGuides({});
     setMarquee(null);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     cancel();
+    requestAxis(undefined);
     const blur = () => cancel();
     window.addEventListener("blur", blur);
     document.addEventListener("visibilitychange", blur);
@@ -596,7 +603,7 @@ export function SlideSurface({
       : items.filter(
           (i) => i.id === it.id || (!!it.group && i.group === it.group),
         );
-    if (multi || parts.some((i) => i.locked || i.id === applications?.max) ||
+    if (multi || parts.some((i) => i.locked || suppressedData.has(i.id) || i.id === applications?.max) ||
         (revealed !== undefined && !canTransformSelection(parts, revealed, step)))
       return;
     if (grip) {
@@ -604,22 +611,23 @@ export function SlideSurface({
       (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     }
     e.currentTarget.setPointerCapture(e.pointerId);
-    drag.current = { parts, grip, pointer: e.pointerId, start: point(e), started: false };
+    drag.current = { parts, grip, pointer: e.pointerId, start: {x:e.clientX,y:e.clientY}, started: false };
   }
   function calculate(e: React.PointerEvent) {
     const gesture = drag.current;
     if (!gesture || gesture.pointer !== e.pointerId || !board.current) return;
-    const { parts, grip, start } = gesture,
-      p = point(e),
-      delta = { x: p.x - start.x, y: p.y - start.y };
-    const scale = board.current.getBoundingClientRect().width / doc.width;
-    // Touch panels sometimes report a mouse pointer. Ignore a tiny live-mode
-    // wobble instead of moving a selected object or adding an undo entry.
+    const { parts, grip, start } = gesture;
+    const rect = board.current.getBoundingClientRect();
+    const scale = rect.width / doc.width;
+    if (!scale || !rect.height) return;
+    // A selected object may change the sidebar or the surface's scroll offset.
+    // Only physical pointer travel counts, never layout motion underneath it.
+    const dx=e.clientX-start.x, dy=e.clientY-start.y;
     if (!gesture.started) {
-      const threshold = quickControls ? (e.pointerType === "mouse" ? 3 : 6) : 0;
-      if (Math.hypot(delta.x, delta.y) * scale <= threshold) return;
+      if (Math.hypot(dx, dy) <= (e.pointerType === "touch" ? 6 : 3)) return;
       gesture.started = true;
     }
+    const delta = {x:dx/scale,y:dy*doc.height/rect.height};
     const snap =
       edit?.snap && !e.altKey && Math.hypot(delta.x, delta.y) * scale > 3;
     const ids = new Set(parts.map((i) => i.id));
@@ -714,61 +722,38 @@ export function SlideSurface({
     );
     return { changes, guides };
   }
-  function motion(e: React.PointerEvent) {
+  function projection(e: React.PointerEvent): {changes: Changes; guides: Guides} | undefined {
+    const handle = turning.current ?? endpoint.current;
+    if (handle && !projected.current && Math.hypot(e.clientX-handle.start.x,e.clientY-handle.start.y) <=
+      (e.pointerType === "touch" ? 6 : 3)) return;
     if (turning.current?.pointer === e.pointerId) {
-      const t = turning.current,
-        p = point(e),
-        angle = Math.atan2(p.y - t.cy, p.x - t.cx);
-      setPreview(
-        rotateSelection(
-          t.parts,
-          ((angle - t.angle) * 180) / Math.PI,
-          !!edit?.snap && !e.altKey,
-        ).changes,
-      );
-      return;
+      const t = turning.current, p = point(e);
+      const angle = Math.atan2(p.y - t.cy, p.x - t.cx);
+      const rotation=rotateSelection(t.parts, ((angle-t.angle)*180)/Math.PI,
+        !!edit?.snap && !e.altKey);
+      return {changes: Math.abs(rotation.delta)>1e-6?rotation.changes:new Map(), guides:{}};
     }
     if (endpoint.current?.pointer === e.pointerId) {
       const { item, n } = endpoint.current;
-      setPreview(
-        new Map([[item.id, dragEnd(item, n, point(e), items.filter(visible))]]),
-      );
-      return;
+      return {changes: new Map([[item.id, dragEnd(item,n,point(e),items.filter(visible))]]),guides:{}};
     }
+    return calculate(e);
+  }
+  function motion(e: React.PointerEvent) {
     if (marquee) {
       if (marquee.pointer !== e.pointerId) return;
       const p = point(e);
       setMarquee({ ...marquee, endX: p.x, endY: p.y });
       return;
     }
-    const next = calculate(e);
+    const next = projection(e);
     if (next) {
+      projected.current = {x:e.clientX,y:e.clientY,changes:next.changes};
       setPreview(next.changes);
       setGuides(next.guides);
     }
   }
   function finish(e: React.PointerEvent) {
-    if (turning.current?.pointer === e.pointerId) {
-      const t = turning.current,
-        p = point(e),
-        angle = Math.atan2(p.y - t.cy, p.x - t.cx),
-        next = rotateSelection(
-          t.parts,
-          ((angle - t.angle) * 180) / Math.PI,
-          !!edit?.snap && !e.altKey,
-        );
-      if (Math.abs(next.delta) > 1e-6) edit?.transform(next.changes);
-      cancel();
-      return;
-    }
-    if (endpoint.current?.pointer === e.pointerId) {
-      const { item, n } = endpoint.current;
-      edit?.transform(
-        new Map([[item.id, dragEnd(item, n, point(e), items.filter(visible))]]),
-      );
-      cancel();
-      return;
-    }
     if (rect && marquee && edit) {
       if (marquee.pointer !== e.pointerId) return;
       if (rect.w + rect.h > 2)
@@ -784,20 +769,24 @@ export function SlideSurface({
       setMarquee(null);
     }
 
-    if (drag.current?.pointer !== e.pointerId) return;
-    const parts = drag.current.parts,
-      next = calculate(e);
-    if (
-      next &&
-      parts.some((it) =>
-        Object.entries(next.changes.get(it.id) ?? {}).some(
-          ([k, v]) =>
-            typeof v === "number" &&
-            Math.abs(v - Number(it[k as keyof Item])) > 1e-7,
-        ),
-      )
-    )
-      edit?.transform(next.changes);
+    if (!ownsPointer(e.pointerId) || marquee) return;
+    const last=projected.current;
+    // Releasing Alt, changing zoom or refreshing the view at rest must never
+    // cause a second snap. A genuinely different release point still counts.
+    const changes=last && Math.hypot(last.x-e.clientX,last.y-e.clientY)<0.5
+      ?last.changes:projection(e)?.changes;
+    const parts=drag.current?.parts??turning.current?.parts??(endpoint.current?[endpoint.current.item]:[]);
+    if(changes && parts.some(it=>{
+      const patch=changes.get(it.id);
+      if(!patch)return false;
+      const after=resolveLine({...it,...patch},byId);
+      return (["x","y","w","h","rotation"] as const).some(k=>Math.abs(it[k]-after[k])>1e-7)
+        || (endpoint.current && JSON.stringify(it.connection)!==JSON.stringify(after.connection));
+    })) {
+      edit?.transform(changes);
+      // Ignore only the synthetic click following this drag.
+      suppressed.current=performance.now()+30;
+    }
     cancel();
   }
   return (
@@ -1050,9 +1039,9 @@ export function SlideSurface({
                     }}
                   />
                 ) : it.kind==="valueSquare"&&it.valueSquare?(
-                  <ValueSquareWidget key={doc.id+":"+slide.id+":"+applications?.session+":"+it.id} it={it} controls={visible(it)&&!boardInput?valueControls:undefined}/>
+                  <ValueSquareWidget requested={axisRequest?.board===it.id?axisRequest:undefined} key={doc.id+":"+slide.id+":"+applications?.session+":"+it.id} it={it} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ):it.kind==="valueLegend"?(
-                  <ValueLegendWidget key={doc.id+":"+slide.id+":"+it.id} it={it} board={valueSource(doc,it)} controls={visible(it)&&!boardInput?valueControls:undefined}/>
+                  <ValueLegendWidget requestAxis={it.valueSource && items.some(obj=>obj.id===it.valueSource&&visible(obj)) ? requestAxis : undefined} key={doc.id+":"+slide.id+":"+it.id} it={it} board={valueSource(doc,it)} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ) : it.kind === "chart" ? (
                   <ChartArt it={it} palette={doc.design?.palette} />
                 ) : it.kind === "table" ? (
@@ -1104,7 +1093,7 @@ export function SlideSurface({
                     viewport={it.proportional ? it.appViewport : undefined}
                     refData={it.app}
                     phasePlan={it.phasePlan}
-                    interactive={!!applications}
+                    interactive={!!applications && (visible(it) || (offSlide && !it.hidden && !concealed(it)))}
                     generation={applications?.generation[it.id] ?? 0}
                   />
                 ) : it.kind === "ink" && it.ink ? (
@@ -1213,8 +1202,8 @@ export function SlideSurface({
           onPointerCancel={e=>{if(relationDrag.current?.pointer===e.pointerId){relationDrag.current=null;relationSkip.current=performance.now()+800;setRelationPreview(null);}}} onLostPointerCapture={e=>{if(relationDrag.current?.pointer===e.pointerId){relationDrag.current=null;relationSkip.current=performance.now()+800;setRelationPreview(null);}}} onDoubleClick={e=>e.stopPropagation()}
           onClick={e=>{e.stopPropagation();if(e.detail!==0&&performance.now()<relationSkip.current)return;extendRelationNode(obj.id);}}><Plus aria-hidden/></button>;
       })}
-      {quickControls && edit && menus && !boardInput &&
-        paint.filter(visible).map((obj) => {
+      {edit && menus && !boardInput && !applications?.max &&
+        paint.filter(obj=>visible(obj) && ((quickControls && obj.kind!=="ink") || edit.selected[0]===obj.id)).map((obj) => {
           const it = drawn.get(obj.id)!;
           const box = outerBox(it);
           const inset = (n: number) =>
@@ -1222,13 +1211,25 @@ export function SlideSurface({
             "px - 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))";
           let quickLeft=inset(box.x+box.w),quickTop=inset(box.y+box.h);
           if(isLine(it))quickTop="clamp(calc(22 * var(--screen-pixel,1px)), calc("+ (box.y + box.h) +"px + 24 * var(--screen-pixel,1px)), calc(100% - 22 * var(--screen-pixel,1px)))";
-          if(it.kind==="valueLegend"){
-            // Keep the shared object menu clear of the scrollable group actions.
-            const gap=(valueControls?.large?25:23)/Math.max(.05,valueControls?.screenScale??1);
-            if(box.y+box.h+gap*2<=doc.height)quickTop=box.y+box.h+gap+"px";
-            else if(box.y>=gap*2)quickTop=box.y-gap+"px";
-            else if(box.x+box.w+gap*2<=doc.width)quickLeft=box.x+box.w+gap+"px";
-            else if(box.x>=gap*2)quickLeft=box.x-gap+"px";
+          // Keep the entire hit area outside interactive content. Reserve
+          // extra room for the eight handles and for table insertion points.
+          const k=Math.max(.01,valueControls?.screenScale??1);
+          const gap=(it.kind==="table"?68:edit.selected.includes(it.id)?48:27)/k;
+          const pad=24/k;
+          const right=box.x+box.w, bottom=box.y+box.h;
+          if(it.kind==="valueSquare" && (right+gap+pad>doc.width || items.some(other=>other.valueSource===it.id && visible(other) && other.x < right+gap+pad && other.x+other.w > right))) {
+            // Reserve a corner inside the board rather than spilling onto
+            // the neighbouring scrollable legend at narrow window sizes.
+            quickLeft=Math.min(doc.width-pad,Math.max(pad,right-3*pad))+"px";
+            quickTop=Math.min(doc.height-pad,Math.max(pad,bottom-pad))+"px";
+          }
+          else if(right+gap+pad<=doc.width) quickLeft=right+gap+"px";
+          else if(bottom+gap+pad<=doc.height)quickTop=bottom+gap+"px";
+          else if(box.x>=gap+pad)quickLeft=box.x-gap+"px";
+          else if(box.y>=gap+pad)quickTop=box.y-gap+"px";
+          else if(it.app || it.kind==="camera" || it.kind==="valueSquare" || it.kind==="valueLegend"){
+            quickTop=Math.max(pad,box.y+pad)+"px";
+            quickLeft=(it.kind==="valueSquare" || it.kind==="valueLegend" ? right-3*pad : box.x+4*pad)+"px";
           }
           return (
             <button
@@ -1298,6 +1299,7 @@ export function SlideSurface({
                     cy = f.y + f.h / 2,
                     p = point(e);
                   turning.current = {
+                    start: {x:e.clientX,y:e.clientY},
                     pointer: e.pointerId,
                     parts: picked,
                     cx,
@@ -1347,6 +1349,7 @@ export function SlideSurface({
                     e.preventDefault();
                     e.currentTarget.setPointerCapture(e.pointerId);
                     endpoint.current = {
+                      start: {x:e.clientX,y:e.clientY},
                       item: picked[0],
                       n: n as 0 | 1,
                       pointer: e.pointerId,

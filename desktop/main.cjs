@@ -67,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
         backgroundThrottling: false,
       },
     });
+    require("./app-taps.cjs").installAppTaps(main.webContents);
     main.webContents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     main.webContents.setWindowOpenHandler(({ url }) =>
       url === "about:blank"

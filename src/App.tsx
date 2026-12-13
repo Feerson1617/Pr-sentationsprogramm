@@ -58,7 +58,7 @@ import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
 import {widgetScope,widgetScopes} from "./widget-scope";
 import {isLine} from "./connectors";
-import {EyeOff} from "lucide-react";
+import { ActionRing, type Shortcut } from "./ActionRing";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
 import { Pencil, MonitorOff } from "lucide-react";
@@ -546,6 +546,16 @@ export function App({ initial }: { initial: Workspace }) {
       quick: !!quickId,
     });
   }
+  const ringSelection=st.stack.filter(obj=>selected.includes(obj.id));
+  const ringAllowed=context?.quick && it && selected.includes(context.hits[0]) &&
+    ringSelection.every(obj=>!obj.locked && !obj.hidden && (!liveMode ||
+      (shownAt(obj,step)&&!concealed(obj,new Set(st.uncovered))&&
+        !hiddenDataSources(doc,s,new Set(st.uncovered),step).has(obj.id))));
+  useLayoutEffect(()=>{
+    if(context?.quick && (!selected.includes(context.hits[0]) || blackout || maxApp || boardTool!=="select"))
+      setContext(null);
+  },[context,selected,blackout,maxApp,boardTool]);
+  useLayoutEffect(()=>setContext(null),[doc.id,s.id,step,liveMode]);
   function closeObjectContext() {
     setContext(null);
     area.current
@@ -1661,7 +1671,7 @@ export function App({ initial }: { initial: Workspace }) {
   const [measurementId,setMeasurementId]=useState<string|null>(null);
   const suppressedLive=liveMode?hiddenDataSources(doc,s,new Set(st.uncovered),step):new Set<string>();
   const visibleLiveItem=(id:string|null)=>liveMode&&id?st.stack.find(obj=>obj.id===id&&!obj.locked&&shownAt(obj,step)&&!concealed(obj,new Set(st.uncovered))&&!suppressedLive.has(obj.id)):undefined;
-  const timerSettings=visibleLiveItem(timerSettingsId),measurementItem=visibleLiveItem(measurementId);
+  const timerSettings=liveMode?visibleLiveItem(timerSettingsId):st.stack.find(obj=>obj.id===timerSettingsId&&!obj.locked),measurementItem=visibleLiveItem(measurementId);
   function rawTarget(obj:Item|undefined){
     const sourceId=obj?.chart?.source?.table;if(!sourceId)return undefined;
     const all=doc.slides.flatMap(sl=>sl.items);const source=all.find(i=>i.id===sourceId);
@@ -1684,6 +1694,26 @@ export function App({ initial }: { initial: Workspace }) {
     });
     if(patch.sound)st.prepareTimerSound();
     setTimerSettingsId(null);
+  }
+  function shortcut(obj:Item):Shortcut|undefined{
+    if(selected.length!==1)return;
+    const run=(fn:()=>void)=>()=>{setContext(null);fn();};
+    if(obj.kind==="timer")return {icon:Timer,label:"Timer",title:"Timer einstellen",run:run(()=>setTimerSettingsId(obj.id))};
+    if(isLine(obj))return {icon:Type,label:"Beschriften",title:"Pfeilbeschriftung bearbeiten",run:run(()=>{labelSeed.current=false;st.setEditing(obj.id);})};
+    if(obj.kind==="image")return {icon:ImageIcon,label:"Ausschnitt",title:"Ausschnitt / Text erkennen",run:run(()=>void clipSelected())};
+    if(obj.kind==="camera"&&stills.has(obj.id))return {icon:Camera,label:"Vergleichen",title:"Standbild vergleichen",run:run(()=>void compareCamera(obj.id))};
+    if(obj.kind==="table"&&obj.table&&!obj.statisticsSource)return {icon:Table2,label:"Auswerten",title:"Messwerte auswerten",run:run(()=>openStatistics(obj))};
+    if(obj.chart){
+      if(liveMode&&!obj.chart.sourceMissing)return {icon:ChartLine,label:"Messwert",title:"Messwert hinzufügen",run:run(()=>openMeasurements(obj.id))};
+      return {icon:ChartLine,label:"Diagramm",title:"Diagramm bearbeiten",run:run(()=>setPanel({id:obj.id}))};
+    }
+    if(obj.kind==="app"||obj.kind==="video")return {icon:Maximize2,label:"Maximieren",run:run(()=>setMaxApp(obj.id))};
+    if(obj.valueSquare?.positions.length){
+      const on=obj.valueSquare.positions.every(v=>v.hatch);
+      return {icon:Square,label:on?"Ohne Muster":"Schraffur",title:"Schraffierung aller Gruppen umschalten",
+        run:run(()=>updateValues(obj.id,{type:"allHatch",value:!on}))};
+    }
+    if(canStartRelation(obj,st.stack))return {icon:ArrowRight,label:"Verbinden",title:"Mit bestehender Karte verbinden",run:run(()=>void connectExisting(obj.id))};
   }
   function addLiveMeasurement(id:string,input:Measurement){
     let result:string[]|undefined;
@@ -3052,57 +3082,17 @@ export function App({ initial }: { initial: Workspace }) {
             onClick={() => setBlackout(false)}
           />
         )}
-        {context && (
-          <ContextMenu
-            x={context.x}
-            y={context.y}
-            close={() => setContext(null)}
-            quick={context.quick && !!it}
-          >
-            {context.quick && it ? (
-              <>
-                {selected.length===1&&it.kind==="timer"?(
-                  <button className="quick-props" disabled={it.locked} onClick={()=>{setTimerSettingsId(it.id);setContext(null);}}>
-                    <Timer aria-hidden/>Timer einstellen
-                  </button>
-                ):selected.length===1&&isLine(it)&&!it.locked?(
-                  <button className="quick-props" onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}><Type aria-hidden/>Pfeilbeschriftung bearbeiten</button>
-                ):selected.length===1&&it.kind==="camera"&&stills.has(it.id)?(
-                  <button className="quick-props" onClick={()=>void compareCamera(it.id)}><Camera aria-hidden/>Standbild vergleichen</button>
-                ):selected.length===1&&it.kind==="image"?(
-                  <button className="quick-props" onClick={()=>void clipSelected()}><ImageIcon aria-hidden/>Ausschnitt / Text erkennen</button>
-                ):selected.length===1&&it.kind==="table"&&it.table&&!it.statisticsSource?(
-                  <button className="quick-props" onClick={()=>openStatistics(it)}><Table2 aria-hidden/>Messwerte auswerten</button>
-                ):selected.length===1&&it.chart?(
-                  <button className="quick-props" disabled={it.locked} onClick={()=>openMeasurements(it.id)}>
-                    <ChartLine aria-hidden/>Messwert hinzufügen
-                  </button>
-                ):(
-                  <button className="quick-props" disabled={st.stack.some(obj=>selected.includes(obj.id)&&obj.locked)}
-                    onClick={()=>{st.patch({cover:true});setContext(null);}}>
-                    <EyeOff aria-hidden/>{it.cover?"Erneut verdecken":"Zu Beginn verdecken"}
-                  </button>
-                )}
-                <button className="quick-copy" onClick={() => contextAction("duplicate")}>
-                  <Copy aria-hidden />
-                  Duplizieren
-                </button>
-                <button className="quick-more" onClick={() => setContext((c) => c && { ...c, quick: false })}>
-                  <MoreHorizontal aria-hidden />
-                  Mehr
-                </button>
-                <button className="quick-lock" onClick={() => contextAction("lock")}>
-                  <Check aria-hidden />
-                  {it.locked ? "Entsperren" : "Fixieren"}
-                </button>
-                <button className="quick-delete"
-                  disabled={st.stack.some((obj) => selected.includes(obj.id) && obj.locked)}
-                  onClick={() => contextAction("delete")}>
-                  <Trash2 aria-hidden />
-                  Löschen
-                </button>
-              </>
-            ) : context.type === "slide" ? (
+        {context && (ringAllowed && it ?
+          <ActionRing key={context.hits[0]} x={context.x} y={context.y} live={liveMode}
+            selection={ringSelection} action={contextAction} close={closeObjectContext}
+            patch={patch=>{st.patch(patch);if(patch.cover&&liveMode)st.clear();closeObjectContext();}}
+            more={()=>setContext(c=>c&&{...c,quick:false})} special={shortcut(it)}
+            secondary={selected.length===1 && it.kind==="app" ?
+              {icon:Play,label:"Neustart",title:"Neu starten · Freigaben widerrufen",run:()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));closeObjectContext();}} :
+              selected.length===1 && it.chart && liveMode && rawTarget(it) ?
+              {icon:Table2,label:"Rohdaten",run:()=>{setContext(null);openRaw(it);}}:undefined}/>
+          : <ContextMenu x={context.x} y={context.y} close={()=>setContext(null)}>
+            {context.type === "slide" ? (
               slideMenu
             ) : (
               <>
@@ -3393,7 +3383,7 @@ export function App({ initial }: { initial: Workspace }) {
                       Duplizieren
                     </button>
                     <button
-                      disabled={it.locked}
+                      disabled={ringSelection.some(obj=>obj.locked)}
                       onClick={() => contextAction("delete")}
                     >
                       Löschen
