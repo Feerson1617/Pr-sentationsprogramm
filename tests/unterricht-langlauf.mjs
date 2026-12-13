@@ -135,13 +135,11 @@ const key = async (name, f) => {
 };
 async function mem(phase) {
   const list = await app.evaluate(({ app }) =>
-    app
-      .getAppMetrics()
-      .map((m) => ({
-        type: m.type,
-        rss: m.memory.workingSetSize / 1024,
-        cpu: m.cpu.percentCPUUsage,
-      })),
+    app.getAppMetrics().map((m) => ({
+      type: m.type,
+      rss: m.memory.workingSetSize / 1024,
+      cpu: m.cpu.percentCPUUsage,
+    })),
   );
   results.memory.push({
     t: t(),
@@ -212,20 +210,66 @@ async function sourcePress(loc, touch = false) {
     await owner.dispose();
     f = f.parentFrame();
   }
-  await handle.dispose();
-  if (!touch) await p.mouse.click(pt.x, pt.y);
-  else {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ ...pt, id: 1 }],
+  if (!touch) {
+    await p.mouse.click(pt.x, pt.y);
+  } else {
+    // Let Chromium route a complete contact through the compositor. Raw CDP
+    // touch events can be transformed twice in a cross-process child frame.
+    await handle.evaluate((el) => {
+      const w = el.ownerDocument.defaultView;
+      const events = (w.tapProof = []);
+      for (const type of ["pointerdown", "pointerup", "click"])
+        w.addEventListener(
+          type,
+          (e) =>
+            events.push({
+              type,
+              correct: el.contains(e.target),
+              trusted: e.isTrusted,
+              pointer: e.pointerType,
+              x: e.screenX,
+              y: e.screenY,
+            }),
+          {
+            capture: true,
+            once: type !== "click",
+            signal: (w.tapAbort ??= new w.AbortController()).signal,
+          },
+        );
     });
-    await wait(60);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
+    const origin = await p.evaluate(() => ({
+      x: window.screenX,
+      y: window.screenY,
+    }));
+    await cdp.send("Input.synthesizeTapGesture", {
+      ...pt,
+      duration: 55,
+      gestureSourceType: "touch",
     });
     await wait(180);
+    const events = await handle.evaluate((el) => {
+      const w = el.ownerDocument.defaultView;
+      w.tapAbort.abort();
+      delete w.tapAbort;
+      return w.tapProof;
+    });
+    (results.taps ??= []).push({ pt, origin, events });
+    assert.deepEqual(
+      events.map((e) => e.type),
+      ["pointerdown", "pointerup", "click"],
+    );
+    for (const e of events) {
+      assert.ok(
+        e.correct && e.trusted && e.pointer === "touch",
+        JSON.stringify(e),
+      );
+      assert.ok(
+        Math.hypot(e.x - origin.x - pt.x, e.y - origin.y - pt.y) < 2,
+        "Touch-Koordinaten " + JSON.stringify({ pt, origin, e }),
+      );
+    }
   }
+  await handle.dispose();
 }
 async function intro(round) {
   const frame = p.frameLocator("iframe[title='Testsequenz']");
