@@ -2009,3 +2009,4 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .value-legend-rows{scroll-padding-block:3px}
 .value-legend .value-legend-row{scroll-margin-block:2px}
 .value-legend .value-legend-dot,.value-legend .value-legend-more{touch-action:pan-y}
+.slide-surface[data-geometry-gesture] iframe { pointer-events:none; }

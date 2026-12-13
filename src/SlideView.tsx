@@ -560,7 +560,14 @@ export function SlideSurface({
       e.nativeEvent.pointerType === "touch" &&
       excludesTouchMenu(e.target as Element);
   }
+  function capture(e: React.PointerEvent) {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    // A guest frame may receive mouse-up despite Chromium pointer capture,
+    // especially when a snap moves the frame beneath a stationary pointer.
+    board.current?.setAttribute("data-geometry-gesture", "");
+  }
   function cancel() {
+    board.current?.removeAttribute("data-geometry-gesture");
     projected.current = null;
     endpoint.current = null;
     turning.current = null;
@@ -610,7 +617,7 @@ export function SlideSurface({
       e.preventDefault();
       (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
+    capture(e);
     drag.current = { parts, grip, pointer: e.pointerId, start: {x:e.clientX,y:e.clientY}, started: false };
   }
   function calculate(e: React.PointerEvent) {
@@ -756,6 +763,7 @@ export function SlideSurface({
   function finish(e: React.PointerEvent) {
     if (rect && marquee && edit) {
       if (marquee.pointer !== e.pointerId) return;
+      board.current?.removeAttribute("data-geometry-gesture");
       if (rect.w + rect.h > 2)
         edit.selectMany(
           items
@@ -846,7 +854,7 @@ export function SlideSurface({
         const add = e.shiftKey || e.ctrlKey || e.metaKey;
         if (!add) edit.clear();
         const pt = point(e);
-        e.currentTarget.setPointerCapture(e.pointerId);
+        capture(e);
         setMarquee({ ...pt, endX: pt.x, endY: pt.y, add, pointer: e.pointerId });
       }}
       onClickCapture={(e) => {
@@ -1293,7 +1301,7 @@ export function SlideSurface({
                   e.stopPropagation();
                   e.preventDefault();
                   e.currentTarget.focus({ preventScroll: true });
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  capture(e);
                   const f = selectionFrame(picked),
                     cx = f.x + f.w / 2,
                     cy = f.y + f.h / 2,
@@ -1347,7 +1355,7 @@ export function SlideSurface({
                     if (!canStart(e)) return;
                     e.stopPropagation();
                     e.preventDefault();
-                    e.currentTarget.setPointerCapture(e.pointerId);
+                    capture(e);
                     endpoint.current = {
                       start: {x:e.clientX,y:e.clientY},
                       item: picked[0],
