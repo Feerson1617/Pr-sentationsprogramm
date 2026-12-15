@@ -122,19 +122,24 @@ function detailProbe() {
   const w = (c.width = 320),
     h = (c.height = 180);
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  let previous: Uint8ClampedArray | undefined;
   return (source: HTMLCanvasElement) => {
     ctx.drawImage(source, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data;
-    let score = 0,
-      difference = 0,
-      count = 0;
+    const blocks = new Float32Array(16 * 9);
+    let edges = 0;
+    let count = 0;
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
-        // Ignore a central pause glyph. Cap isolated edges.
-        if (x > 118 && x < 202 && y > 48 && y < 132) continue;
+        const col = Math.floor(x / 20),
+          row = Math.floor(y / 20);
+        // Ignore the central pause overlay, including its animation.
+        if (col >= 6 && col <= 9 && row >= 2 && row <= 6) continue;
         const i = 4 * (y * w + x) + 1;
-        score += Math.min(
+        const n =
+          (col === 0 || col === 15 ? 19 : 20) *
+          (row === 0 || row === 8 ? 19 : 20);
+        blocks[row * 16 + col] += data[i] / n;
+        edges += Math.min(
           96,
           Math.abs(
             4 * data[i] -
@@ -144,14 +149,42 @@ function detailProbe() {
               data[i + 4 * w],
           ),
         );
-        if (previous) difference += Math.abs(data[i] - previous[i]);
         count++;
       }
     }
-    previous = data;
-    return { score: score / count, change: difference / count };
+    return { score: edges / count, blocks };
   };
 }
+
+type Probe = ReturnType<ReturnType<typeof detailProbe>>;
+
+// Exposure changes and blur retain the large-scale layout of a page.
+// Compare centred block averages so animated brightness cannot age out a reserve.
+function sameScene(a: Probe, b: Probe) {
+  let x = 0,
+    y = 0,
+    xx = 0,
+    yy = 0,
+    xy = 0,
+    n = 0;
+  for (let i = 0; i < a.blocks.length; i++) {
+    const col = i % 16;
+    if (col >= 6 && col <= 9 && i >= 32 && i < 112) continue;
+    const u = a.blocks[i],
+      v = b.blocks[i];
+    x += u;
+    y += v;
+    xx += u * u;
+    yy += v * v;
+    xy += u * v;
+    n++;
+  }
+  const oldVariance = xx - (x * x) / n,
+    variance = yy - (y * y) / n;
+  if (variance < n * 0.8 || oldVariance < n * 0.8) return false;
+  return xy - (x * y) / n > 0.58 * Math.sqrt(oldVariance * variance);
+}
+
 export function frameHistory(
   v: HTMLVideoElement,
   track: MediaStreamTrack,
@@ -163,8 +196,9 @@ export function frameHistory(
     time = -1,
     last = performance.now(),
     held = false;
+  let reliable: Probe | undefined;
   let soft = 0,
-    changing = 0,
+    newScene = 0,
     muted = track.muted;
   function show(hold: boolean) {
     if (hold === held || (hold && !best)) return;
@@ -172,7 +206,10 @@ export function frameHistory(
     onHold(hold ? best! : null);
   }
   function sample() {
-    if (muted || track.muted || track.readyState === "ended") return;
+    if (muted || track.muted || track.readyState === "ended" || v.paused) {
+      show(true);
+      return;
+    }
     const now = performance.now();
     if (v.currentTime === time || !v.videoWidth || v.readyState < 2) {
       if (now - last > 650) show(true);
@@ -182,24 +219,23 @@ export function frameHistory(
     if (!candidate) return;
     time = v.currentTime;
     last = now;
-    const { score, change } = probe(candidate);
-    // Compare against a recent sharp observation, never against a sequence
-    // of progressively softer rejected samples. Changing scenes can establish
-    // a new baseline. A repeated replacement frame never expires the reserve.
-    if (
-      best &&
-      (score < reference * 0.48 || (soft && score < reference * 0.65))
-    ) {
+    const observation = probe(candidate);
+    const { score } = observation;
+    if (reliable && score < reference * (soft ? 0.65 : 0.48)) {
       soft++;
-      changing = change > 0.35 ? changing + 1 : 0;
-      if (changing < 4) {
+      const replacement = sameScene(reliable, observation);
+      newScene = replacement ? 0 : newScene + 1;
+      // A new low-detail page stays visible. Wait for several independent
+      // frames before replacing the high-resolution still used by freeze().
+      if (newScene < 3) {
         spare = candidate;
-        if (soft >= 2 && !changing) show(true);
+        if (replacement && soft >= 2) show(true);
         return;
       }
     }
+    reliable = observation;
     reference = soft ? score : Math.max(score, reference * 0.85);
-    soft = changing = 0;
+    soft = newScene = 0;
     show(false);
     spare = best;
     best = candidate;
