@@ -173,7 +173,7 @@ if (stress) {
     y: 140,
     valueSquare: emptyTriangle(),
   });
-  if (process.argv[4] === "stabil43") document.height = 960;
+  if (process.argv[4].endsWith("43")) document.height = 960;
 }
 syncLines(document);
 
@@ -857,10 +857,14 @@ async function matrix(entry) {
 // Extended native acceptance: compare the pointer path with the preview, the
 // next paint, the countdown tick and the independently reloaded document.
 async function stability() {
+  const mode = process.argv[4];
+  const editor = mode.includes("Editor");
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-  await button("Live präsentieren").click();
-  await p.locator(".live-navigation").waitFor();
-  live = true;
+  if (!editor) {
+    await button("Live präsentieren").click();
+    await p.locator(".live-navigation").waitFor();
+    live = true;
+  }
   const rows = [];
   await p.evaluate(() => {
     window.focusTrace = [];
@@ -875,14 +879,14 @@ async function stability() {
       );
   });
   const surface = p.locator(".paper .slide-surface");
-  const mode = process.argv[4];
-  await app.evaluate(({ BrowserWindow }, small) => {
-    const w = BrowserWindow.getAllWindows()[0];
-    w.setSimpleFullScreen(false);
-    w.setContentSize(...(small ? [1040, 740] : [1320, 800]));
-    w.center();
-    w.focus();
-  }, mode === "stabil43");
+  if (!editor)
+    await app.evaluate(({ BrowserWindow }, small) => {
+      const w = BrowserWindow.getAllWindows()[0];
+      w.setSimpleFullScreen(false);
+      w.setContentSize(...(small ? [1040, 740] : [1320, 800]));
+      w.center();
+      w.focus();
+    }, mode.endsWith("43"));
   await wait(600);
   for (const entry of cases) {
     const { id, n } = entry;
@@ -898,14 +902,24 @@ async function stability() {
             join(out, "Uhr.webm"),
           )
         : null;
-    console.log("Live", n, id, "Maßstab", scale);
+    console.log(editor ? "Editor" : "Live", n, id, "Maßstab", scale);
     for (let i = 0; i < (id === "Uhr" ? 60 : 8); i++) {
       const resize = !!(i % 2),
         finger = i % 8 >= 4,
         sign = i % 4 < 2 ? 1 : -1;
+      if (i % 4 === 0)
+        await cdp.send("Emulation.setTouchEmulationEnabled", {
+          enabled: finger,
+          ...(finger ? { maxTouchPoints: 3 } : {}),
+        });
       const from = resize
         ? await point(p.locator('.paper [data-grip="se"]'))
         : await handle(id);
+      if (resize && ["Form", "Ausschnitt", "Uhr"].includes(id)) {
+        assert.ok(from.w >= 31.9 && from.h >= 31.9, "Trefferfläche");
+        from.x += 12;
+        from.y += 10;
+      }
       const b = await o.boundingBox(),
         s = await surface.boundingBox();
       const seq = i % 8;
@@ -937,16 +951,32 @@ async function stability() {
         await p.mouse.down();
       }
       const paths =
-        i === 0
+        i === 0 || seq === 4
           ? [0.2, 0.35, 0.15, 0.55, 0.8, 0.42, 1]
           : seq === 6
             ? [0.13, 0.25, 0.5, 1]
             : [1];
+      const samples = [];
       for (const u of paths) {
         const at = { x: from.x + dx * u, y: from.y + dy * u };
         if (finger) await touch("Move", at);
         else await p.mouse.move(at.x, at.y);
-        if (paths.length > 4) await wait(22);
+        if (paths.length > 1) {
+          await paint();
+          const current = await o.boundingBox();
+          const sample = [
+            u,
+            current.x - b.x - dx * u,
+            current.y - b.y - dy * u,
+          ];
+          samples.push(sample);
+          near(
+            sample.slice(1),
+            [0, 0],
+            3.5,
+            "Laufende Bewegung " + id + " " + i + " " + u,
+          );
+        }
       }
       await paint();
       if (i < 2)
@@ -971,6 +1001,7 @@ async function stability() {
         finger,
         resize,
         origin,
+        samples,
         dx,
         dy,
         preview: preview?.doc,
@@ -1035,11 +1066,19 @@ async function stability() {
       ids,
     );
     assert.ok(copy, "Kein neues Objekt " + id);
-    const edge = p.locator(".paper .frame-edge.bottom");
-    const r = await edge.boundingBox();
-    assert.ok(r);
-    const x = r.x + r.width * 0.31,
-      y = r.y + r.height * 0.5;
+    // At the slide boundary the live controls can cover part of the frame.
+    const grab = await p.locator(".paper .frame-edge").evaluateAll((edges) => {
+      for (const edge of edges) {
+        const r = edge.getBoundingClientRect();
+        for (const t of [0.31, 0.69]) {
+          const x = r.x + r.width * (r.width > r.height ? t : 0.5);
+          const y = r.y + r.height * (r.width > r.height ? 0.5 : t);
+          if (document.elementFromPoint(x, y) === edge) return { x, y };
+        }
+      }
+    });
+    assert.ok(grab, "Kein sichtbarer Rahmen am neuen Objekt " + id);
+    const { x, y } = grab;
     const before = await target(copy).boundingBox();
     await p.mouse.move(x, y);
     await p.mouse.down();
@@ -1057,6 +1096,7 @@ async function stability() {
     await undo();
     await undo();
     await target(copy).waitFor({ state: "detached" });
+    await o.waitFor();
     await writeFile(join(out, "Messwerte.json"), JSON.stringify(rows));
   }
   assert.deepEqual(results.errors, []);
@@ -1083,7 +1123,7 @@ try {
         BrowserWindow.getAllWindows()[0].setContentSize(
           ...(small ? [1040, 740] : [1320, 800]),
         ),
-      process.argv[4] === "stabil43",
+      process.argv[4].endsWith("43"),
     );
   await prepare();
   if (stress) await stability();
