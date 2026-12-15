@@ -53,7 +53,7 @@ declare global {
       }>;
       init(w: Workspace): Promise<Workspace & { issues: string[] }>;
       preserve(raw: unknown): Promise<void>;
-      save(delta: Delta): Promise<void>;
+      save(delta: Delta): Promise<void | { needLiveDoc: true }>;
       changed(): Promise<boolean>;
       manage(
         action: "open" | "backup" | "salvage" | "restore",

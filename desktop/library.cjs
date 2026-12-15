@@ -461,6 +461,7 @@ class LibraryStore {
       );
     }
     this.liveDocKey = null;
+    this.liveStamp = null;
     this.legacyLiveDoc = null;
     if (session.live && isKey(session.liveDocKey)) {
       try {
@@ -636,7 +637,28 @@ class LibraryStore {
     dated.sort((a, b) => b[0] - a[0]);
     for (const [, f] of dated.slice(12)) await fs.unlink(join(dir, f));
   }
+  async sessionStamp(key) {
+    const st = await fs.lstat(this.liveDocPath(key), { bigint: true }).catch(e => {
+      if (!missing(e)) throw e;
+    });
+    if (!st?.isFile()) return null;
+    return [st.dev, st.ino, st.size, st.ctimeNs, st.mtimeNs].join(":");
+  }
+  async canReuseSession(key) {
+    if (!key) return false;
+    const stamp = await this.sessionStamp(key);
+    if (!stamp) return false;
+    if (stamp === this.liveStamp) return true;
+    const raw = await optional(this.liveDocPath(key));
+    if (!raw || hash(raw) !== key) return false;
+    this.liveStamp = stamp;
+    return true;
+  }
   async save({ changes, active, live, recent, reuseLiveDoc = false }) {
+    // Request a full retry before publishing any part of this delta.
+    if (live && !live.doc && reuseLiveDoc && !this.legacyLiveDoc &&
+        !(await this.canReuseSession(this.liveDocKey)))
+      return { needLiveDoc: true };
     await fs.access(this.root);
     this.recent = { ...this.recent, ...recent };
     const publications = new Map();
@@ -756,7 +778,7 @@ class LibraryStore {
       if (doc) {
         const data = JSON.stringify(doc);
         liveDocKey = hash(data);
-        if (previousKey !== liveDocKey)
+        if (previousKey !== liveDocKey || !(await this.canReuseSession(liveDocKey)))
           await atomic(
             dirname(this.liveDocPath(liveDocKey)),
             liveDocKey + ".json",
@@ -765,9 +787,9 @@ class LibraryStore {
       } else if (reuseLiveDoc && previousKey) liveDocKey = previousKey;
       else throw Error("Dokument für die Sitzung fehlt.");
     }
-    if (!live) this.liveBase = null;
-    else if (!this.liveBase)
-      this.liveBase = {
+    const nextStamp = liveDocKey ? await this.sessionStamp(liveDocKey) : null;
+    if (liveDocKey && !nextStamp) throw Error("Sitzungsdokument fehlt.");
+    const nextBase = !live ? null : this.liveBase ?? {
         id: live.doc.id,
         key: this.bases.get("project:" + live.doc.id)?.key,
         source:
@@ -784,9 +806,9 @@ class LibraryStore {
           : null,
         liveDocKey,
         recent: this.recent,
-        liveBase: this.liveBase?.key,
-        liveSource: this.liveBase?.source,
-        liveReference: this.liveBase?.source && reference(this.liveBase.source),
+        liveBase: nextBase?.key,
+        liveSource: nextBase?.source,
+        liveReference: nextBase?.source && reference(nextBase.source),
         activeReference: this.bases.has("project:" + active)
           ? reference(this.bases.get("project:" + active))
           : undefined,
@@ -799,6 +821,8 @@ class LibraryStore {
         ),
       }),
     );
+    this.liveBase = nextBase;
+    this.liveStamp = nextStamp;
     this.liveDocKey = liveDocKey;
     this.legacyLiveDoc = null;
     if (previousKey && previousKey !== liveDocKey)

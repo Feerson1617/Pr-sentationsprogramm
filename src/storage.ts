@@ -197,13 +197,17 @@ export async function saveWorkspace(w: Workspace) {
     sameDocument && w.live
       ? { index: w.live.index, clocks: w.live.clocks, step: w.live.step }
       : w.live;
-  await native.save({
+  const result = await native.save({
     changes,
     recent,
     active: w.active,
     live,
     reuseLiveDoc: sameDocument,
   });
+  if (result?.needLiveDoc) {
+    const retry = await native.save({changes, recent, active: w.active, live: w.live});
+    if (retry?.needLiveDoc) throw Error("Sitzungsdokument konnte nicht gesichert werden.");
+  }
   previous = w;
 }
 export function download(data: Blob, name: string) {

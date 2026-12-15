@@ -206,3 +206,36 @@ test("Beschädigte lokale Sitzungsdatei blockiert die Projektbibliothek nicht", 
   assert.equal(w.live, null);
   assert.match(w.issues.join(" "), /Sitzung/);
 });
+
+test("Defekte lokale Livekopie fordert vor der Navigation das vollständige Dokument erneut an", async t => {
+  const {root,local,lib,v,save}=await fixture(t);
+  await save();
+  const live={doc:{...v.doc,name:"Tafelbild"},index:0,step:1,clocks:{}};
+  const full={changes:[],active:v.doc.id,live};
+  await lib.save(full);
+  const path=lib.liveDocPath(lib.liveDocKey);
+  const session=await readFile(lib.sessionPath());
+  for(const damage of [()=>writeFile(path,"{"),()=>rm(path)]){
+    await damage();
+    const result=await lib.save({...full,live:{index:0,step:2,clocks:{}},reuseLiveDoc:true});
+    assert.deepEqual(result,{needLiveDoc:true});
+    assert.deepEqual(await readFile(lib.sessionPath()),session);
+    await lib.save(full);
+    const restored=await new LibraryStore(root,local).open();
+    assert.deepEqual(restored.live.doc,live.doc);
+  }
+});
+test("Ein fehlgeschlagener Sitzungsabschluss bewahrt den letzten bestätigten Stand",async t=>{
+  const {root,local,lib,v,save}=await fixture(t);
+  await save();
+  const live={doc:{...v.doc,name:"Unterricht"},index:0,clocks:{}};
+  await lib.save({changes:[],active:v.doc.id,live});
+  const base=lib.liveBase;
+  const normal=lib.sessionPath.bind(lib);
+  await mkdir(join(local,"Sitzungen","Blockiert"));
+  lib.sessionPath=()=>join(local,"Sitzungen","Blockiert");
+  await assert.rejects(lib.save({changes:[],active:v.doc.id,live:null}));
+  lib.sessionPath=normal;
+  assert.deepEqual(lib.liveBase,base);
+  assert.deepEqual((await new LibraryStore(root,local).open()).live.doc,live.doc);
+});
