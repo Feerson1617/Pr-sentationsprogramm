@@ -493,7 +493,7 @@ textarea,
   width: 15px;
   color: var(--muted);
 }
-.toggle input {
+.toggle input[type=checkbox] {
   appearance: none;
   display: block;
   width: 27px;
@@ -503,7 +503,7 @@ textarea,
   border-radius: 10px;
   position: relative;
 }
-.toggle input:after {
+.toggle input[type=checkbox]:after {
   content: "";
   position: absolute;
   top: 3px;
@@ -2105,3 +2105,6 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .board-keyboard .key-header button{width:clamp(34px,10vw,46px)}
 .board-keyboard .key-choices small{font-size:13px;text-align:center}
 .table-cell textarea{text-decoration:inherit}
+.assessment-inks{display:flex;justify-content:space-between;font-size:12px}
+.assessment-inks .toggle{display:grid;gap:3px;justify-items:center}
+.value-options .toggle input[type=range]{width:115px;flex-shrink:0}

@@ -765,7 +765,7 @@ export function Inspector({
                       Diagrammdaten bearbeiten
                     </button>
                   ) : it.kind==="valueSquare"||it.kind==="valueLegend"?(
-                    <p>{it.valueSquare?.triangle?"Im Dreieck einen Schwerpunkt antippen oder verschieben. Die drei Anteile ergeben zusammen 100 %.":it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Positionen und Farben bleiben mit der Methode verbunden."}</p>
+                    <p>{it.valueSquare?.triangle?.assessment?"Pro Gruppe je einen Wert auf den drei Achsen antippen. Punkte zum Ändern ziehen.":it.valueSquare?.triangle?"Im Dreieck einen Schwerpunkt antippen oder verschieben. Die drei Anteile ergeben zusammen 100 %.":it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Positionen und Farben bleiben mit der Methode verbunden."}</p>
                   ) : it.kind === "app" ? (
                     appControls
                   ) : it.wallClock ? (

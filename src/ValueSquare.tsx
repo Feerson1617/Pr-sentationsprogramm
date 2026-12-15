@@ -134,11 +134,20 @@ function GroupOptions({board,group,anchor,close,commit,correct}:{board:Item;grou
     </div>
     <button type="button" aria-expanded={format} onClick={()=>show(!format)}>Beschriftung formatieren</button>
     {format&&<MethodFormat font={cssText(plan.styles?.[key],board.font,Math.min(board.w,board.h)*.025,"#24332b")} patch={patch=>commit({type:"style",key,patch})}/>}
-    {t&&<div>{percentages(group).map((v,i)=><div key={i}>{t.dimensions[i]||"Dimension "+(i+1)} · {v} %</div>)}</div>}
+    {t?.assessment&&(["x","y","z"] as const).map((axis,i)=>{
+      const value=group[axis]!,label=t.dimensions[i]||"Achse "+(i+1);
+      const change=(e:React.SyntheticEvent<HTMLInputElement>)=>{
+        const n=e.currentTarget.valueAsNumber/100;
+        if(n!==value)commit({type:"move",id:group.id,x:group.x,y:group.y,z:group.z,[axis]:n});
+      };
+      return <label className="toggle" key={axis}>{label}<input type="range" aria-label={label+" bewerten"} min={0} max={100} key={value} defaultValue={value*100} onPointerUp={change} onKeyUp={change}/></label>;
+    })}
+    {t&&!t.assessment&&<div>{percentages(group).map((v,i)=><div key={i}>{t.dimensions[i]||"Dimension "+(i+1)} · {v} %</div>)}</div>}
     <div className="value-swatches">{Object.entries(colors).map(([color,label])=><button type="button" key={color} title={label} aria-label={"Farbe "+label} aria-pressed={group.color===color} style={{background:color,color:"#fff"}} onClick={()=>commit({type:"color",id:group.id,color})}>{group.color===color&&<Check/>}</button>)}</div>
     <label className="toggle">Eigene Farbe<input type="color" aria-label="Eigene Gruppenfarbe" value={group.color} onChange={e=>commit({type:"color",id:group.id,color:e.target.value})}/></label>
-    {!t&&<label className="toggle">Schraffierung<input type="checkbox" checked={group.hatch} onChange={e=>commit({type:"hatch",id:group.id,value:e.target.checked})}/></label>}
-    {t&&plan.positions.length<valueLimit&&<button type="button" onClick={()=>{commit({type:"add",x:group.x,y:group.y});close()}}>Gleiche Position hinzufügen</button>}
+    {t?.assessment&&<label className="toggle">Flächenfüllung<input type="checkbox" checked={!!group.fill} onChange={e=>commit({type:"fill",id:group.id,value:e.target.checked})}/></label>}
+    {(!t||t.assessment)&&<label className="toggle">Schraffierung<input type="checkbox" checked={group.hatch} onChange={e=>commit({type:"hatch",id:group.id,value:e.target.checked})}/></label>}
+    {t&&plan.positions.length<valueLimit&&<button type="button" onClick={()=>{commit({type:"add",x:group.x,y:group.y,z:group.z});close()}}>Gleiche Position hinzufügen</button>}
     {!t&&correct&&(["x","y"] as const).map(axis=><button type="button" key={axis} onClick={()=>{correct(axis);close();}}>{axis.toUpperCase()}-Position korrigieren</button>)}
     <button type="button" onClick={()=>{commit({type:"remove",id:group.id});close();}}><Trash2/> Position entfernen</button>
   </Floating>;
@@ -193,7 +202,7 @@ export function ValueSquareWidget({it,controls,requested}:Props&{requested?:Corr
     {interactive&&<MethodFields it={it} plan={plan} commit={commit}/>}
     {interactive&&plan.positions.map(p=><MethodTag key={p.id} it={it} p={p} b={points!.get(p.id)!} size={size} active={active===p.id} commit={commit} open={anchor=>{if(active!==p.id)controls!.select(it.id,p.id);setMenu({id:p.id,anchor})}}/>)}
     {interactive&&plan.triangle&&<TriangleSettings it={it} plan={plan} active={active} size={size} commit={commit}/>}
-    {interactive&&<div className="value-instruction" style={{fontSize:Math.max(8,Math.min(it.w,it.h)*.025)}} role="status">{correction?"Neue Position auf der "+correction.axis.toUpperCase()+"-Achse antippen":pending?.value===0?"Jetzt zweiten Achsenpunkt antippen":pending?"Jetzt "+(pending.axis==="x"?"Y":"X")+"-Achse antippen":plan.positions.length===valueLimit?"Zwölf Gruppen erfasst":plan.triangle?"Schwerpunkt antippen · Punkt verschieben · Anteile zusammen 100 %":"Je einen Punkt auf X- und Y-Achse antippen"}{(pending||correction)&&<button type="button" onPointerDown={stop} onClick={()=>{setPending(undefined);setCorrection(undefined);}}>Abbrechen</button>}</div>}
+    {interactive&&!plan.triangle?.assessment&&<div className="value-instruction" style={{fontSize:Math.max(8,Math.min(it.w,it.h)*.025)}} role="status">{correction?"Neue Position auf der "+correction.axis.toUpperCase()+"-Achse antippen":pending?.value===0?"Jetzt zweiten Achsenpunkt antippen":pending?"Jetzt "+(pending.axis==="x"?"Y":"X")+"-Achse antippen":plan.positions.length===valueLimit?"Zwölf Gruppen erfasst":plan.triangle?"Schwerpunkt antippen · Punkt verschieben · Anteile zusammen 100 %":"Je einen Punkt auf X- und Y-Achse antippen"}{(pending||correction)&&<button type="button" onPointerDown={stop} onClick={()=>{setPending(undefined);setCorrection(undefined);}}>Abbrechen</button>}</div>}
     {interactive&&menu&&group&&<GroupOptions board={it} group={group} anchor={menu.anchor} close={()=>setMenu(null)} commit={commit} correct={axis=>{setPending(undefined);setCorrection({id:group.id,axis});}}/>}
   </div>;
 }
@@ -225,7 +234,7 @@ export function ValueLegendWidget({it,board,controls,requestAxis}:Props&{board?:
   const group=plan?.positions.find(p=>p.id===menu?.id);
   if(!interactive||!board||!plan||!controls)return <ValueLegendArt it={it} plan={plan} active={active}/>;
   return <div className="value-widget value-legend" style={{fontSize:f}}>
-    <div className="value-legend-head" style={{height:row}}><strong>Legende</strong>{!plan.triangle&&<button type="button" className="value-all-hatch" aria-label="Schraffierung aller Gruppen" aria-pressed={count>0&&plan.positions.every(p=>p.hatch)} disabled={!count} title="Schraffierung aller Gruppen ein- oder ausschalten" onPointerDown={stop} onClick={()=>controls.commit(board.id,{type:"allHatch",value:!plan.positions.every(p=>p.hatch)})}>Schraffur</button>}</div>
+    <div className="value-legend-head" style={{height:row}}><strong>Legende</strong>{(!plan.triangle||plan.triangle.assessment)&&<button type="button" className="value-all-hatch" aria-label="Schraffierung aller Gruppen" aria-pressed={count>0&&plan.positions.every(p=>p.hatch)} disabled={!count} title="Schraffierung aller Gruppen ein- oder ausschalten" onPointerDown={stop} onClick={()=>controls.commit(board.id,{type:"allHatch",value:!plan.positions.every(p=>p.hatch)})}>Schraffur</button>}</div>
     {!count&&<span className="value-empty">Noch keine Positionen</span>}
     <div className="value-legend-rows" onPointerDown={stop}>{plan.positions.map(p=><div key={p.id} data-value-legend-row={p.id} className={"value-legend-row"+(active===p.id?" active":"")} style={{"--legend-row":row+"px"} as React.CSSProperties}>
       <button type="button" className="value-legend-dot" title={p.name+" hervorheben"} aria-label={p.name+" hervorheben"} aria-pressed={active===p.id} style={{color:ink(p.color),"--group-color":p.color,fontSize:Math.min(row*.43,it.w*.075,controlWidth*(p.id>9?.49:.62))} as React.CSSProperties} onPointerDown={stop} onClick={()=>controls.select(board.id,p.id)}><span>{p.id}</span></button>

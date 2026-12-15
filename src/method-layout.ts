@@ -20,7 +20,28 @@ export function triangleLayout(w: number, h: number) {
     { x: x - side / 2, y: y + height },
     { x: x + side / 2, y: y + height },
   ];
-  function point(p: ValuePoint) {
+  const center = { x, y: y + (height * 2) / 3 };
+  function axis(i: number, value: number) {
+    const c = corners[i];
+    return { x: x + (c.x - x) * value, y: center.y + (c.y - center.y) * value };
+  }
+  function project(p: ValuePoint, i: number) {
+    const dx = corners[i].x - x,
+      dy = corners[i].y - center.y;
+    return Math.max(
+      0,
+      Math.min(
+        1,
+        ((p.x - x) * dx + (p.y - center.y) * dy) / (dx * dx + dy * dy),
+      ),
+    );
+  }
+  function point(p: ValuePoint & { z?: number }) {
+    if (p.z !== undefined) {
+      const values = [p.x, p.y, p.z],
+        i = values.indexOf(Math.max(...values));
+      return axis(i, values[i]);
+    }
     return { x: x + side * (p.x + p.y / 2 - 0.5), y: y + height * (1 - p.y) };
   }
   function weights(pt: ValuePoint, drag = false): ValuePoint | null {
@@ -60,7 +81,17 @@ export function triangleLayout(w: number, h: number) {
         y: b.y + (apex.y - b.y) * t,
       }));
   }
-  return { height, side, corners, point, weights, parallel };
+  return {
+    height,
+    side,
+    center,
+    axis,
+    project,
+    corners,
+    point,
+    weights,
+    parallel,
+  };
 }
 export function shares(p: ValuePoint) {
   return [p.y, Math.max(0, 1 - p.x - p.y), p.x];
@@ -246,6 +277,11 @@ export function tagBoxes(
       ? t.corners.map((p) => ({ ...p, w: size, h: size }))
       : []),
   ];
+  if (plan.triangle?.assessment) {
+    for (let i = 0; i < 3; i++)
+      for (let n = 0; n < 12; n++)
+        occupied.push({ ...t.axis(i, n / 12), w: size * 0.8, h: size * 0.8 });
+  }
   if (!plan.triangle)
     occupied.push(
       { x: g.cx, y: g.cy, w: g.span * 2 + size, h: size },

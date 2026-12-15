@@ -236,6 +236,12 @@ async function insert(name, fresh) {
     .locator(name === "Wertequadrat" ? "[data-value-board]" : "[data-triangle]")
     .waitFor();
 }
+async function relativeMode() {
+  await tap(btn("Dreieck gestalten", paper()));
+  await p.getByLabel("Relative Anteile (100 %)").check();
+  await p.keyboard.press("Escape");
+  await paper().locator("[data-assessment]").waitFor({ state: "detached" });
+}
 async function live() {
   await btn("Live präsentieren").click();
   await nav().waitFor();
@@ -417,9 +423,11 @@ async function square() {
   await openMethods();
   await shot("Methodenkoffer");
   await insert("Nachhaltigkeitsdreieck", false);
+  await relativeMode();
   const local = paper().locator("[data-triangle]");
   await p.mouse.click(...(await locate(local, 0.5, 0.5)));
   assert.equal(await local.locator("[data-triangle-point]").count(), 1);
+  await p.keyboard.press("Meta+z");
   await p.keyboard.press("Meta+z");
   await p.keyboard.press("Meta+z");
   await local.waitFor({ state: "detached" });
@@ -502,6 +510,7 @@ async function triangle() {
   await svg.waitFor({ state: "detached" });
   await p.keyboard.press("Meta+Shift+z");
   await svg.waitFor();
+  await relativeMode();
   await field("d0").click();
   await press("Umschalt");
   await press("N");
@@ -628,6 +637,135 @@ async function triangle() {
   assert.doesNotMatch(text, /antippen|Hilfslinien|Schraffur/);
   console.log("PASS PDF mit durchsuchbaren Methodenbeschriftungen");
 }
+async function assessment() {
+  await insert("Nachhaltigkeitsdreieck", true);
+  const svg = paper().locator("[data-assessment]");
+  await svg.waitFor();
+  const id = await svg.getAttribute("data-triangle");
+  const axis = async (i, v) =>
+    svg.locator('[data-assessment-axis="' + i + '"]').evaluate((l, v) => {
+      const x = l.x1.baseVal.value,
+        y = l.y1.baseVal.value;
+      const p = new DOMPoint(
+        x + (l.x2.baseVal.value - x) * v,
+        y + (l.y2.baseVal.value - y) * v,
+      ).matrixTransform(l.getScreenCTM());
+      return [p.x, p.y];
+    }, v);
+  const add = async (...values) => {
+    for (const i of [1, 2, 0]) await touch(...(await axis(i, values[i])));
+  };
+  await film("Bewertung");
+  await set("s1", "Einkommen");
+  await set("s0", "Artenvielfalt");
+  await set("s2", "Teilhabe");
+  await touch(...(await axis(2, 0.5)));
+  await btn("Abbrechen", paper()).click();
+  assert.equal(await svg.locator("[data-pending]").count(), 0);
+  await add(0.85, 0.47, 0.74);
+  await configure(1, "Kakao", "Nummer und Name");
+  await tap(btn("Dreieck gestalten", paper()));
+  const m = p.locator(".triangle-options");
+  await m.getByLabel("Farbfelder").uncheck();
+  assert.equal(await svg.locator("[data-field]").count(), 0);
+  await m.getByLabel("Farbfelder").check();
+  await m.getByLabel("Feld oben").fill("#36ae74");
+  await m.getByLabel("Farbintensität").press("ArrowRight");
+  await m.getByLabel("Gruppenlinien").press("ArrowRight");
+  await m.getByLabel("Hilfslinien", { exact: true }).check();
+  await btn("Hilfslinie 2", m).click();
+  assert.equal(await svg.locator("[data-level]").count(), 3);
+  await m.getByLabel("Gestrichelt").uncheck();
+  assert.equal(await svg.locator("[data-level][stroke-dasharray]").count(), 0);
+  await btn("Hilfslinie 2", m).click();
+  await m.getByLabel("Gestrichelt").check();
+  await shot("Ebenen");
+  await p.keyboard.press("Escape");
+  await tap(paper().locator('[data-value-plus="1"]'));
+  const opt = p.locator(".value-options");
+  await opt.getByLabel("Flächenfüllung").check();
+  await opt.getByLabel("Schraffierung").check();
+  await opt.getByLabel("Ökonomie bewerten").press("ArrowRight");
+  await p.keyboard.press("Escape");
+  await add(0.43, 0.88, 0.65);
+  await configure(2, "Kaffee", "Nummer und Name");
+  await add(0.63, 0.6, 0.94);
+  await configure(3, "Bananen", "Nummer und Name");
+  assert.equal(await svg.locator("[data-result]").count(), 3);
+  await shot("Bewertung-Editor");
+  await end();
+  const doc = await read(),
+    board = doc.slides.flatMap((s) => s.items).find((o) => o.id === id);
+  assert.equal(board.valueSquare.triangle.assessment.width, 6);
+  assert.equal(board.valueSquare.triangle.assessment.opacity, 23);
+  assert.equal(board.valueSquare.triangle.assessment.inks[0], "#36ae74");
+  assert.equal(board.valueSquare.positions[0].y, 0.48);
+  assert.equal(board.valueSquare.positions[0].x, 0.85);
+  assert.equal(board.valueSquare.positions[0].z, 0.74);
+  await target(id).locator(".app-grip").click();
+  await p.keyboard.press("Meta+d");
+  const copy = (await read()).slides
+    .flatMap((s) => s.items)
+    .find((o) => o.id !== id && o.valueSquare?.triangle?.assessment);
+  assert.deepEqual(copy.valueSquare, board.valueSquare);
+  await p.keyboard.press("Meta+z");
+  await live();
+  await action("Werkzeuge einblenden");
+  await shot("Bewertung-Live");
+  const [x, y] = await axis(0, 0.85),
+    [, to] = await axis(0, 0.95);
+  await touch(x, y, 0, to - y);
+  const point = svg
+    .locator('[data-triangle-point="1"][data-axis="0"] circle')
+    .first();
+  const b = await point.boundingBox();
+  assert.ok(Math.abs(b.y + b.height / 2 - to) < 2);
+  await action("Rückgängig");
+  await p.keyboard.press("Meta+Shift+z");
+  for (let i = 3; i < 12; i++) await add(0.63, 0.6, 0.94);
+  assert.equal(await svg.locator("[data-result]").count(), 12);
+  await tap(btn("Kakao hervorheben", paper()));
+  await shot("Bewertung-12");
+  await exit();
+  const saved = (await read()).slides
+    .flatMap((s) => s.items)
+    .find((o) => o.id === id).valueSquare;
+  assert.equal(saved.positions.length, 12);
+  assert.equal(saved.positions[0].x, 0.95);
+  for (const g of saved.positions.slice(2))
+    assert.deepEqual([g.x, g.y, g.z], [0.63, 0.6, 0.94]);
+  await app.close();
+  await start();
+  assert.deepEqual(
+    (await read()).slides.flatMap((s) => s.items).find((o) => o.id === id)
+      .valueSquare,
+    saved,
+  );
+  console.log(
+    "PASS drei unabhängige Werte, Editor, Live, Ebenen, 12 Gruppen, Kopie, Undo/Redo, Übernahme, Neustart",
+  );
+  await live();
+  await action("Werkzeuge einblenden");
+  await action("Dateiausgabe");
+  await btn("PDF exportieren").click();
+  const dialog = p.getByRole("dialog", { name: "Als PDF exportieren" }),
+    pdf = join(out, "Bewertung.pdf");
+  await dialog.getByLabel("Fassung").selectOption("full");
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
+  }, resolve(pdf));
+  await btn("Exportieren", dialog).click();
+  for (let i = 0; i < 100 && !(await readFile(pdf).catch(() => null)); i++)
+    await wait(120);
+  const text = execFileSync(process.env.PDFTOTEXT || "pdftotext", [pdf, "-"], {
+    encoding: "utf8",
+  }).replace(/\s+/g, "");
+  for (const word of ["Kakao", "Einkommen", "Teilhabe", "Artenvielfalt"])
+    assert.ok(text.includes(word), word);
+  assert.doesNotMatch(text, /antippen|Hilfslinien/);
+  console.log("PASS PDF mit durchsuchbaren Skalen und Gruppen");
+}
+
 async function keyboardStyles() {
   const kbtn = (n) => btn(n, key());
   const setSize = async (n) => {
@@ -902,7 +1040,8 @@ async function keyboardStyles() {
 
 try {
   await start();
-  if (mode === "format") await keyboardStyles();
+  if (mode === "assessment") await assessment();
+  else if (mode === "format") await keyboardStyles();
   else {
     console.log(mode === "board" ? "Große Tafel" : "16:9");
     if (mode !== "board" && !process.env.FOLIO_METHODS_ONLY) await textTest();

@@ -8,20 +8,23 @@ export const valueBlue="#2864b5";
 export const valueColors:Readonly<Record<string,string>>={"#2864b5":"Blau","#b28705":"Gelb","#378257":"Grün","#b34242":"Rot","#8555a9":"Violett","#ce7133":"Orange","#268d96":"Türkis","#363c42":"Anthrazit"};
 export type NameMode="number"|"name"|"both"|"none";
 export type MethodStyle={font?:string;size?:number;color?:string;bold?:boolean;italic?:boolean;underline?:boolean;align?:"left"|"center"|"right";dx?:number;dy?:number};
-export type Triangle={dimensions:string[];scales:string[];colors:string[];background:string;line:string;stroke:number;grid:boolean;guides:boolean};
+export type Assessment={fields:boolean;inks:string[];opacity:number;rings:boolean[];dashed:boolean;width:number};
+export const defaultAssessment=():Assessment=>({fields:true,inks:["#46a86c","#d99b32","#428bce"],opacity:22,rings:[true,true,true,true],dashed:true,width:5});
+export type Triangle={assessment?:Assessment;dimensions:string[];scales:string[];colors:string[];background:string;line:string;stroke:number;grid:boolean;guides:boolean};
 export const triangleKeys=["d0","d1","d2","s0","s1","s2"] as const;
 export type MethodKey=ValueAxis|ValueCoordinate|typeof triangleKeys[number];
-export type ValuePosition={mode?:NameMode;id:number;name:string;x:number;y:number;color:string;hatch:boolean};
+export type ValuePosition={z?:number;fill?:boolean;mode?:NameMode;id:number;name:string;x:number;y:number;color:string;hatch:boolean};
 export type ValueSquare={triangle?:Triangle;titles?:{x:string;y:string};styles?:Record<string,MethodStyle>;version:1;axes:Record<ValueAxis,string>;next:number;positions:ValuePosition[]};
 export type ValueAction=
   |{type:"triangle";patch:Partial<Triangle>}
-  |{type:"move";id:number;x:number;y:number}
+  |{type:"move";z?:number;id:number;x:number;y:number}
   |{type:"style";key:string;patch:MethodStyle}
   |{type:"mode";id:number;mode:NameMode}
   |{type:"axis";axis:MethodKey;text:string}
-  |{type:"add";x:number;y:number}
+  |{type:"add";z?:number;x:number;y:number}
   |{type:"name";id:number;text:string}
   |{type:"color";id:number;color:string}
+  |{type:"fill";id:number;value:boolean}
   |{type:"hatch";id:number;value:boolean}
   |{type:"allHatch";value:boolean}
   |{type:"correct";id:number;axis:ValueCoordinate;value:number}
@@ -30,6 +33,12 @@ export const emptyValueSquare=():ValueSquare=>({version:1,axes:{left:"",right:""
 export const emptyTriangle=():ValueSquare=>({...emptyValueSquare(),triangle:{
  dimensions:["Ökologie","Ökonomie","Soziales"],scales:["","",""],colors:["#277353","#285fad","#a55021"],background:"#fffdf8",line:"#53685e",stroke:3,grid:false,guides:false
 }});
+export function emptyAssessment():ValueSquare{
+ const board=emptyTriangle();
+ board.triangle!.assessment=defaultAssessment();
+ board.triangle!.colors=["#23724a","#9c6819","#245ea2"];
+ return board;
+}
 export function valueText(text:string,limit=80){
   return text.replace(/[\x00-\x1f\x7f\s]+/gu," ").trim().slice(0,limit).replace(/[\uD800-\uDBFF]$/,"").trim();
 }
@@ -44,7 +53,16 @@ function optional(o:Record<string,unknown>,required:string[],extras:string[]){
 const safeText=(s:unknown)=>typeof s==="string"&&valueText(s)===s;
 function validTriangle(t:unknown){
  const triple=(v:unknown,check:(s:unknown)=>boolean)=>Array.isArray(v)&&v.length===3&&[0,1,2].every(i=>check(v[i]));
- return record(t)&&exact(t,["dimensions","scales","colors","background","line","stroke","grid","guides"])&&
+ if(!record(t))return false;
+ const a=t.assessment;
+ if(a!==undefined){
+   if(!record(a)||!exact(a,["fields","inks","opacity","rings","dashed","width"])||
+     typeof a.fields!=="boolean"||typeof a.dashed!=="boolean"||!triple(a.inks,color)||
+     typeof a.opacity!=="number"||!(a.opacity>=0&&a.opacity<=100)||
+     typeof a.width!=="number"||!(a.width>=1&&a.width<=16)||
+     !Array.isArray(a.rings)||a.rings.length!==4||![...a.rings].every(b=>typeof b==="boolean"))return false;
+ }
+ return optional(t,["dimensions","scales","colors","background","line","stroke","grid","guides"],["assessment"])&&
   triple(t.dimensions,safeText)&&triple(t.scales,safeText)&&triple(t.colors,color)&&color(t.line)&&color(t.background)&&
   typeof t.stroke==="number"&&t.stroke>=1&&t.stroke<=16&&typeof t.grid==="boolean"&&typeof t.guides==="boolean";
 }
@@ -68,18 +86,26 @@ export function validValueSquare(o:unknown):o is ValueSquare{
   if(o.triangle!==undefined&&!validTriangle(o.triangle))return false;
   if(o.titles!==undefined&&(!record(o.titles)||!exact(o.titles,["x","y"])||!safeText(o.titles.x)||!safeText(o.titles.y)))return false;
   const keys=new Set<string>(o.triangle?triangleKeys:[...valueAxes,"x","y"]);
+  const assessment=(o.triangle as Triangle|undefined)?.assessment;
   const seen=new Set<number>(),next=o.next;
   if(!o.positions.every(p=>{
-    if(!record(p)||!optional(p,["id","name","x","y","color","hatch"],["mode"])||!serial(p.id)||p.id>=next||seen.has(p.id)||
+    if(!record(p)||!optional(p,["id","name","x","y","color","hatch"],assessment?["mode","z","fill"]:["mode"])||!serial(p.id)||p.id>=next||seen.has(p.id)||
       typeof p.name!=="string"||!p.name||valueText(p.name)!==p.name||!coordinate(p.x)||!coordinate(p.y)||!color(p.color)||typeof p.hatch!=="boolean")return false;
-    if(o.triangle&&(p.x<0||p.y<0||p.x+p.y>1))return false;
+    if(assessment){
+      if(p.x<0||p.y<0||!coordinate(p.z)||p.z<0||(p.fill!==undefined&&typeof p.fill!=="boolean"))return false;
+    }else if(o.triangle&&(p.x<0||p.y<0||p.x+p.y>1))return false;
     if(p.mode!==undefined&&!(["name","number","both","none"] as unknown[]).includes(p.mode))return false;
     keys.add("tag"+p.id);keys.add("legend"+p.id);
     seen.add(p.id);return true;
   }))return false;
   return o.styles===undefined||(record(o.styles)&&Object.entries(o.styles).every(([k,s])=>keys.has(k)&&validStyle(s)));
 }
-function position(plan:ValueSquare,{x,y}:ValuePoint){
+function position(plan:ValueSquare,{x,y,z}:ValuePoint&{z?:number}){
+ if(plan.triangle?.assessment){
+   if(z===undefined||![x,y,z].every(v=>coordinate(v)&&v>=0))throw Error("Drei Achsenwerte von 0 bis 1 erforderlich.");
+   return {x,y,z};
+ }
+ if(z!==undefined)throw Error("Unerwartete dritte Koordinate.");
  if(!plan.triangle)return {x:normalizedCoordinate(x),y:normalizedCoordinate(y)};
  // Two barycentric weights. The third is always the remainder.
  if(x<0||y<0||x+y>1+1e-10)throw Error("Position außerhalb des Dreiecks.");
@@ -108,6 +134,7 @@ export function changeValueSquare(old:ValueSquare,action:ValueAction):ValueSquar
   }else if(action.type==="triangle"){
     if(!next.triangle)throw Error("Dreieck fehlt.");
     next.triangle={...next.triangle,...structuredClone(action.patch)};
+    if(!next.triangle.assessment)delete next.triangle.assessment;
   }else if(action.type==="add"){
     if(next.positions.length>=valueLimit||next.next>=1_000_000)throw Error("Maximal zwölf Gruppenpositionen.");
     const id=next.next++;
@@ -118,6 +145,7 @@ export function changeValueSquare(old:ValueSquare,action:ValueAction):ValueSquar
     if(!p)throw Error("Gruppenposition fehlt.");
     if(action.type==="name")p.name=valueText(action.text)||"Gruppe "+p.id;
     if(action.type==="color")p.color=action.color;
+    if(action.type==="fill")p.fill=action.value;
     if(action.type==="hatch")p.hatch=action.value;
     if(action.type==="mode")p.mode=action.mode;
     if(action.type==="move"&&next.triangle)Object.assign(p,position(next,action));

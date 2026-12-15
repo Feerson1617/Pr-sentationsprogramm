@@ -8,12 +8,13 @@ import type {
   ValuePoint,
   Triangle,
 } from "./value-square";
-import { valueLimit } from "./value-square";
+import { AssessmentArt } from "./AssessmentArt";
+import { defaultAssessment, valueLimit } from "./value-square";
 import { MethodPrint } from "./MethodLabels";
 import { shares, percentages, triangleLayout, tagBoxes } from "./method-layout";
 
 type Commit = (a: ValueAction) => void;
-type Props = {
+export type TriangleProps = {
   it: Item;
   plan: ValueSquare;
   active?: number;
@@ -23,7 +24,14 @@ type Props = {
   boxes?: ReturnType<typeof tagBoxes>;
 };
 const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-export function TriangleArt({
+export function TriangleArt(props: TriangleProps) {
+  return props.plan.triangle?.assessment ? (
+    <AssessmentArt {...props} />
+  ) : (
+    <RelativeArt {...props} />
+  );
+}
+function RelativeArt({
   it,
   plan,
   active,
@@ -31,7 +39,7 @@ export function TriangleArt({
   select,
   size,
   boxes,
-}: Props) {
+}: TriangleProps) {
   const { w, h } = it,
     t = plan.triangle!,
     geo = triangleLayout(w, h),
@@ -267,6 +275,32 @@ export function TriangleSettings({
   }, [it.id]);
   const patch = (patch: Partial<Triangle>) =>
     commit({ type: "triangle", patch });
+  const a = t.assessment;
+  const settings = (changes: Partial<NonNullable<Triangle["assessment"]>>) =>
+    patch({ assessment: { ...a!, ...changes } });
+  function slider(
+    label: string,
+    value: number,
+    min: number,
+    max: number,
+    set: (n: number) => void,
+  ) {
+    return (
+      <label className="toggle">
+        {label}
+        <input
+          type="range"
+          min={min}
+          max={max}
+          aria-label={label}
+          key={value}
+          defaultValue={value}
+          onPointerUp={(e) => set(e.currentTarget.valueAsNumber)}
+          onKeyUp={(e) => set(e.currentTarget.valueAsNumber)}
+        />
+      </label>
+    );
+  }
   function color(label: string, value: string, set: (color: string) => void) {
     return (
       <label key={label} className="toggle">
@@ -303,21 +337,77 @@ export function TriangleSettings({
           className="popup value-options triangle-options"
           label="Nachhaltigkeitsdreieck gestalten"
         >
-          <strong>Relative Schwerpunkte</strong>
-          {group &&
-            percentages(group).map((n, i) => (
-              <div key={i}>
-                {t.dimensions[i] || "Dimension " + (i + 1)} · {n} %
-              </div>
-            ))}
-          <label className="toggle">
-            Skalierungsraster
-            <input
-              type="checkbox"
-              checked={t.grid}
-              onChange={(e) => patch({ grid: e.target.checked })}
-            />
-          </label>
+          {!plan.positions.length && (
+            <label className="toggle">
+              Relative Anteile (100 %)
+              <input
+                type="checkbox"
+                checked={!a}
+                onChange={(e) =>
+                  patch({
+                    assessment: e.target.checked
+                      ? undefined
+                      : defaultAssessment(),
+                    guides: false,
+                    grid: false,
+                  })
+                }
+              />
+            </label>
+          )}
+          {a ? (
+            <>
+              <strong>Drei unabhängige Achsen</strong>
+              <label className="toggle">
+                Farbfelder
+                <input
+                  type="checkbox"
+                  checked={a.fields}
+                  onChange={(e) => settings({ fields: e.target.checked })}
+                />
+              </label>
+              {a.fields && (
+                <>
+                  <div className="assessment-inks">
+                    {a.inks.map((ink, i) =>
+                      color(
+                        "Feld " + ["oben", "links", "rechts"][i],
+                        ink,
+                        (c) =>
+                          settings({
+                            inks: a.inks.map((v, j) => (i === j ? c : v)),
+                          }),
+                      ),
+                    )}
+                  </div>
+                  {slider("Farbintensität", a.opacity, 0, 100, (opacity) =>
+                    settings({ opacity }),
+                  )}
+                </>
+              )}
+              {slider("Gruppenlinien", a.width, 1, 16, (width) =>
+                settings({ width }),
+              )}
+            </>
+          ) : (
+            <>
+              <strong>Relative Schwerpunkte</strong>
+              {group &&
+                percentages(group).map((n, i) => (
+                  <div key={i}>
+                    {t.dimensions[i] || "Dimension " + (i + 1)} · {n} %
+                  </div>
+                ))}
+              <label className="toggle">
+                Skalierungsraster
+                <input
+                  type="checkbox"
+                  checked={t.grid}
+                  onChange={(e) => patch({ grid: e.target.checked })}
+                />
+              </label>
+            </>
+          )}
           <label className="toggle">
             Hilfslinien
             <input
@@ -326,6 +416,35 @@ export function TriangleSettings({
               onChange={(e) => patch({ guides: e.target.checked })}
             />
           </label>
+          {a && t.guides && (
+            <>
+              <div className="method-modes">
+                {a.rings.map((visible, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    aria-label={"Hilfslinie " + (i + 1)}
+                    aria-pressed={visible}
+                    onClick={() =>
+                      settings({
+                        rings: a.rings.map((v, j) => (i === j ? !v : v)),
+                      })
+                    }
+                  >
+                    {i + 1}
+                  </button>
+                ))}
+              </div>
+              <label className="toggle">
+                Gestrichelt
+                <input
+                  type="checkbox"
+                  checked={a.dashed}
+                  onChange={(e) => settings({ dashed: e.target.checked })}
+                />
+              </label>
+            </>
+          )}
           <label>
             Linienstärke{" "}
             <input

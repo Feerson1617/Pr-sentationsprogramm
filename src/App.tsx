@@ -32,7 +32,7 @@ import {QualityReview} from "./QualityReview";
 import type {QualityFinding,QualityReview as Review} from "./quality-findings";
 import {stackItems} from "./layers";
 import { sealExportImages, visibleImageData, needsSealedImage } from "./export-images";
-import {emptyTriangle,applyValueAction,type ValueAction} from "./value-square";
+import {emptyAssessment,applyValueAction,type ValueAction} from "./value-square";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -2179,7 +2179,7 @@ export function App({ initial }: { initial: Workspace }) {
   function insertMethod(triangle:boolean,newSlide:boolean){
     try{
       const board=item("valueSquare",{x:doc.width*.235,y:doc.height*.035,w:doc.width*.745,h:doc.height*.93});
-      if(triangle)board.valueSquare=emptyTriangle();
+      if(triangle)board.valueSquare=emptyAssessment();
       const legend=item("valueLegend",{valueSource:board.id,x:doc.width*.022,y:doc.height*.045,w:doc.width*.205,h:Math.min(doc.height*.15,108)});
       if(newSlide)st.newSlide(false,[board,legend]);else st.change(d=>{
         const target=d.slides.find(sl=>sl.id===s.id);if(d.id!==doc.id||!target)throw Error("Zielfolie nicht mehr verfügbar.");
