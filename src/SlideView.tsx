@@ -363,11 +363,11 @@ const clockRevisions = new Set([
 function tableGrip(it:Item,scale:number,height:number,live:boolean) {
   // Leave space for both tracks of the table controls and the 44 px grip.
   const room = live ? 110 : 86;
-  const offset = "calc(64 * var(--screen-pixel,1px))";
+  const offset = "calc(100% + 64 * var(--screen-pixel,1px))";
   const right = "calc(88 * var(--screen-pixel,1px))";
   if (it.y * scale >= room) return {right,bottom:offset};
   if ((height-it.y-it.h)*scale >= room)
-    return {right:"0px", top:"calc(100% + 64 * var(--screen-pixel,1px))", bottom:"auto"};
+    return {right:"0px", top:offset, bottom:"auto"};
   return {right, top:"calc(9 * var(--screen-pixel,1px))", bottom:"auto"};
 }
 
