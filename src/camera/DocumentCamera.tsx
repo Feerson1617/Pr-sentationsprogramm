@@ -15,7 +15,6 @@ import {
   optimizeVideo,
   renderCrop,
   stopVideo,
-  currentFrame,
   frameHistory,
   sensorPhoto,
   cameraView,
@@ -181,19 +180,10 @@ export function DocumentCamera({
       video.current.srcObject = next;
       await video.current.play();
       if (epoch.current !== current) return;
-      history.current = frameHistory(video.current, track);
-      const pause = () => {
+      history.current = frameHistory(video.current, track, (still) => {
         if (stream.current !== next) return;
-        setPaused(true);
-        const c = history.current?.best();
-        if (c) setFrame(c);
-      };
-      track.addEventListener("mute", pause);
-      track.addEventListener("unmute", () => {
-        if (stream.current === next) {
-          setPaused(false);
-          setFrame(null);
-        }
+        setPaused(!!still);
+        setFrame(still);
       });
       showQuality();
       void optimizeVideo(track).then(() => {
@@ -206,7 +196,6 @@ export function DocumentCamera({
       setAngle(0);
       setX(50);
       setY(50);
-      if (track.muted) pause();
       setSettings(false);
     } catch (e) {
       if (epoch.current === current) {
@@ -234,10 +223,12 @@ export function DocumentCamera({
     const v = video.current,
       track = stream.current?.getVideoTracks()[0];
     if (!active || !v || !track) return;
-    const c = paused
-      ? (frame ?? history.current?.best())
-      : (currentFrame(v) ?? history.current?.best());
-    if (!c) return;
+    const frames = history.current;
+    const c = frames?.freeze();
+    if (!frames || !c) return;
+    // Detach the selected canvas before awaiting an optional sensor photo.
+    // Nothing from this track may mutate it during the asynchronous capture.
+    frames.stop();
     const gen = epoch.current;
     setFrame(c);
     setBusy(true);
@@ -249,7 +240,7 @@ export function DocumentCamera({
       ]);
     if (gen !== epoch.current) return;
     stop();
-    setFrame(photo ?? c);
+    setFrame(photo && frames.accepts(photo) ? photo : c);
     setZoom(1);
     setAngle(0);
     setX(50);

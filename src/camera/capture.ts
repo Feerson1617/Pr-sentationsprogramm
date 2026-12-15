@@ -114,49 +114,128 @@ export function currentFrame(v: HTMLVideoElement, reuse?: HTMLCanvasElement) {
   ctx.drawImage(v, 0, 0);
   return c;
 }
-// Keep three recent source frames in memory. Scores are used only on interruption.
-export function frameHistory(v: HTMLVideoElement, track: MediaStreamTrack) {
-  const frames: { c: HTMLCanvasElement; score: number }[] = [],
-    probe = document.createElement("canvas");
-  probe.width = 112;
-  probe.height = 80;
-  const ctx = probe.getContext("2d", { willReadFrequently: true });
-  let time = -1;
-  function sample() {
-    if (
-      track.muted ||
-      track.readyState === "ended" ||
-      v.currentTime === time ||
-      !v.videoWidth ||
-      !ctx
-    )
-      return;
-    const spare = frames.length >= 3 ? frames.shift() : null,
-      c = currentFrame(v, spare?.c);
-    if (!c) return;
-    time = v.currentTime;
-    ctx.drawImage(c, 0, 0, 112, 80);
-    const d = ctx.getImageData(0, 0, 112, 80).data;
-    let energy = 0;
-    for (let y = 1; y < 79; y++)
-      for (let x = 1; x < 111; x++) {
-        const i = 4 * (112 * y + x),
-          g = (j: number) => d[j] * 0.21 + d[j + 1] * 0.72 + d[j + 2] * 0.07;
-        energy += Math.abs(
-          4 * g(i) - g(i - 4) - g(i + 4) - g(i - 448) - g(i + 448),
+// Some Continuity Camera devices keep emitting the same defocused image at
+// full resolution and normal frame rate instead of muting the track. Judge a
+// candidate BEFORE recycling the last good source. Only the probe is reduced.
+function detailProbe() {
+  const c = document.createElement("canvas");
+  const w = (c.width = 320),
+    h = (c.height = 180);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  let previous: Uint8ClampedArray | undefined;
+  return (source: HTMLCanvasElement) => {
+    ctx.drawImage(source, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    let score = 0,
+      difference = 0,
+      count = 0;
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        // Ignore a central pause glyph. Cap isolated edges.
+        if (x > 118 && x < 202 && y > 48 && y < 132) continue;
+        const i = 4 * (y * w + x) + 1;
+        score += Math.min(
+          96,
+          Math.abs(
+            4 * data[i] -
+              data[i - 4] -
+              data[i + 4] -
+              data[i - 4 * w] -
+              data[i + 4 * w],
+          ),
         );
+        if (previous) difference += Math.abs(data[i] - previous[i]);
+        count++;
       }
-    frames.push({ c, score: energy });
+    }
+    previous = data;
+    return { score: score / count, change: difference / count };
+  };
+}
+export function frameHistory(
+  v: HTMLVideoElement,
+  track: MediaStreamTrack,
+  onHold: (frame: HTMLCanvasElement | null) => void,
+) {
+  const probe = detailProbe();
+  let best: HTMLCanvasElement | undefined, spare: HTMLCanvasElement | undefined;
+  let reference = 0,
+    time = -1,
+    last = performance.now(),
+    held = false;
+  let soft = 0,
+    changing = 0,
+    muted = track.muted;
+  function show(hold: boolean) {
+    if (hold === held || (hold && !best)) return;
+    held = hold;
+    onHold(hold ? best! : null);
   }
+  function sample() {
+    if (muted || track.muted || track.readyState === "ended") return;
+    const now = performance.now();
+    if (v.currentTime === time || !v.videoWidth || v.readyState < 2) {
+      if (now - last > 650) show(true);
+      return;
+    }
+    const candidate = currentFrame(v, spare);
+    if (!candidate) return;
+    time = v.currentTime;
+    last = now;
+    const { score, change } = probe(candidate);
+    // Compare against a recent sharp observation, never against a sequence
+    // of progressively softer rejected samples. Changing scenes can establish
+    // a new baseline. A repeated replacement frame never expires the reserve.
+    if (
+      best &&
+      (score < reference * 0.48 || (soft && score < reference * 0.65))
+    ) {
+      soft++;
+      changing = change > 0.35 ? changing + 1 : 0;
+      if (changing < 4) {
+        spare = candidate;
+        if (soft >= 2 && !changing) show(true);
+        return;
+      }
+    }
+    reference = soft ? score : Math.max(score, reference * 0.85);
+    soft = changing = 0;
+    show(false);
+    spare = best;
+    best = candidate;
+  }
+  const pause = () => {
+    muted = true;
+    show(true);
+  };
+  const resume = () => {
+    muted = false;
+  };
+  track.addEventListener("mute", pause);
+  track.addEventListener("unmute", resume);
   sample();
-  const timer = setInterval(sample, 280);
+  const timer = setInterval(sample, 180);
   return {
-    best: () =>
-      frames.reduce<(typeof frames)[number] | null>(
-        (a, b) => (!a || b.score >= a.score * 0.97 ? b : a),
-        null,
-      )?.c,
-    stop: () => clearInterval(timer),
+    best: () => best,
+    freeze() {
+      if (!held) sample();
+      return best;
+    },
+    accepts(photo: HTMLCanvasElement) {
+      return (
+        !held &&
+        !muted &&
+        !track.muted &&
+        !soft &&
+        probe(photo).score >= reference * 0.65
+      );
+    },
+    stop() {
+      clearInterval(timer);
+      track.removeEventListener("mute", pause);
+      track.removeEventListener("unmute", resume);
+      spare = undefined;
+    },
   };
 }
 type PhotoDevice = {
