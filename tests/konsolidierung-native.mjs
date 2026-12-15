@@ -22,6 +22,7 @@ import { cropFixture, cropChecks, importChecks } from "./feinschliff-material.mj
 import { framePress } from "./frame-input.mjs";
 import { exerciseValueSquare } from "./value-square-ui.mjs";
 
+import {fixture,simulate} from "./unterrichtssimulation.mjs";
 const mode = process.argv[2] || process.env.FOLIO_SCENARIO;
 const bundle = process.env.FOLIO_APP,
   evidence = join(process.env.RUNNER_TEMP, "folio-evidence");
@@ -137,6 +138,7 @@ if (mode === "Kamera")
   ];
 if (mode === "Tafel") for (const it of pageOne.items) it.group = "karten";
 doc.slides.push(slide("Ausblick"));
+if(mode==="Simulation")await fixture(doc,raw,graph);
 syncStatistics(doc);
 // A linked result from before the optional display marker existed.
 if(mode==="StatistikAnzeige") for(const cell of result.table.cells.flat())delete cell.numberFormat;
@@ -1055,6 +1057,7 @@ async function widgetKeyboard() {
 }
 
 const scenarios = {
+  Simulation:()=>simulate({p,app,btn,title,action,obj,dlg,typed,live,exit,lesson,evidence,shot}),
   Gasttastatur: widgetKeyboard,
   Wertequadrat: values,
   StatistikAnzeige: roundedStatistics,

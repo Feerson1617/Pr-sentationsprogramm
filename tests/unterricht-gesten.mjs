@@ -11,6 +11,7 @@ import { syncLines } from "../src/connectors.ts";
 import {
   changeValueSquare,
   emptyTriangle,
+  emptyAssessment,
   emptyValueSquare,
 } from "../src/value-square.ts";
 import { clickInsertTool } from "./insert-tool.mjs";
@@ -171,7 +172,9 @@ if (stress) {
     w: 500,
     h: 420,
     y: 140,
-    valueSquare: emptyTriangle(),
+    valueSquare: process.argv[4].includes("Alle")
+      ? emptyAssessment()
+      : emptyTriangle(),
   });
   if (process.argv[4].endsWith("43")) document.height = 960;
 }
@@ -867,6 +870,8 @@ async function matrix(entry) {
 async function stability() {
   const mode = process.argv[4];
   const editor = mode.includes("Editor");
+  const fullSet = mode.includes("Alle"),
+    grips = ["se", "n", "sw", "e", "nw", "s", "ne", "w"];
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
   if (!editor) {
     await button("Live präsentieren").click();
@@ -911,19 +916,25 @@ async function stability() {
           )
         : null;
     console.log(editor ? "Editor" : "Live", n, id, "Maßstab", scale);
-    for (let i = 0; i < (id === "Uhr" ? 60 : 8); i++) {
+    for (let i = 0; i < (fullSet || id === "Uhr" ? 60 : 8); i++) {
       const resize = !!(i % 2),
-        finger = i % 8 >= 4,
-        sign = i % 4 < 2 ? 1 : -1;
+        finger = fullSet && i >= 32 ? i % 8 < 4 : i % 8 >= 4,
+        grip = fullSet ? grips[Math.floor(i / 4) % 8] : "se",
+        // An uncropped photo cannot be extended beyond its source pixels.
+        // Pull the four side handles in first, then restore the full frame.
+        sign =
+          (i % 4 < 2 ? 1 : -1) *
+          (resize && id === "Bild" && grip.length === 1 ? -1 : 1);
       if (i % 4 === 0)
         await cdp.send("Emulation.setTouchEmulationEnabled", {
           enabled: finger,
           ...(finger ? { maxTouchPoints: 3 } : {}),
         });
+
       const from = resize
-        ? await point(p.locator('.paper [data-grip="se"]'))
+        ? await point(p.locator('.paper [data-grip="' + grip + '"]'))
         : await handle(id);
-      if (resize && ["Form", "Ausschnitt", "Uhr"].includes(id)) {
+      if (resize && !fullSet && ["Form", "Ausschnitt", "Uhr"].includes(id)) {
         assert.ok(from.w >= 31.9 && from.h >= 31.9, "Trefferfläche");
         from.x += 12;
         from.y += 10;
@@ -934,19 +945,27 @@ async function stability() {
       const delta = resize ? [34, 23] : [39, 27];
       if (resize && seq >= 5 && ["Uhr", "Ausschnitt", "Form"].includes(id))
         delta.splice(0, 2, 8, 7);
-      if (!resize && seq === 4)
+      if (!resize && seq === 4 && !fullSet)
         delta.splice(0, 2, b.x - s.x - 1, b.y - s.y - 1);
-      const edge = !resize && seq === 4;
-      const dx = edge
-          ? -delta[0]
-          : seq === 6
-            ? 335 * scale + s.x - b.x
-            : sign * delta[0],
-        dy = edge
-          ? -delta[1]
-          : seq === 6
-            ? 210 * scale + s.y - b.y
-            : sign * delta[1];
+      const edge = !resize && seq === 4 && !fullSet;
+      const hx = grip.includes("w") ? -1 : grip.includes("e") ? 1 : 0;
+      const hy = grip.includes("n") ? -1 : grip.includes("s") ? 1 : 0;
+      const dx =
+          fullSet && resize
+            ? hx * sign * 18
+            : edge
+              ? -delta[0]
+              : seq === 6 && !fullSet
+                ? 335 * scale + s.x - b.x
+                : sign * delta[0],
+        dy =
+          fullSet && resize
+            ? hy * sign * 16
+            : edge
+              ? -delta[1]
+              : seq === 6 && !fullSet
+                ? 210 * scale + s.y - b.y
+                : sign * delta[1];
       const origin = await o.evaluate((e) =>
         [e.style.left, e.style.top, e.style.width, e.style.height].map(
           parseFloat,
@@ -959,9 +978,9 @@ async function stability() {
         await p.mouse.down();
       }
       const paths =
-        i === 0 || seq === 4
+        i === 0 || (!fullSet && seq === 4)
           ? [0.2, 0.35, 0.15, 0.55, 0.8, 0.42, 1]
-          : seq === 6
+          : !fullSet && seq === 6
             ? [0.13, 0.25, 0.5, 1]
             : [1];
       const samples = [];
@@ -1008,6 +1027,7 @@ async function stability() {
         scale,
         finger,
         resize,
+        grip: resize ? grip : null,
         origin,
         samples,
         dx,
@@ -1024,7 +1044,26 @@ async function stability() {
           same(preview, t.object);
         near(final.doc, row.saved, 0.02, "Gespeicherte Maße");
         const diff = final.doc.map((v, k) => (v - origin[k]) * scale);
-        if (resize) {
+        if (resize && fullSet) {
+          const a = trace.before.frame.doc,
+            b = trace.after.frame.doc;
+          for (const [k, direction] of [hx, hy].entries()) {
+            const delta = (b[k + 2] - a[k + 2]) * scale;
+            if (direction)
+              assert.ok(
+                delta * sign > 0.5,
+                "Keine Skalierung " + grip + " " + id + " " + delta,
+              );
+            const anchor = direction < 0 ? 1 : 0;
+            if (direction)
+              near(
+                [b[k] + anchor * b[k + 2]],
+                [a[k] + anchor * a[k + 2]],
+                0.2,
+                "Fester Gegenanker " + grip,
+              );
+          }
+        } else if (resize) {
           assert.ok(
             diff[2] * sign > 1 && diff[3] * sign > 0,
             "Größe unverändert",
