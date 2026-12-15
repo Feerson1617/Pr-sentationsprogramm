@@ -35,6 +35,7 @@ import {
   outerBox,
   limitTranslation,
   snapAxis,
+  magnet,
   overlaps,
   slidePoint,
   type Box,
@@ -177,7 +178,7 @@ export function TextBody({
     if (!el) return;
     if (editing && el.innerHTML !== it.html) el.innerHTML = it.html ?? "";
     if (editing) {
-      el.focus();
+      el.focus({ preventScroll: true });
       const range = document.createRange();
       range.selectNodeContents(el);
       if (caretEnd) range.collapse(false);
@@ -354,6 +355,17 @@ const clockRevisions = new Set([
   "4ef4095e1c7642b2c6acbed0c521ae818e86d3c191dafa335485f576cb2858a9",
   "ad87309ceb0dc804bf00c2a7ee1725c180e803d98d124c77b24cf98f14947069",
 ]);
+// Reserve the right corner for resizing and the chart shortcut. Keep
+// the same handle placement for the entire drag, including at the top edge.
+function tableGrip(it:Item,scale:number,height:number,live:boolean) {
+  const room = live ? 80 : 56;
+  const right = "calc(88 * var(--screen-pixel,1px))";
+  if (it.y * scale >= room) return {right};
+  if ((height-it.y-it.h)*scale >= room)
+    return {right:"0px", top:"calc(100% + 28 * var(--screen-pixel,1px))", bottom:"auto"};
+  return {right, top:"calc(9 * var(--screen-pixel,1px))", bottom:"auto"};
+}
+
 export function SlideSurface({
   doc,
   slide,
@@ -370,6 +382,7 @@ export function SlideSurface({
   valueControls,
   contextControls,
   quickControls = false,
+  screenScale = 1,
   uncovered,
   uncover,
   editorMarks = false,
@@ -397,6 +410,7 @@ export function SlideSurface({
   valueControls?:ValueControls;
   contextControls?: Pick<Edit, "menu" | "pasteMenu" | "clear">;
   quickControls?: boolean;
+  screenScale?: number;
   uncovered?: string[];
   uncover?: (id: string) => void;
   editorMarks?: boolean;
@@ -423,6 +437,9 @@ export function SlideSurface({
     pointer: number;
     start: { x: number; y: number };
     started: boolean;
+    scale: {x:number;y:number};
+    others: Box[];
+    travel: {x:number;y:number};
   } | null>(null);
   const [axisRequest,requestAxis]=useState<{board:string;id:number;axis:"x"|"y"}>();
   const relationDrag=useRef<{id:string;pointer:number;x:number;y:number;start:{x:number;y:number};moved:boolean}|null>(null);
@@ -566,7 +583,14 @@ export function SlideSurface({
     // especially when a snap moves the frame beneath a stationary pointer.
     board.current?.setAttribute("data-geometry-gesture", "");
   }
+  // A transient WebView blur is not a pointer cancellation. The owning
+  // surface can keep capture through a focus change on macOS.
+  const unfocused = useRef(false);
+  function resume() {
+    unfocused.current = false;
+  }
   function cancel() {
+    resume();
     board.current?.removeAttribute("data-geometry-gesture");
     projected.current = null;
     endpoint.current = null;
@@ -579,12 +603,20 @@ export function SlideSurface({
   useLayoutEffect(() => {
     cancel();
     requestAxis(undefined);
-    const blur = () => cancel();
+    const blur = () => {
+      if (!board.current?.hasAttribute("data-geometry-gesture")) return;
+      unfocused.current = true;
+    };
+    const detach = edit ? window.folioDesktop?.onOtherWindowFocus?.(cancel) : undefined;
     window.addEventListener("blur", blur);
-    document.addEventListener("visibilitychange", blur);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", cancel);
     return () => {
+      detach?.();
+      resume();
       window.removeEventListener("blur", blur);
-      document.removeEventListener("visibilitychange", blur);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", cancel);
     };
   }, [doc.id, slide.id, !!edit, !!boardInput, step]);
   // Only one pointer owns a geometry gesture. A second finger or a
@@ -599,8 +631,12 @@ export function SlideSurface({
       endpoint.current?.pointer === id || marquee?.pointer === id;
   }
   function down(e: React.PointerEvent, it: Item, grip?: Grip) {
-    if (!edit || edit.editing === it.id || !canStart(e))
-      return;
+    if (!edit || !canStart(e)) return;
+    if (edit.editing === it.id) {
+      // A drag on a grip is explicit even while the text caret is active.
+      if (!(e.currentTarget as HTMLElement).closest(".transform-frame")) return;
+      edit.setEditing(null);
+    }
     e.stopPropagation();
     const multi = !grip && (e.shiftKey || e.ctrlKey || e.metaKey);
     const already = edit.selected.includes(it.id);
@@ -617,30 +653,37 @@ export function SlideSurface({
       e.preventDefault();
       (e.currentTarget as HTMLElement).focus({ preventScroll: true });
     }
+    const surface = board.current!;
+    const rect = surface.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    // Preserve click and double-click targeting on the actual item.
     capture(e);
-    drag.current = { parts, grip, pointer: e.pointerId, start: {x:e.clientX,y:e.clientY}, started: false };
+    const ids = new Set(parts.map(i => i.id));
+    drag.current = {
+      parts, grip, pointer: e.pointerId, start: {x:e.clientX,y:e.clientY}, started: false,
+      scale: {x:rect.width/doc.width,y:rect.height/doc.height},
+      others: items.filter(i=>!ids.has(i.id)&&visible(i)).map(outerBox),
+      travel: {x:0,y:0},
+    };
   }
   function calculate(e: React.PointerEvent) {
     const gesture = drag.current;
     if (!gesture || gesture.pointer !== e.pointerId || !board.current) return;
-    const { parts, grip, start } = gesture;
-    const rect = board.current.getBoundingClientRect();
-    const scale = rect.width / doc.width;
-    if (!scale || !rect.height) return;
+    const { parts, grip, start, travel, others } = gesture;
+    const scale = gesture.scale.x;
     // A selected object may change the sidebar or the surface's scroll offset.
     // Only physical pointer travel counts, never layout motion underneath it.
     const dx=e.clientX-start.x, dy=e.clientY-start.y;
     if (!gesture.started) {
-      if (Math.hypot(dx, dy) <= (e.pointerType === "touch" ? 6 : 3)) return;
+      if (Math.hypot(dx, dy) <= 3) return;
       gesture.started = true;
     }
-    const delta = {x:dx/scale,y:dy*doc.height/rect.height};
-    const snap =
-      edit?.snap && !e.altKey && Math.hypot(delta.x, delta.y) * scale > 3;
-    const ids = new Set(parts.map((i) => i.id));
-    const others = snap
-      ? items.filter((i) => !ids.has(i.id) && visible(i)).map(outerBox)
-      : [];
+    const delta = {x:dx/scale,y:dy/gesture.scale.y};
+    const snap = edit?.snap && !e.altKey;
+    // Do not attract a departing edge back to its starting guide, or
+    // introduce drift on a stationary axis. Re-enable it on the return trip.
+    travel.x = Math.max(travel.x, Math.abs(dx));
+    travel.y = Math.max(travel.y, Math.abs(dy));
     if (grip) {
       const resized = resizeSelection(
         parts,
@@ -652,6 +695,7 @@ export function SlideSurface({
               height: doc.height,
               others,
               tolerance: 6 / scale,
+              departing: Math.hypot(travel.x, travel.y) < 12,
             }
           : undefined,
       );
@@ -688,6 +732,7 @@ export function SlideSurface({
     if (snap) {
       const box = bounds(parts);
       for (const axis of ["x", "y"] as const) {
+        if (travel[axis] < 12 && Math.abs(delta[axis]) * scale < 6) continue;
         const dim = axis === "x" ? "w" : "h",
           across = axis === "x" ? "y" : "x",
           span = axis === "x" ? "h" : "w",
@@ -696,10 +741,15 @@ export function SlideSurface({
         const neighbors = others.filter(
           (o) => o[across] < start + box[span] && o[across] + o[span] > start,
         );
-        const match = snapAxis(
-          box[axis] + delta[axis],
+        // At the slide boundary a neighbour's centre must not pull the
+        // outer edge off the slide, even if it is fractionally closer.
+        const extent = axis === "x" ? doc.width : doc.height;
+        const pos = box[axis] + delta[axis], end = pos + box[dim];
+        const match = Math.abs(pos)*scale <= 2 ? {line:0,delta:-pos} :
+          Math.abs(end-extent)*scale <= 2 ? {line:extent,delta:extent-end} : snapAxis(
+          pos,
           box[dim],
-          axis === "x" ? doc.width : doc.height,
+          extent,
           others.map(project),
           6 / scale,
           false,
@@ -707,7 +757,9 @@ export function SlideSurface({
           Math.min(doc.width, doc.height) * 0.05,
         );
         if (match) {
-          delta[axis] += match.delta;
+          const correction = magnet(match.delta, 6 / scale);
+          delta[axis] += correction;
+          if (correction !== match.delta) continue;
           guides[axis] = match.line;
           if (match.gaps)
             (guides.gaps ??= []).push(
@@ -747,6 +799,8 @@ export function SlideSurface({
     return calculate(e);
   }
   function motion(e: React.PointerEvent) {
+    // A hover from a second input device is not part of a held drag.
+    if (!(e.buttons & 1)) return;
     if (marquee) {
       if (marquee.pointer !== e.pointerId) return;
       const p = point(e);
@@ -761,6 +815,7 @@ export function SlideSurface({
     }
   }
   function finish(e: React.PointerEvent) {
+    if (unfocused.current && ownsPointer(e.pointerId)) return cancel();
     if (rect && marquee && edit) {
       if (marquee.pointer !== e.pointerId) return;
       board.current?.removeAttribute("data-geometry-gesture");
@@ -801,6 +856,7 @@ export function SlideSurface({
     <div
       {...touchMenu}
       onPointerDownCapture={(e) => {
+        if (e.isPrimary && (unfocused.current || ownsPointer(e.pointerId))) cancel();
         if (e.pointerType === "touch" && !e.isPrimary) return;
         if (
           e.button === 0 &&
@@ -864,7 +920,7 @@ export function SlideSurface({
         }
       }}
       onContextMenu={(e) => {
-        if (controlTouchContext(e)) {
+        if (controlTouchContext(e) || drag.current?.started) {
           e.preventDefault();
           e.stopPropagation();
           return;
@@ -1173,9 +1229,9 @@ export function SlideSurface({
                   <button
                     className="app-grip"
                     style={
-                      it.kind==="valueSquare"||it.kind==="valueLegend"?{left:"auto",top:0,right:0}:it.kind === "table" && it.y < 55
-                        ? { bottom: "auto", top: 0, right: 0 }
-                        : undefined
+                      it.kind==="valueSquare"||it.kind==="valueLegend"
+                        ? {left:"auto",top:0,right:0}
+                        : it.kind==="table" ? tableGrip(original,screenScale,doc.height,quickControls) : undefined
                     }
                     title={
                       "Auswählen oder verschieben · " +
@@ -1301,8 +1357,11 @@ export function SlideSurface({
             }}
           >
             {["top", "right", "bottom", "left"].map((edge) => (
-              <span
+              <button
                 key={edge}
+                type="button"
+                tabIndex={-1}
+                aria-label="Auswahl verschieben"
                 className={"frame-edge " + edge}
                 onPointerDown={(e) => down(e, picked[0])}
               />

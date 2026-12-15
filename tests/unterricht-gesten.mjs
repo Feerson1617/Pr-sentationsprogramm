@@ -8,7 +8,11 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { blank, item, slide } from "../src/model.ts";
 import { syncLines } from "../src/connectors.ts";
-import { changeValueSquare, emptyValueSquare } from "../src/value-square.ts";
+import {
+  changeValueSquare,
+  emptyTriangle,
+  emptyValueSquare,
+} from "../src/value-square.ts";
 import { clickInsertTool } from "./insert-tool.mjs";
 import { record } from "./record.mjs";
 import { nativeScreenshot } from "./native-screenshot.mjs";
@@ -161,6 +165,16 @@ add("Global", "text", {
 });
 add("Kurz", "timer", { temporary: true, seconds: 1200 });
 for (const kind of ["app", "audio", "video"]) add(kind, null);
+const stress = process.argv[4]?.startsWith("stabil");
+if (stress) {
+  add("Dreieck", "valueSquare", {
+    w: 500,
+    h: 420,
+    y: 140,
+    valueSquare: emptyTriangle(),
+  });
+  if (process.argv[4] === "stabil43") document.height = 960;
+}
 syncLines(document);
 
 await mkdir(out, { recursive: true });
@@ -400,6 +414,7 @@ async function observe(id) {
             e.clientY,
             performance.now(),
             e.target.getAttribute("class"),
+            e.buttons,
           ]);
           if (name === "pointerdown") window.captureId = e.pointerId;
           if (name === "pointerup") trace.up = measure();
@@ -839,46 +854,274 @@ async function matrix(entry) {
     await stop?.();
   }
 }
+// Extended native acceptance: compare the pointer path with the preview, the
+// next paint, the countdown tick and the independently reloaded document.
+async function stability() {
+  await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+  await button("Live präsentieren").click();
+  await p.locator(".live-navigation").waitFor();
+  live = true;
+  const rows = [];
+  await p.evaluate(() => {
+    window.focusTrace = [];
+    for (const ev of ["focus", "blur", "visibilitychange"])
+      window.addEventListener(ev, () =>
+        window.focusTrace.push([
+          ev,
+          performance.now(),
+          document.hasFocus(),
+          !!document.querySelector("[data-geometry-gesture]"),
+        ]),
+      );
+  });
+  const surface = p.locator(".paper .slide-surface");
+  const mode = process.argv[4];
+  await app.evaluate(({ BrowserWindow }, small) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.setSimpleFullScreen(false);
+    w.setContentSize(...(small ? [1040, 740] : [1320, 800]));
+    w.center();
+    w.focus();
+  }, mode === "stabil43");
+  await wait(600);
+  for (const entry of cases) {
+    const { id, n } = entry;
+    if (n > 1) await go(n);
+    const o = target(id);
+    await o.waitFor();
+    if (id === "Uhr") await button("Starten", o).click();
+    const scale = (await surface.boundingBox()).width / document.width;
+    const movie =
+      id === "Uhr" && process.env.FOLIO_DEMO === "1"
+        ? await record(
+            await p.context().newCDPSession(p),
+            join(out, "Uhr.webm"),
+          )
+        : null;
+    console.log("Live", n, id, "Maßstab", scale);
+    for (let i = 0; i < (id === "Uhr" ? 60 : 8); i++) {
+      const resize = !!(i % 2),
+        finger = i % 8 >= 4,
+        sign = i % 4 < 2 ? 1 : -1;
+      const from = resize
+        ? await point(p.locator('.paper [data-grip="se"]'))
+        : await handle(id);
+      const b = await o.boundingBox(),
+        s = await surface.boundingBox();
+      const seq = i % 8;
+      const delta = resize ? [34, 23] : [39, 27];
+      if (resize && seq >= 5 && ["Uhr", "Ausschnitt", "Form"].includes(id))
+        delta.splice(0, 2, 8, 7);
+      if (!resize && seq === 4)
+        delta.splice(0, 2, b.x - s.x - 1, b.y - s.y - 1);
+      const edge = !resize && seq === 4;
+      const dx = edge
+          ? -delta[0]
+          : seq === 6
+            ? 335 * scale + s.x - b.x
+            : sign * delta[0],
+        dy = edge
+          ? -delta[1]
+          : seq === 6
+            ? 210 * scale + s.y - b.y
+            : sign * delta[1];
+      const origin = await o.evaluate((e) =>
+        [e.style.left, e.style.top, e.style.width, e.style.height].map(
+          parseFloat,
+        ),
+      );
+      await observe(id);
+      if (finger) await touch("Start", from);
+      else {
+        await p.mouse.move(from.x, from.y);
+        await p.mouse.down();
+      }
+      const paths =
+        i === 0
+          ? [0.2, 0.35, 0.15, 0.55, 0.8, 0.42, 1]
+          : seq === 6
+            ? [0.13, 0.25, 0.5, 1]
+            : [1];
+      for (const u of paths) {
+        const at = { x: from.x + dx * u, y: from.y + dy * u };
+        if (finger) await touch("Move", at);
+        else await p.mouse.move(at.x, at.y);
+        if (paths.length > 4) await wait(22);
+      }
+      await paint();
+      if (i < 2)
+        await app.evaluate(({ BrowserWindow }) => {
+          const w = BrowserWindow.getAllWindows()[0];
+          w.blurWebView();
+          w.webContents.focus();
+        });
+      if (id === "Uhr" && i === 1) await wait(1100);
+      if (finger) await touch("End");
+      else await p.mouse.up();
+      await paint();
+      if (id === "Uhr" && i === 1) await wait(1100);
+      const trace = await p.evaluate(() => window.gestureEnd());
+      const saved = (await stored()).items.find((t) => t.id === id);
+      const preview = trace.up?.object,
+        final = trace.after.object;
+      const row = {
+        id,
+        i,
+        scale,
+        finger,
+        resize,
+        origin,
+        dx,
+        dy,
+        preview: preview?.doc,
+        final: final.doc,
+        saved: [saved.x, saved.y, saved.w, saved.h],
+      };
+      rows.push(row);
+      try {
+        assert.ok(preview);
+        same(preview, final);
+        for (const t of trace.frames.filter((t) => t.t > trace.up.t))
+          same(preview, t.object);
+        near(final.doc, row.saved, 0.02, "Gespeicherte Maße");
+        const diff = final.doc.map((v, k) => (v - origin[k]) * scale);
+        if (resize) {
+          assert.ok(
+            diff[2] * sign > 1 && diff[3] * sign > 0,
+            "Größe unverändert",
+          );
+          near(diff.slice(0, 2), [0, 0], 0.1, "Gegenanker");
+          const bounds = trace.before.frame.doc;
+          const factor =
+            (dx * bounds[2] + dy * bounds[3]) /
+            (bounds[2] ** 2 + bounds[3] ** 2);
+          near(
+            diff.slice(2),
+            [factor * origin[2], factor * origin[3]],
+            3.5,
+            "Proportionale Skalierung",
+          );
+        } else {
+          near(diff, [dx, dy, 0, 0], 3.5, "Freie Position");
+          if (edge) near([final.css[0], final.css[1]], [s.x, s.y], 1.2, "Rand");
+        }
+      } catch (err) {
+        console.error(
+          row,
+          trace.events,
+          await p.evaluate(() => window.focusTrace.slice(-8)),
+          trace.frames
+            .filter((f, i) => i % 8 === 0)
+            .map((f) => [f.t, f.object.doc]),
+        );
+        throw err;
+      }
+    }
+    await movie?.();
+    if (id === "Uhr") {
+      await button("Pausieren", o).waitFor();
+      await shot("Countdown");
+    }
+    // Duplicate uses the regular insertion path without changing the Mac clipboard.
+    const all = p.locator(".paper [data-item]");
+    const ids = await all.evaluateAll((els) =>
+      els.map((el) => el.dataset.item),
+    );
+    await p.keyboard.press("Meta+d");
+    await paint();
+    const copy = await all.evaluateAll(
+      (els, ids) =>
+        els.find((el) => !ids.includes(el.dataset.item))?.dataset.item,
+      ids,
+    );
+    assert.ok(copy, "Kein neues Objekt " + id);
+    const edge = p.locator(".paper .frame-edge.bottom");
+    const r = await edge.boundingBox();
+    assert.ok(r);
+    const x = r.x + r.width * 0.31,
+      y = r.y + r.height * 0.5;
+    const before = await target(copy).boundingBox();
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    await p.mouse.move(x + 24, y - 25, { steps: 4 });
+    await p.mouse.up();
+    await paint();
+    const after = await target(copy).boundingBox();
+    near(
+      [after.x - before.x, after.y - before.y],
+      [24, -25],
+      3.5,
+      "Erster Zug am neuen Objekt " + id,
+    );
+    results.checks.push({ id, inserted: true, before, after });
+    await undo();
+    await undo();
+    await target(copy).waitFor({ state: "detached" });
+    await writeFile(join(out, "Messwerte.json"), JSON.stringify(rows));
+  }
+  assert.deepEqual(results.errors, []);
+  console.log(
+    "PASS",
+    mode,
+    rows.length,
+    "davon 60 direkt nacheinander an laufender Uhr, dazu",
+    results.checks.length,
+    "Erstzüge nach Duplizieren",
+  );
+  results.pass = true;
+}
+
 try {
   await mkdir(root);
   await mkdir(profile);
   await writeFile(join(profile, "material.json"), JSON.stringify({ root }));
   await writeFile(join(root, "Projekt.folio"), JSON.stringify(document));
   await start();
+  if (stress)
+    await app.evaluate(
+      ({ BrowserWindow }, small) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(
+          ...(small ? [1040, 740] : [1320, 800]),
+        ),
+      process.argv[4] === "stabil43",
+    );
   await prepare();
-  for (const entry of cases) await matrix(entry);
-  await go(1);
-  const edited = await stored();
-  await button("Live präsentieren").click();
-  await p.locator(".live-navigation").waitFor();
-  live = true;
-  for (const entry of cases) await matrix(entry);
-  const end = await stored();
-  assert.ok(end.clocks.Dauer.end > Date.now());
-  await app.close();
-  app = null;
-  await start();
-  await p.locator(".live-navigation").waitFor();
-  const restored = await stored();
-  assert.deepEqual(restored.items, end.items);
-  await p
-    .locator(".live-navigation")
-    .getByTitle("Live-Präsentation beenden", { exact: true })
-    .click();
-  await button("Änderungen verwerfen").click();
-  await button("Live präsentieren").waitFor();
-  const discarded = await stored();
-  assert.deepEqual(discarded.items, edited.items);
-  assert.equal(results.moves.length, cases.length * 24 + 2);
-  assert.deepEqual(results.errors, []);
-  results.pass = true;
-  console.log(
-    "PASS",
-    results.moves.length,
-    "Bewegungen",
-    results.rings.length,
-    "Ringöffnungen",
-  );
+  if (stress) await stability();
+  else {
+    for (const entry of cases) await matrix(entry);
+    await go(1);
+    const edited = await stored();
+    await button("Live präsentieren").click();
+    await p.locator(".live-navigation").waitFor();
+    live = true;
+    for (const entry of cases) await matrix(entry);
+    const end = await stored();
+    assert.ok(end.clocks.Dauer.end > Date.now());
+    await app.close();
+    app = null;
+    await start();
+    await p.locator(".live-navigation").waitFor();
+    const restored = await stored();
+    assert.deepEqual(restored.items, end.items);
+    await p
+      .locator(".live-navigation")
+      .getByTitle("Live-Präsentation beenden", { exact: true })
+      .click();
+    await button("Änderungen verwerfen").click();
+    await button("Live präsentieren").waitFor();
+    const discarded = await stored();
+    assert.deepEqual(discarded.items, edited.items);
+    assert.equal(results.moves.length, cases.length * 24 + 2);
+    assert.deepEqual(results.errors, []);
+    results.pass = true;
+    console.log(
+      "PASS",
+      results.moves.length,
+      "Bewegungen",
+      results.rings.length,
+      "Ringöffnungen",
+    );
+  }
 } catch (e) {
   console.error(
     e.message.slice(0, 480),

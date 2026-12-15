@@ -289,6 +289,12 @@ if (!app.requestSingleInstanceLock()) {
       if (!BrowserWindow.getAllWindows().length) create();
     });
   });
+  // WebView focus can briefly change during a drag on macOS. A transfer
+  // to a different Folio window is a genuine interruption.
+  app.on("browser-window-focus", (_event, focused) => {
+    if (main && focused !== main && !main.isDestroyed() && !main.webContents.isDestroyed())
+      main.webContents.send("other-window-focused");
+  });
   app.on("second-instance", () => main?.focus());
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();

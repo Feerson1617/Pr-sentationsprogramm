@@ -39,6 +39,11 @@ contextBridge.exposeInMainWorld("folioDesktop", {
     project: (file) =>
       ipcRenderer.invoke("apps-import-project", webUtils.getPathForFile(file)),
   },
+  onOtherWindowFocus: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on("other-window-focused", handler);
+    return () => ipcRenderer.removeListener("other-window-focused", handler);
+  },
   onVerify: (callback) => {
     ipcRenderer.on("verify-material", async (_event, token, kind, value) => {
       let result = true;

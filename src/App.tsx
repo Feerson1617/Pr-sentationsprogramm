@@ -2782,6 +2782,7 @@ export function App({ initial }: { initial: Workspace }) {
                       contextControls={!blackout && !maxApp && boardTool === "select" ? edit : undefined}
                       edit={!liveMode || liveObjects ? edit : undefined}
                       quickControls={liveObjects}
+                      screenScale={scale}
                       step={liveMode ? step : undefined}
                       boardInput={
                         boardTool === "select"

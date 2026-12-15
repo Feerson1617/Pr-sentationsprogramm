@@ -8,6 +8,7 @@ import {
   validGeometry,
   geometryLimit,
   snapAxis,
+  magnet,
   type Box,
 } from "./geometry";
 import type { Item } from "./model";
@@ -148,6 +149,7 @@ export interface SnapScene {
   height: number;
   others: Box[];
   tolerance: number;
+  departing?: boolean;
 }
 export function resizeSelection(
   items: Item[],
@@ -210,7 +212,13 @@ export function resizeSelection(
         hy,
       );
     const point = actualPoint(changes),
-      probe = 0.001,
+      origin = gripPoint(frame, hx, hy);
+    if (
+      snap.departing &&
+      Math.hypot(point.x - origin.x, point.y - origin.y) < snap.tolerance
+    )
+      return { changes, guides };
+    const probe = 0.001,
       near = actualPoint(feasible(ratio + probe));
     let best = snap.tolerance,
       chosen = ratio;
@@ -239,7 +247,7 @@ export function resizeSelection(
         ratio + adjustment <= max
       ) {
         best = cost;
-        chosen = ratio + adjustment;
+        chosen = ratio + magnet(adjustment * length, snap.tolerance) / length;
       }
     }
     if (chosen !== ratio) {

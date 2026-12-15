@@ -14,6 +14,7 @@ declare global {
   interface Window {
     folioFlushForClose?: () => Promise<boolean>;
     folioDesktop?: {
+      onOtherWindowFocus?(callback: () => void): () => void;
       presentationScreen?: (
         mode: "enter" | "leave" | "toggle",
       ) => Promise<boolean>;

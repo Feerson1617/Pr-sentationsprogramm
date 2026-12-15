@@ -1598,6 +1598,9 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .edge-axis.compact .track-select.row{left:calc(-43 * var(--px))}
 .edge-axis.compact.inset .track-select.col{top:calc(24 * var(--px))}
 .edge-axis.compact.inset .track-select.row{left:calc(24 * var(--px))}
+.transform-frame .frame-edge{background:transparent;padding:0;border:0;border-radius:0;min-width:0;min-height:0}
+.frame-edge.top,.frame-edge.bottom{width:100%}
+.frame-edge.left,.frame-edge.right{height:100%}
 .frame-edge{position:absolute;pointer-events:auto;cursor:move;touch-action:none}
 .frame-edge.top,.frame-edge.bottom{height:calc(5 * var(--screen-pixel,1px));left:0;right:0}
 .frame-edge.left,.frame-edge.right{width:calc(5 * var(--screen-pixel,1px));top:0;bottom:0}

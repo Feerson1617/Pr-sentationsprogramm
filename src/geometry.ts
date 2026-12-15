@@ -134,6 +134,13 @@ export function overlaps(a: Box, b: Box) {
     a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
   );
 }
+// Only the inner third locks. Ease into free motion at the outer edge so
+// crossing a guide by a fraction of a pixel cannot move the object by six.
+export function magnet(delta: number, tolerance: number) {
+  const d = Math.abs(delta);
+  if (d <= tolerance / 3) return delta;
+  return Math.sign(delta) * Math.max(0, (tolerance - d) / 2);
+}
 export function snapAxis(
   pos: number,
   size: number,
