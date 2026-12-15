@@ -1,3 +1,5 @@
+import {fonts} from "./fonts";
+export {fonts};
 import { emptyChart, remapChart, type Chart } from "./chart";
 import { stackItems } from "./layers";
 import { fitContentFrame, outerBox } from "./geometry";
@@ -135,16 +137,6 @@ export interface Workspace {
 }
 export const uid = () => crypto.randomUUID();
 export const clone = <T>(v: T): T => structuredClone(v);
-export const fonts = [
-  "DM Sans",
-  "DM Serif Display",
-  "Atkinson Hyperlegible",
-  "Source Serif 4",
-  "Barlow Condensed",
-  "IBM Plex Mono",
-  "Nunito",
-  "STIX Two Text",
-];
 export function item(kind: Kind, props: Partial<Item> = {}): Item {
   const base: Item = {
     id: uid(),

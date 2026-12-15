@@ -762,7 +762,7 @@ export function Inspector({
                       Diagrammdaten bearbeiten
                     </button>
                   ) : it.kind==="valueSquare"||it.kind==="valueLegend"?(
-                    <p>{it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Farbe und Schraffur bleiben mit dem Wertequadrat verbunden."}</p>
+                    <p>{it.valueSquare?.triangle?"Im Dreieck einen Schwerpunkt antippen oder verschieben. Die drei Anteile ergeben zusammen 100 %.":it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Positionen und Farben bleiben mit der Methode verbunden."}</p>
                   ) : it.kind === "app" ? (
                     appControls
                   ) : it.kind === "timer" ? (

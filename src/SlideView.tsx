@@ -1179,7 +1179,7 @@ export function SlideSurface({
                     }
                     title={
                       "Auswählen oder verschieben · " +
-                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?"Wertequadrat":it.kind==="valueLegend"?"Legende":"Tabelle"))
+                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?(it.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat"):it.kind==="valueLegend"?"Legende":"Tabelle"))
                     }
                     onPointerDown={(e) => down(e, it)}
                   >

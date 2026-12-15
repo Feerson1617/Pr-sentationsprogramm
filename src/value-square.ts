@@ -1,3 +1,4 @@
+import {fonts} from "./fonts";
 import type {Doc,Item} from "./model";
 export const valueAxes=["left","right","top","bottom"] as const;
 export type ValueAxis=typeof valueAxes[number];
@@ -5,10 +6,19 @@ export type ValueCoordinate="x"|"y";
 export const valueLimit=12;
 export const valueBlue="#2864b5";
 export const valueColors:Readonly<Record<string,string>>={"#2864b5":"Blau","#b28705":"Gelb","#378257":"Grün","#b34242":"Rot","#8555a9":"Violett","#ce7133":"Orange","#268d96":"Türkis","#363c42":"Anthrazit"};
-export type ValuePosition={id:number;name:string;x:number;y:number;color:string;hatch:boolean};
-export type ValueSquare={version:1;axes:Record<ValueAxis,string>;next:number;positions:ValuePosition[]};
+export type NameMode="number"|"name"|"both"|"none";
+export type MethodStyle={font?:string;size?:number;color?:string;bold?:boolean;italic?:boolean;underline?:boolean;align?:"left"|"center"|"right";dx?:number;dy?:number};
+export type Triangle={dimensions:string[];scales:string[];colors:string[];background:string;line:string;stroke:number;grid:boolean;guides:boolean};
+export const triangleKeys=["d0","d1","d2","s0","s1","s2"] as const;
+export type MethodKey=ValueAxis|ValueCoordinate|typeof triangleKeys[number];
+export type ValuePosition={mode?:NameMode;id:number;name:string;x:number;y:number;color:string;hatch:boolean};
+export type ValueSquare={triangle?:Triangle;titles?:{x:string;y:string};styles?:Record<string,MethodStyle>;version:1;axes:Record<ValueAxis,string>;next:number;positions:ValuePosition[]};
 export type ValueAction=
-  |{type:"axis";axis:ValueAxis;text:string}
+  |{type:"triangle";patch:Partial<Triangle>}
+  |{type:"move";id:number;x:number;y:number}
+  |{type:"style";key:string;patch:MethodStyle}
+  |{type:"mode";id:number;mode:NameMode}
+  |{type:"axis";axis:MethodKey;text:string}
   |{type:"add";x:number;y:number}
   |{type:"name";id:number;text:string}
   |{type:"color";id:number;color:string}
@@ -17,6 +27,9 @@ export type ValueAction=
   |{type:"correct";id:number;axis:ValueCoordinate;value:number}
   |{type:"remove";id:number};
 export const emptyValueSquare=():ValueSquare=>({version:1,axes:{left:"",right:"",top:"",bottom:""},next:1,positions:[]});
+export const emptyTriangle=():ValueSquare=>({...emptyValueSquare(),triangle:{
+ dimensions:["Ökologie","Ökonomie","Soziales"],scales:["","",""],colors:["#277353","#285fad","#a55021"],background:"#fffdf8",line:"#53685e",stroke:3,grid:false,guides:false
+}});
 export function valueText(text:string,limit=80){
   return text.replace(/[\x00-\x1f\x7f\s]+/gu," ").trim().slice(0,limit).replace(/[\uD800-\uDBFF]$/,"").trim();
 }
@@ -25,16 +38,54 @@ const coordinate=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n
 const serial=(n:unknown):n is number=>typeof n==="number"&&Number.isSafeInteger(n)&&n>=1&&n<=1_000_000;
 const record=(o:unknown):o is Record<string,unknown>=>!!o&&typeof o==="object"&&!Array.isArray(o);
 const exact=(o:Record<string,unknown>,keys:string[])=>Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+function optional(o:Record<string,unknown>,required:string[],extras:string[]){
+ return required.every(k=>Object.hasOwn(o,k))&&Object.keys(o).every(k=>required.includes(k)||extras.includes(k));
+}
+const safeText=(s:unknown)=>typeof s==="string"&&valueText(s)===s;
+function validTriangle(t:unknown){
+ const triple=(v:unknown,check:(s:unknown)=>boolean)=>Array.isArray(v)&&v.length===3&&[0,1,2].every(i=>check(v[i]));
+ return record(t)&&exact(t,["dimensions","scales","colors","background","line","stroke","grid","guides"])&&
+  triple(t.dimensions,safeText)&&triple(t.scales,safeText)&&triple(t.colors,color)&&color(t.line)&&color(t.background)&&
+  typeof t.stroke==="number"&&t.stroke>=1&&t.stroke<=16&&typeof t.grid==="boolean"&&typeof t.guides==="boolean";
+}
+function validStyle(v:unknown){
+ return record(v)&&Object.entries(v).every(([key,a])=>{
+  switch(key){
+   case "font":return typeof a==="string"&&fonts.includes(a);
+   case "size":return typeof a==="number"&&a>=6&&a<=160;
+   case "italic":case "bold":case "underline":return typeof a==="boolean";
+   case "color":return color(a);
+   case "align":return a==="left"||a==="center"||a==="right";
+   case "dx":case "dy":return coordinate(a);
+   default:return false;
+  }
+ });
+}
 export function validValueSquare(o:unknown):o is ValueSquare{
-  if(!record(o)||!exact(o,["version","axes","next","positions"])||o.version!==1||!serial(o.next)||
+  if(!record(o)||!optional(o,["version","axes","next","positions"],["titles","styles","triangle"])||o.version!==1||!serial(o.next)||
     !record(o.axes)||!exact(o.axes,[...valueAxes])||!valueAxes.every(k=>typeof (o.axes as Record<string,unknown>)[k]==="string"&&valueText((o.axes as Record<string,string>)[k])===(o.axes as Record<string,string>)[k])||
     !Array.isArray(o.positions)||o.positions.length>valueLimit)return false;
+  if(o.triangle!==undefined&&!validTriangle(o.triangle))return false;
+  if(o.titles!==undefined&&(!record(o.titles)||!exact(o.titles,["x","y"])||!safeText(o.titles.x)||!safeText(o.titles.y)))return false;
+  const keys=new Set<string>(o.triangle?triangleKeys:[...valueAxes,"x","y"]);
   const seen=new Set<number>(),next=o.next;
-  return o.positions.every(p=>{
-    if(!record(p)||!exact(p,["id","name","x","y","color","hatch"])||!serial(p.id)||p.id>=next||seen.has(p.id)||
+  if(!o.positions.every(p=>{
+    if(!record(p)||!optional(p,["id","name","x","y","color","hatch"],["mode"])||!serial(p.id)||p.id>=next||seen.has(p.id)||
       typeof p.name!=="string"||!p.name||valueText(p.name)!==p.name||!coordinate(p.x)||!coordinate(p.y)||!color(p.color)||typeof p.hatch!=="boolean")return false;
+    if(o.triangle&&(p.x<0||p.y<0||p.x+p.y>1))return false;
+    if(p.mode!==undefined&&!(["name","number","both","none"] as unknown[]).includes(p.mode))return false;
+    keys.add("tag"+p.id);keys.add("legend"+p.id);
     seen.add(p.id);return true;
-  });
+  }))return false;
+  return o.styles===undefined||(record(o.styles)&&Object.entries(o.styles).every(([k,s])=>keys.has(k)&&validStyle(s)));
+}
+function position(plan:ValueSquare,{x,y}:ValuePoint){
+ if(!plan.triangle)return {x:normalizedCoordinate(x),y:normalizedCoordinate(y)};
+ // Two barycentric weights. The third is always the remainder.
+ if(x<0||y<0||x+y>1+1e-10)throw Error("Position außerhalb des Dreiecks.");
+ const a=Math.round(x*100000);
+ return {x:a/100000,y:Math.min(100000-a,Math.round(y*100000))/100000};
+
 }
 export function normalizedCoordinate(n:number){
   if(!Number.isFinite(n))throw Error("Ungültige Achsenposition.");
@@ -45,12 +96,22 @@ export function changeValueSquare(old:ValueSquare,action:ValueAction):ValueSquar
   if(!validValueSquare(old))throw Error("Ungültiges Wertequadrat.");
   const next=structuredClone(old);
   if(action.type==="axis"){
-    if(!valueAxes.includes(action.axis))throw Error("Unbekanntes Achsenende.");
-    next.axes[action.axis]=valueText(action.text);
+    const key=action.axis,text=valueText(action.text);
+    if(next.triangle){
+      if(!triangleKeys.some(k=>k===key))throw Error("Unbekannte Dimension.");
+      next.triangle[key[0]==="d"?"dimensions":"scales"][Number(key[1])]=text;
+    }else if(key==="x"||key==="y")(next.titles??={x:"",y:""})[key]=text;
+    else if(valueAxes.some(k=>k===key))next.axes[key as ValueAxis]=text;
+    else throw Error("Unbekanntes Achsenende.");
+  }else if(action.type==="style"){
+    next.styles={...next.styles,[action.key]:{...next.styles?.[action.key],...action.patch}};
+  }else if(action.type==="triangle"){
+    if(!next.triangle)throw Error("Dreieck fehlt.");
+    next.triangle={...next.triangle,...structuredClone(action.patch)};
   }else if(action.type==="add"){
     if(next.positions.length>=valueLimit||next.next>=1_000_000)throw Error("Maximal zwölf Gruppenpositionen.");
     const id=next.next++;
-    next.positions.push({id,name:"Gruppe "+id,x:normalizedCoordinate(action.x),y:normalizedCoordinate(action.y),color:valueBlue,hatch:false});
+    next.positions.push({id,name:"Gruppe "+id,...position(next,action),color:next.triangle?Object.keys(valueColors)[(id-1)%8]:valueBlue,hatch:false});
   }else if(action.type==="allHatch")next.positions.forEach(p=>p.hatch=action.value);
   else{
     const p=next.positions.find(p=>p.id===action.id);
@@ -58,8 +119,13 @@ export function changeValueSquare(old:ValueSquare,action:ValueAction):ValueSquar
     if(action.type==="name")p.name=valueText(action.text)||"Gruppe "+p.id;
     if(action.type==="color")p.color=action.color;
     if(action.type==="hatch")p.hatch=action.value;
-    if(action.type==="correct")p[action.axis]=normalizedCoordinate(action.value);
-    if(action.type==="remove")next.positions=next.positions.filter(g=>g.id!==action.id);
+    if(action.type==="mode")p.mode=action.mode;
+    if(action.type==="move"&&next.triangle)Object.assign(p,position(next,action));
+    if(action.type==="correct"&&!next.triangle)p[action.axis]=normalizedCoordinate(action.value);
+    if(action.type==="remove"){
+      next.positions=next.positions.filter(g=>g.id!==action.id);
+      if(next.styles){delete next.styles["tag"+p.id];delete next.styles["legend"+p.id]}
+    }
   }
   if(!validValueSquare(next))throw Error("Ungültige Gruppenposition.");
   return next;

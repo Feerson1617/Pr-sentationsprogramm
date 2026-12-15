@@ -1,3 +1,5 @@
+import {BoardKeyboard} from "./BoardKeyboard";
+import {SlidersHorizontal} from "lucide-react";
 import { PersonalColors } from "./personal-colors";
 import { concealed, shownAt, hiddenDataSources, inheritedProtection } from "./cover";
 import {
@@ -29,7 +31,7 @@ import {QualityReview} from "./QualityReview";
 import type {QualityFinding,QualityReview as Review} from "./quality-findings";
 import {stackItems} from "./layers";
 import { sealExportImages, visibleImageData, needsSealedImage } from "./export-images";
-import {applyValueAction,type ValueAction} from "./value-square";
+import {emptyTriangle,applyValueAction,type ValueAction} from "./value-square";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -1623,7 +1625,7 @@ export function App({ initial }: { initial: Workspace }) {
     const away = (e: PointerEvent) => {
       if (
         !(e.target instanceof Element) ||
-        e.target.closest(".table-object,.floating,.transform-frame,.object-quick,.app-grip")
+        e.target.closest("[data-board-keyboard],.table-object,.floating,.transform-frame,.object-quick,.app-grip")
       )
         return;
       const previous = document.activeElement;
@@ -1708,6 +1710,7 @@ export function App({ initial }: { initial: Workspace }) {
       return {icon:ChartLine,label:"Diagramm",title:"Diagramm bearbeiten",run:run(()=>setPanel({id:obj.id}))};
     }
     if(obj.kind==="app"||obj.kind==="video")return {icon:Maximize2,label:"Maximieren",run:run(()=>setMaxApp(obj.id))};
+    if(obj.valueSquare?.triangle)return {icon:SlidersHorizontal,label:"Raster",title:"Dreieck gestalten",run:run(()=>window.dispatchEvent(new CustomEvent("folio-triangle",{detail:obj.id})))};
     if(obj.valueSquare?.positions.length){
       const on=obj.valueSquare.positions.every(v=>v.hatch);
       return {icon:Square,label:on?"Ohne Muster":"Schraffur",title:"Schraffierung aller Gruppen umschalten",
@@ -2168,16 +2171,17 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([obj.id]);
     }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
   }
-  function insertValueSquare(){
+  function insertMethod(triangle:boolean,newSlide:boolean){
     try{
       const board=item("valueSquare",{x:doc.width*.235,y:doc.height*.035,w:doc.width*.745,h:doc.height*.93});
+      if(triangle)board.valueSquare=emptyTriangle();
       const legend=item("valueLegend",{valueSource:board.id,x:doc.width*.022,y:doc.height*.045,w:doc.width*.205,h:Math.min(doc.height*.15,108)});
-      st.change(d=>{
+      if(newSlide)st.newSlide(false,[board,legend]);else st.change(d=>{
         const target=d.slides.find(sl=>sl.id===s.id);if(d.id!==doc.id||!target)throw Error("Zielfolie nicht mehr verfügbar.");
         target.items.push(board,legend);
       });
       st.clear();if(liveMode)setTools(false);
-    }catch(error){reportImport(error,"Wertequadrat konnte nicht eingefügt werden.");}
+    }catch(error){reportImport(error,"Methode konnte nicht eingefügt werden.");}
   }
   async function insertBoardTemplate(){
     const check=importGuard(),slideId=s.id,docId=doc.id;
@@ -2457,10 +2461,13 @@ export function App({ initial }: { initial: Workspace }) {
   const methodKoffer=(<details className="live-tool-group method-koffer" data-insert-group="methods">
     <summary><BriefcaseBusiness aria-hidden/><span>Methodenkoffer</span></summary>
     <div className="method-choices">
-      <button type="button" className="method-choice" title="Wertequadrat einfügen" onClick={insertValueSquare}>
-        <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M3 16H29 M16 3V29" stroke="currentColor" fill="none" strokeWidth="1.4"/><path d="M7 16V7H16 M16 25H25V16" stroke="#2864b5" strokeWidth="2.5" strokeLinejoin="round" fill="none"/><circle cx="7" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="7" r="1.6" fill="#2864b5"/><circle cx="25" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="25" r="1.6" fill="#2864b5"/></svg>
-        <span><strong>Wertequadrat</strong><small>Positionen vergleichen</small></span><Plus aria-hidden/>
-      </button>
+      {["Wertequadrat","Nachhaltigkeitsdreieck"].map((name,i)=><div key={name} className="method-row">
+        <button type="button" className="method-choice" title={name+" einfügen"} onClick={()=>insertMethod(!!i,false)}>
+          {i?<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 2 28H30Z" fill="none" stroke="#247453" strokeWidth="2.4"/><circle cx="13" cy="19" r="3" fill="#2864b5"/></svg>:<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M3 16H29 M16 3V29" stroke="currentColor" fill="none" strokeWidth="1.4"/><path d="M7 16V7H16 M16 25H25V16" stroke="#2864b5" strokeWidth="2.5" strokeLinejoin="round" fill="none"/><circle cx="7" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="7" r="1.6" fill="#2864b5"/><circle cx="25" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="25" r="1.6" fill="#2864b5"/></svg>}
+          <span>{i?<>Nachhaltigkeits&shy;dreieck</>:name}</span>
+        </button>
+        <button type="button" title={name+" auf neuer Folie einfügen"} aria-label={name+" auf neuer Folie einfügen"} onClick={()=>insertMethod(!!i,true)}><FilePlus2/></button>
+      </div>)}
     </div>
   </details>);
   const toolBar=(
@@ -2482,6 +2489,7 @@ export function App({ initial }: { initial: Workspace }) {
   );
   return (
     <PersonalColors.Provider value={collection.data.colors}>
+      <BoardKeyboard live={liveMode}/>
       <Palette
         store={collection}
         design={doc.design?.palette}
@@ -3084,7 +3092,7 @@ export function App({ initial }: { initial: Workspace }) {
         )}
         {context && (ringAllowed && it ?
           <ActionRing key={context.hits[0]} x={context.x} y={context.y} live={liveMode}
-            selection={ringSelection} action={contextAction} close={closeObjectContext}
+            selection={ringSelection} resizeText={size=>st.patch({size})} action={contextAction} close={closeObjectContext}
             patch={patch=>{st.patch(patch);if(patch.cover&&liveMode)st.clear();closeObjectContext();}}
             more={()=>setContext(c=>c&&{...c,quick:false})} special={shortcut(it)}
             secondary={selected.length===1 && it.kind==="app" ?
@@ -3203,8 +3211,8 @@ export function App({ initial }: { initial: Workspace }) {
                               ? obj.html?.replace(/<[^>]+>/g, " ").slice(0, 32)
                               : {
                                   shape: "Form",
-                                  valueSquare: "Wertequadrat",
-                                  valueLegend: "Wertequadrat-Legende",
+                                  valueSquare: obj.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat",
+                                  valueLegend: "Legende",
                                   ink: "Zeichnung",
                                   chart: "Diagramm",
                                   table: "Tabelle",

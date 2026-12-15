@@ -65,6 +65,7 @@ export function Floating({
     }
     const away = (e: PointerEvent) => {
       if (
+        !(e.target instanceof Element && e.target.closest("[data-board-keyboard]")) &&
         !box.contains(e.target as Node) &&
         !element?.contains(e.target as Node)
       )

@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  Type,
+  Plus,
+  Minus,
   ArrowDown,
   ArrowUp,
   ArrowDownToLine,
@@ -35,13 +38,14 @@ type Props = {
   live: boolean;
   selection: Item[];
   action: (id: string) => void;
+  resizeText: (size: number) => void;
   patch: (changes: Partial<Item>) => void;
   more: () => void;
   close: () => void;
   special?: Shortcut;
   secondary?: Shortcut;
 };
-type Level = "main" | "color" | "layer";
+type Level = "main" | "color" | "layer" | "size";
 type Entry = Shortcut & {
   slot: number;
   swatch?: string;
@@ -49,6 +53,19 @@ type Entry = Shortcut & {
   danger?: boolean;
 };
 
+const shortLabels: Record<string, string> = {
+  Duplizieren: "Kopie",
+  Verbinden: "Binden",
+  Beschriften: "Text",
+  Auswerten: "Werte",
+  Maximieren: "Vollbild",
+  Vergleichen: "Vergleich",
+  "Ganz zurück": "Hinten",
+  "Ganz vor": "Vorne",
+  "Ohne Muster": "Muster aus",
+  Ausschnitt: "Zuschnitt",
+  Terrakotta: "Tonrot",
+};
 export function ActionRing({
   x,
   y,
@@ -56,6 +73,7 @@ export function ActionRing({
   selection,
   action,
   patch,
+  resizeText,
   more,
   close,
   special,
@@ -75,8 +93,11 @@ export function ActionRing({
   const current = single && property ? single[property] : undefined;
   const uncover = !live && selection.every((it) => it.cover);
   const back = () => (level === "main" ? close() : setLevel("main"));
-  const entries: Entry[] = [];
-  if (level === "main") {
+  const entries: Entry[] = [],
+    outer: Entry[] = [];
+  const size = single?.size ?? 30;
+  const toggle = (v: Level) => setLevel(level === v ? "main" : v);
+  {
     entries.push(
       {
         slot: 0,
@@ -102,17 +123,52 @@ export function ActionRing({
         label: "Duplizieren",
         run: () => action("duplicate"),
       },
-      { slot: 5, icon: Layers, label: "Ebene", run: () => setLevel("layer") },
+      { slot: 5, icon: Layers, label: "Ebene", run: () => toggle("layer") },
     );
     const moreAction = { icon: MoreHorizontal, label: "Mehr", run: more };
     entries.push({
       slot: 1,
       ...(property
-        ? { icon: Palette, label: "Farbe", run: () => setLevel("color") }
+        ? { icon: Palette, label: "Farbe", run: () => toggle("color") }
         : (secondary ?? moreAction)),
     });
     if (special || property || secondary)
       entries.push({ slot: 2, ...(special ?? moreAction) });
+    if (single && (single.kind === "text" || single.kind === "shape")) {
+      entries.push({
+        slot: 6,
+        icon: Type,
+        label: "Größe",
+        title: "Schriftgröße",
+        run: () => toggle("size"),
+      });
+    }
+  }
+  if (level === "size") {
+    [16, 20, 24, 28, 32, 36, 40, 48, 60, 72].forEach((value, i) =>
+      outer.push({
+        slot: i + 1,
+        icon: Type,
+        label: String(value),
+        title: "Schriftgröße " + value,
+        current: size === value,
+        run: () => {
+          if (size !== value) resizeText(value);
+        },
+      }),
+    );
+    for (const delta of [-2, 2]) {
+      const next = Math.max(1, Math.min(4096, Math.round(size) + delta));
+      outer.push({
+        slot: delta < 0 ? 11 : 0,
+        icon: delta < 0 ? Minus : Plus,
+        label: delta < 0 ? "Kleiner" : "Größer",
+        title: delta < 0 ? "Schrift verkleinern" : "Schrift vergrößern",
+        run: () => {
+          if (next !== size) resizeText(next);
+        },
+      });
+    }
   } else if (level === "layer") {
     const icons = {
       front: ArrowUpToLine,
@@ -121,7 +177,7 @@ export function ActionRing({
       back: ArrowDownToLine,
     };
     (["front", "forward", "back", "backward"] as const).forEach((id, slot) =>
-      entries.push({
+      outer.push({
         slot,
         icon: icons[id],
         label: ["Ganz vor", "Vor", "Ganz zurück", "Zurück"][slot],
@@ -129,7 +185,7 @@ export function ActionRing({
         run: () => action(id),
       }),
     );
-  } else if (property) {
+  } else if (property && level === "color") {
     const palette: Record<string, string> = {
       ...(single?.kind === "timer" ? timerColors : valueColors),
       "#ffffff": "Weiß",
@@ -137,7 +193,7 @@ export function ActionRing({
     if (current && /^#[a-f0-9]{6}$/i.test(current) && !palette[current])
       palette[current] = "Aktuell";
     Object.entries(palette).forEach(([swatch, label], slot) =>
-      entries.push({
+      outer.push({
         slot,
         icon: Check,
         label,
@@ -155,7 +211,7 @@ export function ActionRing({
       const v = window.visualViewport,
         w = v?.width ?? innerWidth,
         h = v?.height ?? innerHeight;
-      const side = level === "main" ? 298 : 368;
+      const side = level === "main" ? 218 : 344;
       const compact =
         Math.min(w, h) < side + 16 ||
         parseFloat(getComputedStyle(box).fontSize) > 17;
@@ -163,13 +219,21 @@ export function ActionRing({
       box.style.width = Math.min(w - 16, side) + "px";
       box.style.maxHeight = h - 16 + "px";
       const dim = box.getBoundingClientRect();
+      // Keep the hub stationary when a second ring can fit at this edge.
+      const offset = !compact && Math.min(w, h) >= 360 ? (344 - side) / 2 : 0;
       box.style.left =
         (v?.offsetLeft ?? 0) +
-        Math.max(8, Math.min(x - dim.width / 2, w - dim.width - 8)) +
+        Math.max(
+          8 + offset,
+          Math.min(x - dim.width / 2, w - dim.width - 8 - offset),
+        ) +
         "px";
       box.style.top =
         (v?.offsetTop ?? 0) +
-        Math.max(8, Math.min(y - dim.height / 2, h - dim.height - 8)) +
+        Math.max(
+          8 + offset,
+          Math.min(y - dim.height / 2, h - dim.height - 8 - offset),
+        ) +
         "px";
     }
     place();
@@ -189,8 +253,8 @@ export function ActionRing({
       v?.removeEventListener("scroll", place);
     };
   }, [level, x, y]);
-  const slots = level === "main" ? 6 : entries.length;
-  const radius = level === "main" ? 99 : 134;
+  const positions =
+    entries.length > 6 ? [0, 1, 2, 4, 5, 6, 7] : [0, 1, 3, 4, 5, 7];
   return createPortal(
     <div
       className="ring-shield"
@@ -244,46 +308,62 @@ export function ActionRing({
           {level === "main" ? <X /> : <ArrowLeft />}
           {level === "main" ? "Schließen" : "Zurück"}
         </button>
-        {entries.map(
-          ({
-            slot,
-            icon: Icon,
-            label,
-            title,
-            swatch,
-            current,
-            danger,
-            run,
-          }) => {
-            const angle = (2 * Math.PI * slot) / slots;
-            return (
-              <button
-                type="button"
-                key={level + slot}
-                className={danger ? "destructive" : ""}
-                title={title ?? label}
-                aria-label={title ?? label}
-                aria-pressed={swatch ? current : undefined}
-                style={{
-                  left: "calc(50% + " + radius * Math.sin(angle) + "px)",
-                  top: "calc(50% - " + radius * Math.cos(angle) + "px)",
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (!danger || e.detail <= 1) run();
-                }}
-              >
-                {swatch ? (
-                  <span className="ring-swatch" style={{ background: swatch }}>
-                    {current && <Check />}
+        {[entries, outer].map((items, ring) =>
+          items.map(
+            ({
+              slot,
+              icon: Icon,
+              label,
+              title,
+              swatch,
+              current,
+              danger,
+              run,
+            }) => {
+              const radius = ring ? 141 : 78;
+              const angle =
+                2 *
+                Math.PI *
+                (ring
+                  ? Math.round((slot * 12) / items.length) / 12
+                  : positions[slot] / 8);
+              return (
+                <button
+                  type="button"
+                  key={(ring ? level : "inner") + slot}
+                  data-ring={ring ? "outer" : "inner"}
+                  className={danger ? "destructive" : ""}
+                  title={title ?? label}
+                  aria-label={title ?? label}
+                  aria-pressed={current}
+                  style={{
+                    left: "calc(50% + " + radius * Math.sin(angle) + "px)",
+                    top: "calc(50% - " + radius * Math.cos(angle) + "px)",
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!danger || e.detail <= 1) run();
+                  }}
+                >
+                  {swatch ? (
+                    <span
+                      className="ring-swatch"
+                      style={{ background: swatch }}
+                    >
+                      {current && <Check />}
+                    </span>
+                  ) : (
+                    <Icon aria-hidden />
+                  )}
+                  <span className="ring-caption">
+                    {label === "Größe" && level === "size"
+                      ? Math.round(size)
+                      : (shortLabels[label] ?? label)}
                   </span>
-                ) : (
-                  <Icon aria-hidden />
-                )}
-                {label}
-              </button>
-            );
-          },
+                </button>
+              );
+            },
+          ),
         )}
       </div>
     </div>,

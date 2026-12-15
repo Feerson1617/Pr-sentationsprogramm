@@ -55,7 +55,7 @@ export function useStudio(initial: Workspace) {
   const [editorClocks, setEditorClocks] = useState<Record<string, Clock>>({}),
     audio = useRef<AudioContext | null>(null);
   const [uncovered, setUncovered] = useState<string[]>([]);
-  type UndoState = Doc | { uncovered: string[]; doc?: Doc };
+  type UndoState = Doc | { methodDoc: Doc; index: number; step: number } | { uncovered: string[]; doc?: Doc };
   const history = useRef<{ past: UndoState[]; future: UndoState[] }>({
       past: [],
       future: [],
@@ -210,7 +210,7 @@ export function useStudio(initial: Workspace) {
       batch,
     );
   }
-  function change(fn: (d: Doc) => void, nextUncovered?: string[]) {
+  function change(fn: (d: Doc) => void, nextUncovered?: string[], methodSlide=false) {
     const state = latest.current,
       current =
         state.live?.doc ??
@@ -289,7 +289,7 @@ export function useStudio(initial: Workspace) {
         );
       }
     history.current.past = [...history.current.past.slice(-59),
-      nextUncovered === undefined ? current : { doc: current, uncovered }];
+      methodSlide ? { methodDoc:current, index, step:live?.step??0 } : nextUncovered === undefined ? current : { doc: current, uncovered }];
     history.current.future = [];
     if (nextUncovered !== undefined) setUncovered(nextUncovered);
     replace(d);
@@ -353,6 +353,10 @@ export function useStudio(initial: Workspace) {
       to = redo ? history.current.past : history.current.future;
     const d = from.pop();
     if (d) {
+      if ("methodDoc" in d) {
+        to.push({methodDoc:doc,index,step:live?.step??0});
+        replace(d.methodDoc);go(d.index,d.step);return;
+      }
       if ("uncovered" in d) {
         to.push(d.doc ? { doc, uncovered } : { uncovered });
         setUncovered(d.uncovered);
@@ -635,7 +639,7 @@ export function useStudio(initial: Workspace) {
       }),
     );
   }
-  function newSlide(duplicate = false) {
+  function newSlide(duplicate = false, initial?: Item[]) {
     const used = documentIds(doc);
     const v = duplicate
       ? {
@@ -652,7 +656,8 @@ export function useStudio(initial: Workspace) {
       const ids = new Map(s.items.map((it, n) => [it.id, v.items[n].id]));
       v.order = s.order.map((id) => ids.get(id) ?? id);
     }
-    change((d) => d.slides.splice(index + 1, 0, v));
+    if (initial) v.items=initial;
+    change((d) => d.slides.splice(index + 1, 0, v),undefined,!!initial);
     go(index + 1);
   }
   function prepareTimerSound(){

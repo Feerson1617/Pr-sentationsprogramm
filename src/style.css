@@ -1985,7 +1985,16 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .action-ring button:is(:hover,:active,[aria-pressed=true]){box-shadow:inset 0 0 0 3px #377355}
 .action-ring button.destructive:hover{box-shadow:inset 0 0 0 3px #a74337}
 .action-ring button:focus-visible{outline:3px solid #285cad;outline-offset:1px}
-.action-ring.ring-color button:not(.ring-center){width:74px;height:74px}
+ .action-ring:not(.compact) button{width:54px;height:54px;min-height:0;min-width:0;gap:1px;font-size:10px;overflow-wrap:normal}
+.action-ring:not(.compact) button svg{width:21px;height:21px}
+.action-ring:not(.compact) .ring-caption{font-size:10px;letter-spacing:-.3px}
+.action-ring:not(.compact) button[data-ring=outer]{background:#f8faf7;border-color:#94af9f}
+.action-ring:not(.compact).ring-size [data-ring=outer] .ring-caption{font-size:14px}
+.action-ring:not(.compact) button[aria-label="Schriftgröße"] .ring-caption{font-weight:750}
+.action-ring:not(.compact) button[aria-label="Schrift verkleinern"] .ring-caption,.action-ring:not(.compact) button[aria-label="Schrift vergrößern"] .ring-caption{font-size:10px}
+.action-ring:not(.compact) .ring-swatch{height:23px;width:23px}
+.action-ring:not(.compact) button[title]:is([aria-label="Pfeilbeschriftung bearbeiten"],[title^="Schraffierung"],[title="Messwerte auswerten"],[title="Ausschnitt / Text erkennen"],[title="Maximieren"],[title="Standbild vergleichen"],[title="Ganz nach hinten"]) .ring-caption{font-size:9px}
+.action-ring:not(.compact) button.ring-center{width:54px;height:54px;font-size:10px}
 .ring-swatch{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid #233d3566}
 .ring-swatch svg{background:white;color:#1b3d34;border-radius:50%;padding:3px}
 .ring-shield .action-ring.compact{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;aspect-ratio:auto;padding:8px;overflow:auto;border-radius:24px;overscroll-behavior:contain}
@@ -2015,3 +2024,55 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .value-legend .value-legend-row{scroll-margin-block:2px}
 .value-legend .value-legend-dot,.value-legend .value-legend-more{touch-action:pan-y}
 .slide-surface[data-geometry-gesture] iframe { pointer-events:none; }
+
+.board-keyboard{position:fixed;z-index:2147483647;touch-action:none;user-select:none;box-shadow:0 4px 20px #132f2933;border-radius:12px;background:#dce7df;color:#193c30}
+.board-keyboard.expanded{width:min(728px,100vw - 8px);padding:4px 7px 7px;display:grid;gap:4px;border:1px solid #98ad9d}
+.board-keyboard>div{display:flex;gap:4px}
+.board-keyboard button{height:clamp(34px,6.1vh,54px);min-height:0;min-width:0;flex:1;padding:0;display:grid;place-items:center;background:white;border-radius:7px;border:1px solid #c8d6cc;font:550 clamp(15px,2.4vw,23px) "DM Sans",sans-serif;color:inherit;box-shadow:0 1px 1px #163a2822}
+.board-keyboard button:active,.board-keyboard button[aria-pressed=true],.board-keyboard button[aria-label=Eingabetaste],.board-keyboard:not(.expanded) button{background:#225840;color:white}
+.board-keyboard button[aria-label=Leerzeichen]{flex:4;font-size:16px}
+.board-keyboard .key-header>div{flex:1;display:grid;place-items:center;cursor:move}
+.board-keyboard .key-header button,.board-keyboard:not(.expanded) button{flex:none;width:46px;height:42px}
+.board-keyboard .key-header button{background:transparent;border:none;box-shadow:none}
+.board-keyboard svg{width:min(5vw,25px)}
+.method-koffer .method-choices{padding:3px;gap:3px}
+.method-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:3px}
+.method-row>button{padding:3px;min-height:44px;line-height:1.08;gap:3px}
+.method-row .method-choice>svg{width:22px;height:22px}
+.method-row .method-choice>span{display:block;font-weight:600;hyphens:manual}
+.method-row button+button{display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;color:var(--accent);background:var(--panel)}
+.method-row button+button:hover{background:var(--soft)}
+.value-widget>textarea.value-inline-name{resize:none;line-height:1.1;align-content:center;overflow-wrap:anywhere;scrollbar-width:thin}
+.value-widget>textarea[data-fitted]{border-bottom:1px dotted #a97528}
+.value-widget>textarea:focus{z-index:5}
+.value-plus.wide{clip-path:none}
+.value-plus.wide span{width:98%;height:98%;line-height:1.05;padding:2px 4px;overflow-wrap:anywhere;border-radius:.7em;white-space:normal}
+.value-plus.wide b{min-width:0}
+.triangle-settings{position:absolute;top:3%;left:2%;display:grid;place-items:center;background:#fff;color:#245640;border:1px solid #93aa9c;padding:3px;border-radius:20%}
+.triangle-settings svg{width:65%;height:65%}
+.popup.method-format-popup{padding:5px;width:min(327px,100vw - 10px);min-width:0}
+.method-format,.method-modes{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+.method-format>*{flex:1;min-width:0}
+.method-format button,.method-format input,.method-format select,.method-modes button{min-height:44px;padding:3px;justify-content:center;text-align:center;border-radius:6px}
+.method-format button,.method-modes button{display:grid;place-items:center;min-width:41px}
+.method-format input[type=number]{width:49px;appearance:textfield;min-width:48px}
+.method-format input::-webkit-inner-spin-button{appearance:none}
+.method-format input[type=color]{min-width:42px}
+.method-format select{flex:2;min-width:96px}
+.method-format button[aria-pressed=true],.method-modes button[aria-pressed=true]{background:#205942;color:white}
+.method-format svg{width:19px;height:19px}
+.popup.value-options{width:276px;max-width:95vw;min-width:0;gap:4px;overflow-wrap:anywhere}
+.value-options .method-format{flex-wrap:wrap}
+.method-modes button{flex:1;font-size:13px}
+.value-options input[type=text]{min-height:44px}
+.value-options .toggle input[type=color]{height:38px}
+.value-plus.wide:focus-visible{outline:none}
+.value-plus.wide:hover,.value-plus.wide:focus-visible{border-radius:8px}
+.value-plus[data-fitted] span{border-style:dashed}
+.value-legend-rows .value-legend-row textarea.value-inline-name{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.value-legend-row .value-legend-dot,.value-legend-row .value-legend-more{position:relative;z-index:1}
+.action-ring:not(.compact) button:is(:hover,:active,[aria-pressed=true]){border-radius:50%}
+.board-keyboard:not(.expanded) button,.board-keyboard .key-header button{height:44px}
+@media(min-height:600px){.board-keyboard.expanded>div:not(.key-header) button{min-height:44px}}
+/* Reserve the list caret within the editable body as well as its frame. */
+.shape-label .text-body[contenteditable=true]:has(ul,ol){height:calc-size(auto, size + 4px)}

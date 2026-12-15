@@ -96,12 +96,15 @@ export function growText(it: Item) {
       );
       continue;
     }
-    if (value.h <= box.h + 0.02) break;
-    if (isLine(it)) it.labelHeight = Math.min(1e6, Math.ceil(value.h));
+    // A scaled, editable list can reserve extra device pixels below its last
+    // baseline for the caret. Leave this space only when growing a list.
+    const inset = /<(?:ol|ul)\b/i.test(it.html) ? 4 : 0;
+    if (value.h + inset <= box.h + 0.02) break;
+    if (isLine(it)) it.labelHeight = Math.min(1e6, Math.ceil(value.h + inset));
     else
       it.h = Math.min(
         1e6,
-        Math.ceil((it.h * (value.h + 0.5)) / Math.max(1, box.h)),
+        Math.ceil((it.h * (value.h + inset + 0.5)) / Math.max(1, box.h)),
       );
   }
   return it;
