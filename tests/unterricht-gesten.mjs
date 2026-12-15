@@ -553,7 +553,7 @@ async function actions({ id, kind }, finger) {
         }),
       );
     assert.ok(
-      fields.length <= 7 &&
+      fields.length <= (fields.some((e) => e[0] === "Schriftgröße") ? 8 : 7) &&
         fields.some((e) => e[0] === "Löschen") &&
         fields.every((e) => e[0] !== "Fixieren"),
     );

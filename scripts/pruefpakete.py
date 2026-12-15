@@ -50,7 +50,7 @@ for kind in args.pakete:
                     "Für eine erneute Bereitstellung im festen Git-Checkout den Stand aus COMMIT.txt prüfen, "
                     "mit `npm ci` die Abhängigkeiten installieren und bei geschlossener App `npm run mac:entwicklung` ausführen. "
                     "Vorher persönliche Daten extern sichern. Keine Profile oder Bibliotheken aus Testläufen übernehmen.\n\n"
-                    "Für den Rückfall den geprüften Basisstand 820946c9 aus dem bisherigen Entwicklungsarchiv verwenden. "
+                    "Für den Rückfall den geprüften Basisstand eab96cbe aus dem bisherigen Entwicklungsarchiv verwenden. "
                     "Nach dem Entpacken in einem temporären Verzeichnis mit `shasum -a 256 -c SHA256SUMS` prüfen. "
                     "Folio schließen, nur das verifizierte App-Bundle am festen Ort zurücksetzen und das Aliasziel prüfen. "
                     "Entpackte Kopien nach der Kontrolle entfernen. Keine neueren Präsentationen mit einem älteren Stand überschreiben.\n",
