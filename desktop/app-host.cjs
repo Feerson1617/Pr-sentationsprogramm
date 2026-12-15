@@ -4,6 +4,7 @@ const fs = require("node:fs/promises");
 const { constants } = require("node:fs");
 const { Readable } = require("node:stream");
 
+const widgetKeys = require("./widget-keys.cjs");
 const mime = require("mime-types");
 const {
   revision,
@@ -53,6 +54,13 @@ function appHost(window, camera = () => false) {
         const st = await fd.stat({ bigint: true });
         if (fileStamp(st) !== file.stamp)
           throw Error("Ressource wurde verändert.");
+        if (app.keyboard === name) {
+          const content = await fd.readFile();
+          await fd.close();
+          const html = Buffer.concat([content, Buffer.from(widgetKeys.script)]);
+          headers.set("Content-Length", String(html.length));
+          return new Response(req.method === "HEAD" ? null : html, {headers});
+        }
         const size = Number(st.size),
           range = req.headers.get("range");
         let start = 0,
@@ -200,7 +208,9 @@ function appHost(window, camera = () => false) {
       if (!files.has(ref.entry) || (!media && !/\.html?$/i.test(ref.entry)))
         throw Error("HTML-Einstiegspunkt fehlt.");
       const token = randomUUID();
+      const keyboard = !media && widgetKeys.supportsKeys(ref);
       sessions.set(token, {
+        keyboard: keyboard ? ref.entry : null,
         media,
         files,
         base: ref.entry.slice(0, ref.entry.lastIndexOf("/") + 1),
@@ -209,6 +219,7 @@ function appHost(window, camera = () => false) {
       });
       return {
         token,
+        keyboard,
         url:
           "folio-app://" +
           token +

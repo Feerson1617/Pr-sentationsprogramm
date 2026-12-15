@@ -997,7 +997,65 @@ async function values(){
   await shot("Wertequadrat-Bibliothek");
 
 }
+async function widgetKeyboard() {
+  const keys=p.locator("[data-board-keyboard]");
+  const key=async label=>btn(label,keys).click();
+  const press=async el=>framePress(p,el);
+  await title("Weitere Zeitwerkzeuge").click();
+  await btn("Arbeitsphasen").click();
+  await btn("Arbeitsphasen vorbereiten").waitFor();
+  await live();
+  const iframe=p.locator('iframe[title="Arbeitsphasen"]');
+  const phase=iframe.contentFrame();
+  await press(phase.locator("#editPlan"));
+  const before=await iframe.boundingBox();
+  const first=phase.locator("#p0");
+  await press(first);
+  await p.keyboard.press("Meta+a");
+  await key("a");
+  await key("b");
+  await key("c");
+  assert.equal(await first.inputValue(),"abc");
+  await first.evaluate(el=>el.setSelectionRange(1,2));
+  await key("x");
+  assert.equal(await first.inputValue(),"axc");
+  await shot("Tastatur-Phasen");
+  await key("Tastatur ausblenden");
+  const minutes=phase.locator("#m0");
+  await press(minutes);
+  await p.keyboard.press("Meta+a");
+  await key("7");
+  assert.equal(await minutes.inputValue(),"7");
+  assert.equal(await first.inputValue(),"axc");
+  assert.equal(await btn("a",keys).count(),0);
+  await key("Eingabetaste");
+  await keys.waitFor({state:"detached"});
+  assert.deepEqual(await iframe.boundingBox(),before);
+  await exit();
+  const group=p.locator('[data-insert-group="class"]');
+  await group.locator('summary').click();
+  await group.getByTitle("Namens- und Gruppenauswahl einfügen").click();
+  const names=p.frameLocator('iframe[title="Namens- und Gruppenauswahl"]').locator("#names");
+  await press(names);
+  await key("Tastatur einblenden");
+  await key("z");
+  assert.equal(await names.inputValue(),"z");
+  await key("Rücktaste");
+  await key("Tastatur ausblenden");
+  await live();
+  await press(names);
+  await key("a");await key("Eingabetaste");await key("b");
+  assert.equal(await names.inputValue(),"a\nb");
+  await shot("Tastatur-Gruppen");
+  await key("Rücktaste");
+  assert.equal(await names.inputValue(),"a\n");
+  await key("Eingabe rückgängig");
+  assert.equal(await names.inputValue(),"a\nb");
+  console.log("PASS Namensliste, Phasentext, Auswahl, Minuten, Löschen, Undo und feste Rahmenmaße");
+}
+
 const scenarios = {
+  Gasttastatur: widgetKeyboard,
   Wertequadrat: values,
   StatistikAnzeige: roundedStatistics,
   Ansichten:()=>inspectViews({p,app,shot,live,action,btn,dlg,exit}),

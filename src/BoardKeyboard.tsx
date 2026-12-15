@@ -1,3 +1,4 @@
+import { widgetField } from "./widget-keys";
 import { KeyboardFormat } from "./KeyboardFormat";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -15,7 +16,7 @@ const alphabet = ["1234567890ß", "qwertzuiopü", "asdfghjklöä", "yxcvbnm,.-"]
 const symbols = ['!"§$%&/()=?', "@€+*~#<>|°²", ":;_[]{}^'–³", "×÷±≤≥≠→←µπ"];
 const editable = (el: Element | null): el is HTMLElement =>
   el instanceof HTMLElement &&
-  (el.isContentEditable ||
+  (!!widgetField(el) || el.isContentEditable ||
     ((el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement &&
         ["text", "search", "email", "url", "tel", "number"].includes(
@@ -40,6 +41,12 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       upper(false);
       alt(false);
     }
+    function widgetFocus(event: Event) {
+      const frame = (event as CustomEvent).detail;
+      if (frame === document.activeElement && widgetField(frame)) focus();
+      else setField(current => current === frame ? null : current);
+    }
+    document.addEventListener("folio-widget-focus", widgetFocus);
     function blur() {
       if (!editable(document.activeElement)) setField(null);
     }
@@ -50,6 +57,7 @@ export function BoardKeyboard({ live }: { live: boolean }) {
     document.addEventListener("focusin", focus);
     document.addEventListener("focusout", later);
     return () => {
+      document.removeEventListener("folio-widget-focus", widgetFocus);
       document.removeEventListener("focusin", focus);
       document.removeEventListener("focusout", later);
     };
@@ -84,6 +92,11 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       const r = field.getBoundingClientRect();
       let top = r.top,
         bottom = r.bottom;
+      const guest = widgetField(field);
+      if (guest) {
+        top = r.top + guest.top * r.height;
+        bottom = r.top + guest.bottom * r.height;
+      }
       const selection = getSelection();
       if (
         field.isContentEditable &&
@@ -136,21 +149,29 @@ export function BoardKeyboard({ live }: { live: boolean }) {
     });
     observer.observe(el);
     observer.observe(field);
+    document.addEventListener("folio-widget-focus", place);
     window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
       grip?.removeEventListener("pointerdown", manual);
       document.removeEventListener("selectionchange", follow);
+      document.removeEventListener("folio-widget-focus", place);
       window.removeEventListener("resize", place);
     };
   }, [field, open]);
   if (!field) return null;
-  const numeric = field instanceof HTMLInputElement &&
+  const guest = widgetField(field);
+  const numeric = guest?.number || field instanceof HTMLInputElement &&
     (field.type === "number" || ["decimal", "numeric"].includes(field.inputMode));
   function press(key: string) {
     if (!field || document.activeElement !== field) return;
     const shiftKey = shift;
     upper(false);
+    if (field instanceof HTMLIFrameElement) {
+      if (guest && widgetField(field) === guest)
+        guest.port.postMessage({key,serial:guest.serial});
+      return;
+    }
     if (key === "Undo") {
       document.execCommand("undo");
       return;
@@ -209,7 +230,7 @@ export function BoardKeyboard({ live }: { live: boolean }) {
         <>
           <div className="key-header">
             {keyButton("Undo", "Eingabe rückgängig", <Undo2 />)}
-            <KeyboardFormat field={field} />
+            {!guest && <KeyboardFormat field={field} />}
             <div
               title="Tastatur verschieben"
               onPointerDown={(e) => {
@@ -272,8 +293,8 @@ export function BoardKeyboard({ live }: { live: boolean }) {
           <div>
             {numeric ? (
               <>
-                {keyButton("-")}
-                {keyButton(field instanceof HTMLInputElement && field.type === "number" ? "." : ",", "Dezimaltrennzeichen", ",")}
+                {!guest && keyButton("-")}
+                {!guest && keyButton(field instanceof HTMLInputElement && field.type === "number" ? "." : ",", "Dezimaltrennzeichen", ",")}
               </>
             ) : (
               <>

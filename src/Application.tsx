@@ -1,3 +1,4 @@
+import { connectWidget } from "./widget-keys";
 import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import type { AppRef } from "./app-types";
 import {preparedPhaseUrl,type PhasePlan} from "./phase-plan";
@@ -18,6 +19,8 @@ export function Application({
   const [grants, setGrants] = useState<string[]>([]);
   const [frame, setFrame] = useState(""),
     [error, setError] = useState("");
+  const keys = useRef<string | null>(null);
+  const disconnect = useRef<(() => void) | undefined>(undefined);
   const api = window.folioDesktop?.apps;
   const pilot = pilotApplications.get(refData.rev);
   useEffect(() => {
@@ -34,7 +37,10 @@ export function Application({
       .start(refData)
       .then((ready) => {
         token = ready.token;
-        if (active) setFrame(ready.url);
+        if (active) {
+          keys.current = ready.keyboard ? token : null;
+          setFrame(ready.url);
+        }
         else void api.stop(token);
       })
       .catch((e) => {
@@ -43,6 +49,8 @@ export function Application({
     return () => {
       off();
       active = false;
+      keys.current = null;
+      disconnect.current?.();
       if (token) void api.stop(token);
     };
   }, [interactive, api, refData.rev, refData.entry, generation]);
@@ -68,6 +76,11 @@ export function Application({
         <iframe
           key={pilot ? generation : configuredFrame}
           className="app-content"
+          onLoad={event => {
+            disconnect.current?.();
+            if (!pilot && keys.current)
+              disconnect.current = connectWidget(event.currentTarget, keys.current);
+          }}
           title={refData.name}
           style={
             viewport

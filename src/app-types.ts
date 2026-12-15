@@ -35,7 +35,7 @@ export interface ApplicationLibrary {
   card(card: AppCard, token?: string): Promise<void>;
   usage(id: string): Promise<string[]>;
   remove(id: string, version?: string): Promise<void>;
-  start(ref: AppRef): Promise<{ token: string; url: string }>;
+  start(ref: AppRef): Promise<{ token: string; url: string; keyboard?: boolean }>;
   stop(token: string): Promise<void>;
   project(file: File): Promise<unknown>;
 }
