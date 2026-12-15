@@ -54,6 +54,9 @@ export function BoardKeyboard({ live }: { live: boolean }) {
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el || !field) return;
+    const formDialog = field.closest<HTMLDialogElement>(
+      "dialog.modal[open]:has(> form)",
+    );
 
     function place() {
       if (!el || !field) return;
@@ -61,9 +64,17 @@ export function BoardKeyboard({ live }: { live: boolean }) {
         setField(null);
         return;
       }
-      const r = field.getBoundingClientRect(),
-        w = el.offsetWidth,
+      const w = el.offsetWidth,
         h = el.offsetHeight;
+      if (formDialog) {
+        // Keep the form stationary between pointerdown (field blur) and click
+        // on a submit button. The reservation lives with this dialog.
+        if (open) {
+          formDialog.style.setProperty("--board-keys", h + 12 + "px");
+          field.scrollIntoView({ block: "nearest", inline: "nearest" });
+        } else formDialog.style.removeProperty("--board-keys");
+      }
+      const r = field.getBoundingClientRect();
       let top = r.top,
         bottom = r.bottom;
       const selection = getSelection();
@@ -84,7 +95,9 @@ export function BoardKeyboard({ live }: { live: boolean }) {
           ? r.right + 5
           : r.left - w - 5;
       const y = open
-        ? innerHeight - bottom >= h + 10 || innerHeight - bottom >= top
+        ? formDialog ||
+          innerHeight - bottom >= h + 10 ||
+          innerHeight - bottom >= top
           ? innerHeight - h - 6
           : 6
         : top;

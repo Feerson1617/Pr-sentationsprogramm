@@ -558,6 +558,10 @@ fieldset {
 .modal::backdrop {
   background: #161c1644;
 }
+.modal:has(> form) {
+  bottom: var(--board-keys, 0px);
+  max-height: min(88dvh, max(120px, 100dvh - var(--board-keys, 0px) - 12px));
+}
 .modal.wide {
   max-width: min(790px, 94vw);
 }

@@ -569,6 +569,12 @@ async function triangle() {
   await btn("PDF exportieren").click();
   const dialog = p.getByRole("dialog", { name: "Als PDF exportieren" }),
     pdf = join(out, "Methoden.pdf");
+  await dialog.getByLabel("Folien (leer für alle)").fill("1-4");
+  await key().locator(".key-header").waitFor();
+  await paint();
+  const formBounds = await dialog.boundingBox();
+  assert.ok(formBounds.y + formBounds.height <= (await key().boundingBox()).y);
+  await shot("Tastatur-Export");
   await dialog.getByLabel("Fassung").selectOption("full");
   await app.evaluate(({ dialog }, f) => {
     dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
