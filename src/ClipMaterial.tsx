@@ -1,7 +1,9 @@
 import {useEffect,useRef,useState,type PointerEvent} from "react";
 import {Modal} from "./ui";
 import {cropPixels,selectionFraction,type Fraction} from "./material-layout";
+import {recognitionPng} from "./recognition-png";
 const full={x:0,y:0,w:1,h:1};
+
 export function ClipMaterial({src,close,adopt,adoptText}:{
   src:string;close:()=>void;adopt:(data:string,w:number,h:number)=>void;adoptText:(text:string)=>void;
 }){
@@ -35,10 +37,7 @@ export function ClipMaterial({src,close,adopt,adoptText}:{
     const token=crypto.randomUUID();job.current=token;
     working.current=true;setBusy(true);setError("");setText(null);
     try{
-      const c=raster();
-      const blob=await new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error("Ausschnitt nicht lesbar.")),"image/png"));
-      c.width=0;
-      const bytes=await blob.arrayBuffer();
+      const bytes=await recognitionPng(raster());
       if(!alive.current||job.current!==token)return;
       const lines=await api(bytes,token);
       if(!alive.current||job.current!==token)return;
