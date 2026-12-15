@@ -109,11 +109,19 @@ export function BoardKeyboard({ live }: { live: boolean }) {
           bottom = caret.bottom;
         }
       }
-      const x = open
+      let x = open
         ? (innerWidth - w) / 2
         : r.right + w + 8 < innerWidth
           ? r.right + 5
           : r.left - w - 5;
+      if (open && guest) {
+        // Keep the widget's central controls within reach when there is
+        // room to put the keys on one side. Never move the widget itself.
+        const center = r.left + r.width / 2;
+        const right = innerWidth - w - 4;
+        if (right >= center + 24) x = Math.min(right, r.right + 8);
+        else if (4 + w <= center - 24) x = Math.max(4, r.left - w - 8);
+      }
       const y = open
         ? formDialog ||
           innerHeight - bottom >= h + 10 ||

@@ -806,6 +806,9 @@ async function preparedPhases() {
   assert.equal(await frame.locator("#time").innerText(),"07:00");
   await framePress(p,btn("Phasen bearbeiten",frame));
   await frame.locator("#p0").fill("Nur diese Sitzung");
+  // Wait for the keyboard before testing the next real hit. Otherwise the
+  // click can win the race with the focus message from the guest.
+  await p.locator("[data-board-keyboard].expanded").waitFor();
   await framePress(p,frame.locator("summary"));
   await frame.locator("#accent").fill("#ffffff");
   assert.equal(await frame.locator("#start").evaluate(e=>getComputedStyle(e).color),"rgb(0, 0, 0)");
