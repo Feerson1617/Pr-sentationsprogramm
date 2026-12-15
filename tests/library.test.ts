@@ -1,3 +1,4 @@
+import fs from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -238,4 +239,36 @@ test("Ein fehlgeschlagener Sitzungsabschluss bewahrt den letzten bestätigten St
   lib.sessionPath=normal;
   assert.deepEqual(lib.liveBase,base);
   assert.deepEqual((await new LibraryStore(root,local).open()).live.doc,live.doc);
+});
+
+test("Hintergrundprüfung spart nur unveränderte Belege und erkennt Austausch, Beschädigung und Entfernung", async (t) => {
+  const { lib, root, save, v } = await fixture(t);
+  await save();
+  const next = structuredClone(v);
+  next.doc.name = "Neu";
+  await save(next);
+  const receipts = join(root, "Revisionen");
+  const path = join(receipts, (await readdir(receipts))[0]);
+  const raw = await readFile(path, "utf8");
+  const read = t.mock.method(fs, "readFile");
+  const count = () =>
+    read.mock.calls.filter((c: { arguments: unknown[] }) => c.arguments[0] === path).length;
+  assert.equal(await lib.changed(), false);
+  assert.equal(count(), 0);
+  await lib.open();
+  assert.ok(count() > 0, "Beim Öffnen erneut von der Platte lesen");
+  read.mock.resetCalls();
+  const replacement = join(root, "Austausch.tmp");
+  await writeFile(replacement, "!" + raw.slice(1));
+  await rename(replacement, path);
+  assert.equal(await lib.changed(), true);
+  assert.ok(count() > 0);
+  const broken = await lib.open();
+  assert.ok(broken.issues.length);
+  assert.ok(broken.entries.some((e: any) => e.doc.name === "Neu"));
+  await writeFile(path, raw);
+  assert.equal(await lib.changed(), true);
+  await lib.open();
+  await rm(path);
+  assert.equal(await lib.changed(), true);
 });

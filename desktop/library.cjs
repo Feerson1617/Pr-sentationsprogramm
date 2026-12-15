@@ -86,9 +86,11 @@ class LibraryStore {
     this.descriptorKeys = new Map();
     this.bases = new Map();
     this.cache = new Map();
+    this.receiptCache = new Map();
     this.signature = "";
   }
-  async scan(publications = new Map()) {
+  async scan(publications = new Map(), { polling = false } = {}) {
+    const nextReceipts = new Map();
     const files = new Map(),
       receipts = new Map(),
       ambiguous = new Set(),
@@ -146,7 +148,12 @@ class LibraryStore {
             continue;
           }
           if (receipt) {
-            const raw = await fs.readFile(path, "utf8");
+            // Only reuse small immutable receipts for background change checks.
+            // Every open, save, backup and recovery still reads the actual bytes.
+            const known = polling && this.receiptCache.get(path);
+            const raw = known && known.stamp === stamp
+              ? known.raw
+              : await fs.readFile(path, "utf8");
             inventory.set(rel, hash(raw));
             if (!raw) legacy.add(receipt[1]);
             else {
@@ -165,6 +172,9 @@ class LibraryStore {
               }
               receipts.set(r.key, r);
             }
+            if (st.ino && st.ctimeNs && st.mtimeNs && raw.length <= 2048 &&
+                nextReceipts.size < 8192)
+              nextReceipts.set(path, { stamp, raw });
             continue;
           }
           let f =
@@ -195,6 +205,7 @@ class LibraryStore {
     };
     await walk(this.root);
     this.cache = cache;
+    this.receiptCache = nextReceipts;
     if (this.lazy) {
       if (
         index.size !== this.diskIndex.size ||
@@ -612,7 +623,7 @@ class LibraryStore {
     return join(this.local, "Sitzungen", hash(this.root) + ".json");
   }
   async changed() {
-    return (await this.scan()).signature !== this.signature;
+    return (await this.scan(undefined, { polling: true })).signature !== this.signature;
   }
   async snapshot(type, id, key, raw) {
     const dir = join(
