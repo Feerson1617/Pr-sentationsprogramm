@@ -1,3 +1,4 @@
+import { validLabelStyle } from "./label-style";
 import { validChart, syncCharts } from "./chart";
 import { validStatisticsSource, syncStatistics } from "./statistics";
 import { fitTableFrame } from "./table-layout";
@@ -11,6 +12,13 @@ import type { Doc, Workspace, Folder, Entry, Live } from "./model";
 import { validTimerName } from "./timer-caption";
 import { validPhasePlan } from "./phase-plan";
 import {validValueSquare} from "./value-square";
+// Only a single bounded font size is allowed. Never accept arbitrary CSS
+// declarations, URLs or layout instructions from pasted HTML or files.
+if (DOMPurify.isSupported) DOMPurify.addHook("uponSanitizeAttribute", (node,data)=>{
+  if(data.attrName==="style" && (node.nodeName!=="FONT" ||
+     !/^font-size: ?(?:[6-9]|[1-9]\d|1[0-5]\d|160)px;?$/i.test(data.attrValue)))
+    data.keepAttr=false;
+});
 export const cleanHTML = (html: string) =>
   DOMPurify.sanitize(html, {
     ALLOWED_TAGS: [
@@ -29,7 +37,7 @@ export const cleanHTML = (html: string) =>
       "span",
       "font",
     ],
-    ALLOWED_ATTR: ["color", "face", "size"],
+    ALLOWED_ATTR: ["color", "face", "size","style"],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   });
@@ -221,6 +229,8 @@ export function readDoc(value: unknown): Doc {
         it.cover === undefined || typeof it.cover === "boolean",
         "Ungültige Abdeckung.",
       );
+      check(it.timerStyle === undefined || (it.kind === "timer" && validLabelStyle(it.timerStyle)),
+        "Ungültiges Format der Timerbeschriftung.");
       check(it.timerName === undefined || (it.kind === "timer" && validTimerName(it.timerName)),
         "Ungültiger Timername.");
       check(it.relationNode===undefined||(typeof it.relationNode==="boolean"&&it.kind==="shape"),

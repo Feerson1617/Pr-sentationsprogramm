@@ -13,6 +13,11 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { blank, item, slide } from "../src/model.ts";
+import {
+  emptyTriangle,
+  emptyValueSquare,
+  changeValueSquare,
+} from "../src/value-square.ts";
 import { triangleLayout } from "../src/method-layout.ts";
 import { nativeScreenshot } from "./native-screenshot.mjs";
 import { record } from "./record.mjs";
@@ -64,6 +69,39 @@ d.slides[0].items = [
   item("chart", { id: "kurve", x: 730, y: 365, w: 470, h: 290 }),
 ];
 d.slides.push(slide("Abschluss"));
+if (mode === "format") {
+  const plan = changeValueSquare(emptyValueSquare(), {
+    type: "add",
+    x: 0.7,
+    y: 0.55,
+  });
+  d.slides[1].items = [
+    item("valueSquare", {
+      id: "quadrat",
+      valueSquare: plan,
+      x: 15,
+      y: 80,
+      w: 525,
+      h: 460,
+    }),
+    item("valueLegend", {
+      id: "legende",
+      valueSource: "quadrat",
+      x: 60,
+      y: 566,
+      w: 380,
+      h: 134,
+    }),
+    item("valueSquare", {
+      id: "dreieck",
+      valueSquare: emptyTriangle(),
+      x: 555,
+      y: 80,
+      w: 700,
+      h: 485,
+    }),
+  ];
+}
 await writeFile(join(root, "Projekt.folio"), JSON.stringify(d));
 let app, p, cdp, stop;
 const errors = [],
@@ -590,14 +628,289 @@ async function triangle() {
   assert.doesNotMatch(text, /antippen|Hilfslinien|Schraffur/);
   console.log("PASS PDF mit durchsuchbaren Methodenbeschriftungen");
 }
+async function keyboardStyles() {
+  const kbtn = (n) => btn(n, key());
+  const setSize = async (n) => {
+    await press("Schriftgröße");
+    await press(n + " px");
+  };
+  const color = async () => {
+    await press("Schriftfarbe");
+    await press("Textfarbe #2864b5");
+  };
+  const focused = async (field) =>
+    assert.ok(
+      await field.evaluate((e) => document.activeElement === e),
+      String(field),
+    );
+  const open = async () => {
+    await press("Tastatur einblenden");
+    await kbtn("Schriftgröße").waitFor();
+  };
+  const pos = async (id) =>
+    target(id).evaluate((el) => [
+      el.style.left,
+      el.style.top,
+      el.style.width,
+      el.style.height,
+    ]);
+  const check = async (id, before) => assert.deepEqual(await pos(id), before);
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].setContentSize(1320, 800),
+  );
+  await film("Schrift");
+  const text = target("satz").locator(".text-body"),
+    before = await pos("satz");
+  await target("satz").dblclick();
+  await text.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector("b"));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await open();
+  assert.equal(await kbtn("Fett").getAttribute("aria-pressed"), "true");
+  await press("Kursiv");
+  await press("Unterstrichen");
+  await color();
+  await press("Schriftgröße");
+  await shot("Schriftgrad");
+  await press("Größe 3");
+  await press("Größe 7");
+  await press("Größe übernehmen");
+  await focused(text);
+  assert.equal(await p.evaluate(() => getSelection().toString()), "Wachstum");
+  console.log("Format", await text.innerHTML());
+  const run = await text.evaluate((el) => {
+    const node = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+    const st = getComputedStyle(node.parentElement);
+    return [
+      st.fontSize,
+      st.fontStyle,
+      st.color,
+      !!node.parentElement.closest("u"),
+      getComputedStyle(el).fontSize,
+    ];
+  });
+  assert.deepEqual(run, ["37px", "italic", "rgb(40, 100, 181)", true, "40px"]);
+  await shot("Textformatierung");
+  await p.keyboard.press("Meta+End");
+  await text.evaluate((el) =>
+    getSelection().collapse(el, el.childNodes.length),
+  );
+  await press("Schriftgröße");
+  await press("Kleiner");
+  await press("Größer");
+  await press("24 px");
+  await press("Fett");
+  await press("x");
+  await p.keyboard.type("y");
+  await press("z");
+  console.log("Caret", await text.innerHTML());
+  assert.match(await text.innerText(), /Vielfaltxyz/);
+  assert.equal(
+    await text.evaluate((el) => {
+      const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node, last;
+      while ((node = t.nextNode())) last = node;
+      return getComputedStyle(last.parentElement).fontSize;
+    }),
+    "24px",
+  );
+  await press("Tastatur ausblenden");
+  await open();
+  await press("Tastatur ausblenden");
+  await check("satz", before);
+  const se = paper().locator('[data-grip="se"]');
+  const grip = await se.boundingBox();
+  assert.ok(grip);
+  await p.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(
+    grip.x + grip.width / 2 + 32,
+    grip.y + grip.height / 2 + 12,
+    { steps: 6 },
+  );
+  await p.mouse.up();
+  await paint();
+  const larger = await pos("satz");
+  assert.ok(parseFloat(larger[2]) > parseFloat(before[2]) + 15);
+  assert.deepEqual(larger.slice(0, 2), before.slice(0, 2));
+  assert.match(await text.innerText(), /Vielfaltxyz/);
+  await p.keyboard.press("Meta+z");
+  await paint();
+  await check("satz", before);
+  await end();
+  await target("uhr").click({ position: { x: 12, y: 12 } });
+  const num = p.getByLabel("Dauer (Sekunden)", { exact: true });
+  await num.click();
+  await num.selectText();
+  await press("Tastatur einblenden");
+  assert.equal(await kbtn("Fett").count(), 0);
+  await press("9");
+  await press("0");
+  await press("Eingabetaste");
+  assert.equal(await num.inputValue(), "90");
+  console.log(
+    "PASS Editor, Auswahl, kombinierte Formatierung, Eingabemarke, individuelle Größe, Ziffern",
+  );
+  await live();
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows()[0];
+    w.setSimpleFullScreen(false);
+    w.setContentSize(1320, 800);
+    w.center();
+  });
+  await wait(400);
+  await film("Zellen");
+  for (const id of ["karte", "linie"]) {
+    const orig = await pos(id);
+    if (id === "linie") {
+      await tap(quick(id));
+      await tap(btn("Pfeilbeschriftung bearbeiten", ring()));
+    } else await target(id).dblclick();
+    await press("Kursiv");
+    await setSize(24);
+    await color();
+    await p.keyboard.press("Escape");
+    await check(id, orig);
+    assert.match(await target(id).locator(".text-body").innerHTML(), /24px/);
+  }
+  const cell = target("zellen").locator("[data-cell]").first();
+  const origin = await pos("zellen");
+  await cell.dblclick();
+  await press("a");
+  await press("Fett");
+  await color();
+  await setSize(28);
+  await press("Unterstrichen");
+  await press("Kursiv");
+  await focused(cell.locator("textarea"));
+  await p.keyboard.type("b");
+  await press("c");
+  await shot("Tabelleneingabe");
+  await press("Eingabetaste");
+  assert.equal(await cell.innerText(), "abc");
+  await check("zellen", origin);
+  await end();
+  await tap(quick("uhr"));
+  await tap(btn("Timer einstellen", ring()));
+  const timer = p.getByLabel("Timername", { exact: true });
+  await timer.click();
+  await press("s");
+  await press("1");
+  await press("Kursiv");
+  await setSize(16);
+  await color();
+  await focused(timer);
+  await press("Tastatur ausblenden");
+  await btn("Übernehmen", p.getByRole("dialog")).click();
+  assert.equal(
+    await target("uhr")
+      .locator(".timer-caption text")
+      .getAttribute("font-style"),
+    "italic",
+  );
+  await tap(quick("kurve"));
+  await tap(btn("Mehr", ring()));
+  await btn("Diagrammdaten bearbeiten", p.getByRole("menu")).click();
+  const chart = p.locator(".chart-panel");
+  for (const [name, value] of [
+    ["title", "Versuch"],
+    ["xLabel", "Zeit"],
+    ["yLabel", "Höhe"],
+    ["legend0", "Erbse"],
+  ]) {
+    const input = chart.locator('input[name="' + name + '"]');
+    await input.click();
+    await input.fill(value);
+    await press("Kursiv");
+    await color();
+    await setSize(name === "title" ? 24 : 12);
+    await focused(input);
+    if (name === "title") await shot("Diagrammtitel");
+    await press("Tastatur ausblenden");
+  }
+  await p.keyboard.press("Escape");
+  console.log(
+    "PASS Live, Form, Pfeil, Tabelle, Timer, Diagramm und einzelne Legende",
+  );
+  await action("Nächste Folie");
+  await film("Methodentext");
+  for (const name of ["top", "x", "legend1", "d1", "s0"]) {
+    const input = field(name);
+    await input.click();
+    await press("Kursiv");
+    await press("Unterstrichen");
+    await setSize(20);
+    await color();
+    await focused(input);
+    await press("m");
+    await p.keyboard.type("ix");
+    if (name === "d1") await shot("Dreieck-Tastatur");
+    await press("Eingabetaste");
+  }
+  await tap(paper().locator('[data-value-plus="1"]').first());
+  const group = p.getByLabel("Gruppenname", { exact: true });
+  await group.click();
+  await press("Kursiv");
+  await color();
+  await press("g");
+  await press("Eingabetaste");
+  await p.keyboard.press("Escape");
+  await end();
+  await exit();
+  const saved = await read();
+  const find = (id) =>
+    saved.slides.flatMap((s) => s.items).find((o) => o.id === id);
+  assert.match(find("satz").html, /37px/);
+  assert.match(find("satz").html, /24px/);
+  assert.equal(find("uhr").seconds, 90);
+  assert.equal(find("uhr").timerStyle.italic, true);
+  assert.deepEqual(find("zellen").table.cells[0][0], {
+    text: "abc",
+    bold: true,
+    italic: true,
+    underline: true,
+    color: "#2864b5",
+    size: 28,
+  });
+  assert.deepEqual(find("zellen").table.cells[0][1], { text: "" });
+  const chartStyles = find("kurve").chart.labels;
+  assert.equal(chartStyles.title.size, 24);
+  assert.equal(chartStyles.legend0.size, 12);
+  assert.equal(chartStyles.xLabel.color, "#2864b5");
+  assert.equal(chartStyles.yLabel.italic, true);
+  for (const [id, names] of [
+    ["quadrat", ["top", "x", "legend1", "tag1"]],
+    ["dreieck", ["d1", "s0"]],
+  ]) {
+    const styles = find(id).valueSquare.styles;
+    for (const name of names) assert.equal(styles[name].color, "#2864b5", name);
+    assert.equal(styles.right, undefined);
+    assert.equal(styles.d0, undefined);
+  }
+  await app.close();
+  await start();
+  const reopened = await read();
+  assert.deepEqual(reopened.slides, saved.slides);
+  console.log(
+    "PASS Wertequadrat, Legende, Gruppenname, Nachhaltigkeitsdreieck, unabhängige Stile und Neustart",
+  );
+  assert.deepEqual(errors, []);
+}
+
 try {
   await start();
-  console.log(mode === "board" ? "Große Tafel" : "16:9");
-  if (mode !== "board" && !process.env.FOLIO_METHODS_ONLY) await textTest();
-  await square();
-  await triangle();
-  assert.deepEqual(errors, []);
-  console.log("PASS Smartboard und Methoden");
+  if (mode === "format") await keyboardStyles();
+  else {
+    console.log(mode === "board" ? "Große Tafel" : "16:9");
+    if (mode !== "board" && !process.env.FOLIO_METHODS_ONLY) await textTest();
+    await square();
+    await triangle();
+    assert.deepEqual(errors, []);
+    console.log("PASS Smartboard und Methoden");
+  }
 } catch (e) {
   console.error(errors, e.stack);
   await shot("Diagnose").catch(() => {});

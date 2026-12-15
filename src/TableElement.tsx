@@ -1,3 +1,5 @@
+import { labelRef } from "./keyboard-format";
+import { labelStyle } from "./label-style";
 import { ChartColumnIncreasing, Plus } from "lucide-react";
 import { presentationKey } from "./board";
 import {displayedTableCell,statisticsColumn} from "./statistics";
@@ -256,9 +258,7 @@ export function TableElement({
                 style={{
                   background: cell.fill ?? it.fill,
                   textAlign: cell.align ?? it.align,
-                  color: cell.color,
-                  fontWeight:
-                    cell.bold === undefined ? undefined : cell.bold ? 700 : 400,
+                  ...labelStyle(cell),
                 }}
                 onPointerDown={(e) => {
                   if (writable && e.button === 0) {
@@ -387,6 +387,11 @@ export function TableElement({
                 {editing === key && writable ? (
                   <textarea
                     autoFocus
+                    ref={labelRef({size:cell.size??it.size??26,color:cell.color??it.color,bold:cell.bold??(it.weight??400)>=600,italic:cell.italic,underline:cell.underline},patch=>{
+                      const next=structuredClone(original);
+                      Object.assign(next.cells[r][c],patch);
+                      controls.save(it.id,next);
+                    })}
                     aria-label="Zelltext"
                     maxLength={cellTextLimit}
                     value={draft}

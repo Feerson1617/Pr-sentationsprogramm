@@ -2083,3 +2083,16 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 @media(min-height:600px){.board-keyboard.expanded>div:not(.key-header) button{min-height:44px}}
 /* Reserve the list caret within the editable body as well as its frame. */
 .shape-label .text-body[contenteditable=true]:has(ul,ol){height:calc-size(auto, size + 4px)}
+
+/* Format choices occupy key rows, never more of the slide. */
+.board-keyboard .key-header button:is([aria-pressed=true],[aria-expanded=true]){background:#225840;color:white}
+.board-keyboard .key-choices{position:absolute;inset:50px 5px auto;display:grid;gap:6px;padding:8px;background:#edf3ee;border:1px solid #98ad9d;border-radius:10px;box-shadow:0 4px 12px #163a2822}
+.board-keyboard .key-choices>div{display:flex;gap:4px}
+.board-keyboard .key-choices button,.board-keyboard .key-choices output{display:grid;place-items:center;min-width:0;flex:1;background:white;color:#193c30;border:1px solid #bccfc1;height:44px;font-size:17px}
+.board-keyboard .key-choices output{flex:1.45;border-radius:6px;font-weight:bold}
+.board-keyboard .key-colors{grid-template-columns:repeat(9,minmax(0,1fr))}
+.board-keyboard .key-colors button{width:100%}
+.board-keyboard .key-colors [aria-pressed=true]{outline:3px solid #193c30;outline-offset:1px}
+.board-keyboard .key-header button{width:clamp(34px,10vw,46px)}
+.board-keyboard .key-choices small{font-size:13px;text-align:center}
+.table-cell textarea{text-decoration:inherit}

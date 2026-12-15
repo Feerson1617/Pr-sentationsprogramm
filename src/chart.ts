@@ -1,3 +1,4 @@
+import { validLabelStyle, type LabelStyle } from "./label-style";
 import type { Doc, Item } from "./model";
 import type { TableData } from "./table";
 import { linearFit } from "./linear-fit";
@@ -25,11 +26,21 @@ export interface Chart {
   unitGroup?: string;
   visibleSeries?: number[];
   title?: string;
+  labels?: Record<string,LabelStyle>;
   xLabel?: string;
   yLabel?: string;
   colors?: string[];
   legend?: boolean;
   trend?: boolean;
+}
+export function seriesLabels(chart: Chart, oldIndices:number[]){
+  if (!chart.labels) return undefined;
+  const labels = Object.fromEntries(Object.entries(chart.labels).filter(([key])=>!key.startsWith("legend")));
+  oldIndices.forEach((old,k)=>{
+    const style=chart.labels?.["legend"+old];
+    if(style)labels["legend"+k]=style;
+  });
+  return labels;
 }
 export function numberValue(s: string) {
   const v = s.trim().replace("−", "-");
@@ -123,6 +134,8 @@ function refresh(chart: Chart, t?: TableData) {
   delete chart.sourceMissing;
   if (chart.colors && series.length !== b.series.length)
     chart.colors = series.map((id) => chartColor(chart, b.series.indexOf(id)));
+  if(chart.labels && series.length!==b.series.length)
+    chart.labels=seriesLabels(chart,series.map(id=>b.series.indexOf(id)));
   b.series = series;
 }
 export function syncCharts(d: Doc) {
@@ -175,6 +188,10 @@ export function validChart(c?: Chart) {
   const n = c.data[0]?.length;
   if (
     !(n >= 2 && n <= 64) ||
+    (c.labels!==undefined && (!c.labels || typeof c.labels!=="object" || Array.isArray(c.labels) ||
+      !Object.entries(c.labels).every(([key,v])=>validLabelStyle(v) &&
+        (["title","xLabel","yLabel"].includes(key) ||
+         (/^legend(0|[1-9]\d?)$/.test(key) && Number(key.slice(6))<n-1))))) ||
     !c.data.every(
       (row) =>
         Array.isArray(row) &&
@@ -497,21 +514,23 @@ export function changeType(c: Chart, type: ChartType): Partial<Chart> {
   return { type, xScale, numeric: numericX({ ...c, type, xScale }) };
 }
 export function legendLayout(c: Chart, w: number) {
-  const labels = displayedSeries(c).indices.map(
+  const indices = displayedSeries(c).indices;
+  const labels = indices.map(
       (k) => c.data[0][k + 1] || "Reihe " + (k + 1),
     ),
     count = (c.legend ?? c.data[0].length > 2) ? labels.length : 0;
   const font = Math.min(16, Math.max(11, w / 34)),
+    maxFont = Math.max(font,...indices.map(k=>c.labels?.["legend"+k]?.size??0)),
     slot = Math.min(
       200,
       Math.max(
         66,
-        Math.max(0, ...labels.map((n) => n.length)) * font * 0.63 + font * 2.7,
+        Math.max(0, ...labels.map((n) => n.length)) * maxFont * 0.63 + maxFont * 2.7,
       ),
     );
   const cols = Math.max(1, Math.min(count, Math.floor(w / slot))),
     rows = Math.ceil(count / cols),
-    lineHeight = Math.ceil(font * 1.35);
+    lineHeight = Math.ceil(maxFont * 1.35);
   return { cols, rows, count, font, lineHeight, height: rows * lineHeight };
 }
 export const chartMinWidth = 220;
@@ -560,8 +579,11 @@ export function chartLayout(c: Chart, w: number, h = 0) {
   ].filter(Boolean);
   const statusFont = Math.min(14, f),
     statusLine = statusFont * 1.35,
-    top = f * (c.title ? 2.45 : 1.15) + status.length * statusLine,
-    foot = f * (2 + Number(!!(bar ? yLabel : xLabel))) + legend.height,
+    titleSize = c.labels?.title?.size??f,
+    horizontal = c.labels?.[bar?"yLabel":"xLabel"]?.size??f,
+    vertical = Math.min(w*.2,c.labels?.[bar?"xLabel":"yLabel"]?.size??f),
+    top = f * (c.title ? 2.45 : 1.15) + (c.title?Math.max(0,titleSize-f)*1.5:0) + status.length * statusLine,
+    foot = f * 2 + ((bar ? yLabel : xLabel)?f+Math.max(0,horizontal-f)*1.25:0) + legend.height,
     minHeight = Math.max(160, Math.ceil(top + foot + Math.max(52, 3 * f))),
     bottom = Math.max(h, minHeight) - foot,
     left = bar
@@ -576,12 +598,13 @@ export function chartLayout(c: Chart, w: number, h = 0) {
               f *
               0.58 +
               12,
-          ) + (xLabel ? f : 0),
+          ) + (xLabel ? Math.max(f,vertical) : 0),
         )
-      : f * 5.2 + (yLabel ? f : 0),
+      : f * 5.2 + (yLabel ? Math.max(f,vertical) : 0),
     right = w - f * 1.6;
   return {
     selection,
+    titleSize,horizontal,vertical,
     legend,
     f,
     numeric,

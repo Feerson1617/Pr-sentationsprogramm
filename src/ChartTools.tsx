@@ -1,3 +1,4 @@
+import { labelRef } from "./keyboard-format";
 import { useEffect, useRef, useState } from "react";
 import {
   ChartColumn,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   chartLayout,
+  seriesLabels,
   chartColors,
   changeType,
   numericX,
@@ -203,7 +205,7 @@ export function MapColumns({
   );
 }
 export function ChartPanel({
-  c,
+  c, width, textColor,
   anchor,
   field,
   update,
@@ -215,6 +217,8 @@ export function ChartPanel({
   detach,
 }: {
   c: Chart;
+  width: number;
+  textColor:string;
   anchor: Anchor;
   field?: string;
   update: (p: Partial<Chart>) => void;
@@ -259,6 +263,11 @@ export function ChartPanel({
     );
     block.forEach((row, i) => row.forEach((s, j) => (data[r + i][k + j] = s)));
     update({ data });
+  }
+  const layout=chartLayout(c,width);
+  function label(key:string){
+    return labelRef({color:textColor,bold:key==="title",size:key.startsWith("legend")?layout.legend.font:layout.f,...c.labels?.[key]},
+      patch=>update({labels:{...c.labels,[key]:{...c.labels?.[key],...patch}}}));
   }
   const [active, select] = useState<[number, number]>([1, 1]);
   return (
@@ -374,6 +383,8 @@ export function ChartPanel({
                   return (
                     <td key={k}>
                       <input
+                        ref={r===0?label(k?"legend"+(k-1):"xLabel"):undefined}
+                        name={r===0&&k?"legend"+(k-1):undefined}
                         data-rc={r + "-" + k}
                         maxLength={16384}
                         readOnly={sourceLocked||c.sourceMissing}
@@ -481,6 +492,7 @@ export function ChartPanel({
                 .map((k) => (k >= active[1] ? k - 1 : k));
               update({
                 visibleSeries: surviving?.length ? surviving : undefined,
+                labels: seriesLabels(c,c.data[0].slice(1).map((_,k)=>k).filter(k=>k!==active[1]-1)),
                 colors: c.colors?.filter((_, k) => k !== active[1] - 1),
                 data: c.data.map((row) =>
                   row.filter((_, i) => i !== active[1]),
@@ -502,7 +514,7 @@ export function ChartPanel({
       <label>
         Titel
         <input
-          name="title"
+          ref={label("title")} name="title"
           value={c.title ?? ""}
           maxLength={200}
           onChange={(e) => update({ title: e.target.value })}
@@ -513,7 +525,7 @@ export function ChartPanel({
           <label key={field}>
             {i ? "Y-Achse" : "X-Achse"} und Einheit
             <input
-              name={field}
+              ref={label(field)} name={field}
               placeholder={c.data[0][i] || "Automatisch"}
               value={c[field] ?? ""}
               maxLength={200}

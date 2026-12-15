@@ -1,3 +1,4 @@
+import { labelStyle } from "./label-style";
 import { Fragment } from "react";
 import {
   numberValue,
@@ -19,7 +20,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
     scatter = c.type === "scatter",
     bar = c.type === "bar";
   const {
-    selection,
+    selection, titleSize, horizontal,vertical,
     legend: layout,
     f,
     numeric,
@@ -71,6 +72,10 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
         })
       : label;
   };
+  function label(key:string){
+    const value=c.labels?.[key];
+    return value?{...labelStyle(value),fill:value.color}:undefined;
+  }
   const title = (s: string) => <title>{s}</title>;
   return (
     <svg
@@ -88,14 +93,14 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
       <rect width={w} height={h} fill="#ffffff" rx={Math.min(8, f / 2)} />
       {c.title && (
         <text
-          data-field="title"
+          data-field="title" style={label("title")}
           x={w / 2}
-          y={f * 1.4}
+          y={f * .4 + titleSize}
           textAnchor="middle"
           fontWeight="bold"
         >
           {title(c.title)}
-          {short(c.title, Math.floor((w / f) * 1.25))}
+          {short(c.title, Math.floor((w / titleSize) * 1.25))}
         </text>
       )}
       {status.map((label, i) => (
@@ -290,18 +295,19 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
         s ? (
           <text
             key={i}
+            style={{...label(i === Number(bar) ? "xLabel":"yLabel"),fontSize:i?vertical:horizontal}}
             data-field={i === Number(bar) ? "xLabel" : "yLabel"}
             transform={
               i
-                ? `translate(${f} ${(top + bottom) / 2}) rotate(-90)`
+                ? `translate(${vertical} ${(top + bottom) / 2}) rotate(-90)`
                 : undefined
             }
             x={i ? 0 : (left + right) / 2}
-            y={i ? 0 : bottom + f * 2.35}
+            y={i ? 0 : bottom + f * 1.35 + horizontal}
             textAnchor="middle"
           >
             {title(s)}
-            {short(s, Math.floor(((i ? ph : pw) / f) * 1.6))}
+            {short(s, Math.floor(((i ? ph : pw) / (i ? vertical : horizontal)) * 1.6))}
           </text>
         ) : null,
       )}
@@ -313,14 +319,14 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
             (layout.rows - 1 - Math.floor(k / layout.cols)) *
               layout.lineHeight -
             4,
-          font = layout.font,
+          font = c.labels?.["legend"+selection.indices[k]]?.size??layout.font,
           cap = Math.max(4, Math.floor((width - font - 9) / (font * 0.64))),
-          label =
+          legendText =
             s.length <= cap
               ? s
               : short(selection.indices[k] + 1 + "·" + s, cap);
         return (
-          <g key={k} data-legend={selection.indices[k]}>
+          <g key={k} data-legend={selection.indices[k]} data-field={"legend"+selection.indices[k]}>
             <rect
               x={x}
               y={y - font * 0.72}
@@ -328,9 +334,9 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
               height={font * 0.72}
               fill={colors[selection.indices[k]]}
             />
-            <text x={x + font} y={y} fontSize={font}>
+            <text style={label("legend"+selection.indices[k])} x={x + font} y={y} fontSize={font}>
               {title(s)}
-              {label}
+              {legendText}
             </text>
           </g>
         );

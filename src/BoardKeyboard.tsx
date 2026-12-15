@@ -1,3 +1,4 @@
+import { KeyboardFormat } from "./KeyboardFormat";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -17,7 +18,9 @@ const editable = (el: Element | null): el is HTMLElement =>
   (el.isContentEditable ||
     ((el instanceof HTMLTextAreaElement ||
       (el instanceof HTMLInputElement &&
-        ["text", "search", "email", "url", "tel"].includes(el.type))) &&
+        ["text", "search", "email", "url", "tel", "number"].includes(
+          el.type,
+        ))) &&
       !el.readOnly &&
       !el.disabled));
 
@@ -54,6 +57,10 @@ export function BoardKeyboard({ live }: { live: boolean }) {
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el || !field) return;
+    let moved = false;
+    const manual = () => {
+      moved = true;
+    };
     const formDialog = field.closest<HTMLDialogElement>(
       "dialog.modal[open]:has(> form)",
     );
@@ -104,17 +111,41 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       el.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + "px";
       el.style.top = Math.max(4, Math.min(innerHeight - h - 4, y)) + "px";
     }
+    // When a growing selection reaches the keys, move the keyboard only.
+    // Preserve a deliberate manual placement through subsequent keystrokes.
+    const follow = () => {
+      if (!open || moved || formDialog || !field.isContentEditable) return;
+      const selection = getSelection();
+      if (!selection?.rangeCount || !field.contains(selection.anchorNode))
+        return;
+      const cursor = selection.getRangeAt(0).getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      if (
+        cursor.height &&
+        cursor.bottom >= bounds.top &&
+        cursor.top <= bounds.bottom
+      )
+        place();
+    };
+    const grip = el.querySelector('[title="Tastatur verschieben"]');
+    grip?.addEventListener("pointerdown", manual);
+    document.addEventListener("selectionchange", follow);
     place();
-    const observer = new ResizeObserver(place);
+    const observer = new ResizeObserver(() => {
+      if (!moved || !field.isConnected) place();
+    });
     observer.observe(el);
     observer.observe(field);
     window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
+      grip?.removeEventListener("pointerdown", manual);
+      document.removeEventListener("selectionchange", follow);
       window.removeEventListener("resize", place);
     };
   }, [field, open]);
   if (!field) return null;
+  const numeric = field instanceof HTMLInputElement && field.type === "number";
   function press(key: string) {
     if (!field || document.activeElement !== field) return;
     const shiftKey = shift;
@@ -177,6 +208,7 @@ export function BoardKeyboard({ live }: { live: boolean }) {
         <>
           <div className="key-header">
             {keyButton("Undo", "Eingabe rückgängig", <Undo2 />)}
+            <KeyboardFormat field={field} />
             <div
               title="Tastatur verschieben"
               onPointerDown={(e) => {
@@ -212,37 +244,48 @@ export function BoardKeyboard({ live }: { live: boolean }) {
               show(false),
             )}
           </div>
-          {(special ? symbols : alphabet).map((row, i) => (
-            <div key={i}>
-              {i === 3 &&
-                keyButton(
-                  "",
-                  "Umschalt",
-                  <ArrowBigUp />,
-                  () => upper(!shift),
-                  shift,
+          {(numeric ? ["12345", "67890"] : special ? symbols : alphabet).map(
+            (row, i) => (
+              <div key={i}>
+                {i === 3 &&
+                  keyButton(
+                    "",
+                    "Umschalt",
+                    <ArrowBigUp />,
+                    () => upper(!shift),
+                    shift,
+                  )}
+                {Array.from(row).map((ch) =>
+                  keyButton(
+                    shift && !special
+                      ? ch === "ß"
+                        ? "ẞ"
+                        : ch.toUpperCase()
+                      : ch,
+                  ),
                 )}
-              {Array.from(row).map((ch) =>
-                keyButton(
-                  shift && !special
-                    ? ch === "ß"
-                      ? "ẞ"
-                      : ch.toUpperCase()
-                    : ch,
-                ),
-              )}
-              {i === 0 && keyButton("Backspace", "Rücktaste", <Delete />)}
-            </div>
-          ))}
+                {i === 0 && keyButton("Backspace", "Rücktaste", <Delete />)}
+              </div>
+            ),
+          )}
           <div>
-            {keyButton(
-              special ? "ABC" : "#+=",
-              "Zeichen wechseln",
-              undefined,
-              () => alt(!special),
-              special,
+            {numeric ? (
+              <>
+                {keyButton("-")}
+                {keyButton(".", "Dezimaltrennzeichen", ",")}
+              </>
+            ) : (
+              <>
+                {keyButton(
+                  special ? "ABC" : "#+=",
+                  "Zeichen wechseln",
+                  undefined,
+                  () => alt(!special),
+                  special,
+                )}
+                {keyButton(" ", "Leerzeichen", "Leerzeichen")}
+              </>
             )}
-            {keyButton(" ", "Leerzeichen", "Leerzeichen")}
             {keyButton("Enter", "Eingabetaste", <CornerDownLeft />)}
           </div>
         </>

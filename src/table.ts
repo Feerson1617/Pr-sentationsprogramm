@@ -1,10 +1,9 @@
-export type TableCell = {
+import { validLabelFields, type LabelStyle } from "./label-style";
+export type TableCell = LabelStyle & {
   text: string;
   /** Optional display format. text remains the exact stored/edited value. */
   numberFormat?: "statistics";
   fill?: string;
-  color?: string;
-  bold?: boolean;
   align?: "left" | "center" | "right";
 };
 export type TableData = {
@@ -62,8 +61,7 @@ export function validTable(t: TableData | undefined) {
             typeof c.text === "string" &&
             c.text.length <= cellTextLimit &&
             (c.numberFormat===undefined||c.numberFormat==="statistics") &&
-            (c.bold === undefined || typeof c.bold === "boolean") &&
-            (c.color === undefined || /^#[a-f0-9]{6}$/i.test(c.color)) &&
+            validLabelFields(c) &&
             (c.fill === undefined || /^#[a-f0-9]{6}$/i.test(c.fill)) &&
             (c.align === undefined ||
               ["left", "center", "right"].includes(c.align)),

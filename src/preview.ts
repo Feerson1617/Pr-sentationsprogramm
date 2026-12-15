@@ -123,7 +123,7 @@ export async function cover(doc: Doc) {
       await (
         await import("./chart-preview")
       ).drawChart(c, it, doc.design?.palette);
-    else if (it.kind === "text" && /<(ul|ol)\b/i.test(it.html ?? ""))
+    else if (it.kind === "text" && /<(ul|ol|font|i|b|u)\b/i.test(it.html ?? ""))
       drawList(c, it);
     else if (it.kind === "text") {
       const html = new DOMParser().parseFromString(
@@ -156,7 +156,7 @@ export async function cover(doc: Doc) {
       }
       c.stroke(new Path2D(linePath(it.ink.points)));
     } else if (it.kind === "timer") {
-      const caption=timerCaption(it.timerName,it.w,it.h);
+      const caption=timerCaption(it.timerName,it.w,it.h,it.timerStyle?.size);
       const h=it.h-(caption?.height??0),radius=Math.min(it.w,h)*.42;
       c.strokeStyle=it.color;c.lineWidth=Math.max(.5,radius*.08);
       c.beginPath();c.arc(it.w/2,h/2,radius,0,Math.PI*2);c.stroke();
@@ -167,7 +167,7 @@ export async function cover(doc: Doc) {
         c.fillStyle="#fff";c.fillRect(it.w*.025,h+caption.height*.05,it.w*.95,caption.height*.9);
         c.strokeStyle=it.color;c.lineWidth=Math.max(.5,it.w*.005);
         c.strokeRect(it.w*.025,h+caption.height*.05,it.w*.95,caption.height*.9);
-        c.fillStyle="#243229";c.font="600 "+caption.font+"px sans-serif";
+        c.fillStyle=it.timerStyle?.color??"#243229";c.font=(it.timerStyle?.italic?"italic ":"")+(it.timerStyle?.bold===false?"400 ":"600 ")+caption.font+"px sans-serif";
         caption.lines.forEach((line,i)=>c.fillText(line,it.w/2,h+caption.height/2+(i-(caption.lines.length-1)/2)*caption.font*1.1,it.w*.9));
       }
     } else if (["app", "audio", "video", "camera"].includes(it.kind)) {
@@ -208,13 +208,13 @@ export async function cover(doc: Doc) {
           c.clip();
           c.fillStyle = cell.color ?? it.color;
           c.font =
-            (cell.bold === undefined
+            (cell.italic?"italic ":"")+(cell.bold === undefined
               ? (it.weight ?? 400)
               : cell.bold
                 ? 700
                 : 400) +
             " " +
-            (it.size ?? 26) +
+            (cell.size ?? it.size ?? 26) +
             "px " +
             JSON.stringify(it.font);
           c.textAlign = cell.align ?? it.align ?? "left";
@@ -229,7 +229,7 @@ export async function cover(doc: Doc) {
                     : c.textAlign === "right"
                       ? w - 4
                       : 4),
-                y + 2 + n * (it.size ?? 26) * 1.15,
+                y + 2 + n * (cell.size ?? it.size ?? 26) * 1.15,
                 Math.max(1, w - 8),
               ),
             );
@@ -264,7 +264,7 @@ export async function cover(doc: Doc) {
       c.fillStyle = it.fill;
       c.fillRect(0, 0, it.w, it.h);
     }
-    if (it.kind === "shape" && /<(ul|ol)\b/i.test(it.html ?? ""))
+    if (it.kind === "shape" && /<(ul|ol|font|i|b|u)\b/i.test(it.html ?? ""))
       drawList(c, it);
     else if (it.kind === "shape" && it.html) {
       const box = labelBox(it),

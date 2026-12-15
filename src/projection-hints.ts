@@ -26,7 +26,7 @@ export function projectionHints(doc:Doc,onFinding?:(finding:QualityFinding)=>voi
     for(const it of stackItems(doc,s)){
       if(it.hidden||it.opacity===0)continue;
       if(it.kind==="timer"){
-        const caption=timerCaption(it.timerName,it.w,it.h);
+        const caption=timerCaption(it.timerName,it.w,it.h,it.timerStyle?.size);
         if(caption&&caption.font/doc.height<referenceSize/referenceHeight)timers.push(it.id);
         continue;
       }

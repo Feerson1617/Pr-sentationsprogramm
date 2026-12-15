@@ -79,6 +79,7 @@ export interface Item {
   cropY?: number;
   seconds?: number;
   timerName?: string;
+  timerStyle?: import("./label-style").LabelStyle;
   global?: boolean;
   sound?: boolean;
   connection?: Connector;

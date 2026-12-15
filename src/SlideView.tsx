@@ -1,3 +1,4 @@
+import { settleSize } from "./keyboard-format";
 import { sideCrop } from "./image-crop";
 import { concealed as isConcealed, coverBatches, hiddenDataSources, shownAt, canTransformSelection } from "./cover";
 import { startList } from "./auto-list";
@@ -255,6 +256,7 @@ export function TextBody({
           }
         }}
         onInput={(e) => {
+          settleSize(e.currentTarget);
           if (editing)
             onInput?.(
               it.kind === "shape" &&

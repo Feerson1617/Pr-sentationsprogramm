@@ -1,3 +1,4 @@
+import { labelRef } from "./keyboard-format";
 import React, { useState, useRef } from "react";
 import {
   AlignCenter,
@@ -401,7 +402,10 @@ export function MethodField({
   return (
     <>
       <textarea
-        ref={ref}
+        ref={el=>{
+          ref.current=el;
+          return labelRef({size:font.fontSize,color:font.color,bold:font.fontWeight>=600,italic:font.fontStyle==="italic",underline:font.textDecoration==="underline"},patch)(el);
+        }}
         className="value-inline-name"
         aria-label={label}
         title={

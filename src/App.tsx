@@ -1,3 +1,4 @@
+import { seriesLabels } from "./chart";
 import {BoardKeyboard} from "./BoardKeyboard";
 import {SlidersHorizontal} from "lucide-react";
 import { PersonalColors } from "./personal-colors";
@@ -1876,6 +1877,7 @@ export function App({ initial }: { initial: Workspace }) {
               b.series.join() === now.series.join() ? old.yLabel : undefined,
             unitGroup: undefined,
             visibleSeries: undefined,
+            labels: seriesLabels(old, now.series.map(id=>b.series.indexOf(id))),
             colors: colors?.every(Boolean) ? colors : undefined,
           });
           return;
@@ -2522,6 +2524,8 @@ export function App({ initial }: { initial: Workspace }) {
           key={editingChart.id}
           anchor={chartAnchor}
           c={editingChart.chart}
+          width={editingChart.w}
+          textColor={editingChart.color}
           remap={remapSource}
           sourceLocked={doc.slides.some((sl) =>
             sl.items.some(

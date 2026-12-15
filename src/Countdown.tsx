@@ -1,3 +1,4 @@
+import { labelStyle } from "./label-style";
 import React, { useEffect, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, Plus, Minus, Clock3 } from "lucide-react";
 import { createPortal } from "react-dom";
@@ -97,7 +98,7 @@ export function Countdown({
   }, [clock?.end]);
   const left = remaining(clock, it.seconds ?? 300, Math.max(now, Date.now())),
     running = clock?.end != null && left > 0;
-  const caption=timerCaption(it.timerName,it.w,it.h);
+  const caption=timerCaption(it.timerName,it.w,it.h,it.timerStyle?.size);
   const ratio = height > 0 ? width / height : it.w / (it.h*(1-(caption?.fraction??0)));
   const wide = ratio >= 1.55 && (!operate || (width >= 225 && height >= 152));
   const compact = !!operate && (width < (wide?104:140) || height < 135);
@@ -258,7 +259,7 @@ export function Countdown({
         createPortal(
           <Modal title="Countdown bedienen" close={() => expand(false)}>
             <div className="timer-dialog">
-              {caption&&<strong className="timer-dialog-name">{caption.value}</strong>}
+              {caption&&<strong className="timer-dialog-name" style={labelStyle(it.timerStyle)}>{caption.value}</strong>}
               {buttons(true)}
               {transport(true)}
             </div>
@@ -278,8 +279,10 @@ export function Countdown({
         strokeWidth={Math.min(2,Math.max(.5,it.w*.005))}/>
       {caption.lines.map((line,i)=><text key={i} x={it.w/2}
         y={caption.height/2+(i-(caption.lines.length-1)/2)*caption.font*1.1}
-        dominantBaseline="central" textAnchor="middle" fill="#243229"
-        fontFamily="DM Sans, sans-serif" fontWeight="600" fontSize={caption.font}
+        dominantBaseline="central" textAnchor="middle" fill={it.timerStyle?.color??"#243229"}
+        fontFamily="DM Sans, sans-serif" fontWeight={it.timerStyle?.bold===false?400:600}
+        fontStyle={it.timerStyle?.italic?"italic":undefined}
+        textDecoration={it.timerStyle?.underline?"underline":undefined} fontSize={caption.font}
         textLength={Math.min(it.w*.9,caption.font*Array.from(line).length*.66)}
         lengthAdjust="spacingAndGlyphs">{line}</text>)}
     </svg>}

@@ -1,3 +1,5 @@
+import { labelRef } from "./keyboard-format";
+import { labelStyle } from "./label-style";
 import React,{useEffect,useId,useMemo,useRef,useState,useContext} from "react";
 import {Plus,Check,Trash2} from "lucide-react";
 import {PersonalColors} from "./personal-colors";
@@ -124,7 +126,7 @@ function GroupOptions({board,group,anchor,close,commit,correct}:{board:Item;grou
   const colors={...valueColors,...Object.fromEntries(personal.slice(0,4).filter(c=>/^#[0-9a-f]{6}$/i.test(c)).map(c=>[c,c]))};
   return <Floating anchor={anchor} close={close} label={group.name+" einstellen"} className="popup value-options">
     <strong>{group.name}</strong>
-    <input type="text" aria-label="Gruppenname" maxLength={80} key={group.name} defaultValue={group.name}
+    <input type="text" ref={labelRef({size:Math.min(board.w,board.h)*.025,bold:true,color:"#24332b",...plan.styles?.[key]},patch=>commit({type:"style",key,patch}))} style={labelStyle(plan.styles?.[key])} aria-label="Gruppenname" maxLength={80} key={group.name} defaultValue={group.name}
       onFocus={e=>e.currentTarget.select()} onBlur={e=>{if(valueText(e.target.value)!==group.name)commit({type:"name",id:group.id,text:e.target.value})}}
       onKeyDown={e=>{e.stopPropagation();if(e.key==="Enter")e.currentTarget.blur()}}/>
     <div className="method-modes">

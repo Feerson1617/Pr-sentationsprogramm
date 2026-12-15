@@ -1,3 +1,6 @@
+import { labelRef } from "./keyboard-format";
+import { labelStyle } from "./label-style";
+import { timerCaption } from "./timer-caption";
 import { PersonalColors } from "./personal-colors";
 import { imageAccept } from "./file-import";
 import { useContext } from "react";
@@ -771,6 +774,8 @@ export function Inspector({
                         Timername
                         <input
                           key={it.id+":"+(it.timerName??"")}
+                          ref={labelRef({size:timerCaption(it.timerName||"A",it.w,it.h)?.font,bold:true,color:"#243229",...it.timerStyle},p=>patch({timerStyle:{...it.timerStyle,...p}}))}
+                          style={labelStyle(it.timerStyle)}
                           aria-label="Timername"
                           placeholder="z. B. Gruppe 1"
                           maxLength={timerNameLimit}

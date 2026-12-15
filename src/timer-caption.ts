@@ -15,7 +15,7 @@ export function validTimerName(value:unknown):value is string{
 }
 /** Only the optional caption uses this layout; unnamed timers retain the old frame.
  * Two balanced lines, no truncation; shrink to the available timer geometry. */
-export function timerCaption(name:string|undefined,w:number,h:number){
+export function timerCaption(name:string|undefined,w:number,h:number,size?:number){
   const value=normalizeTimerName(name??"");
   if(!value||!Number.isFinite(w)||!Number.isFinite(h)||w<=0||h<=0)return null;
   const chars=Array.from(value);
@@ -28,10 +28,10 @@ export function timerCaption(name:string|undefined,w:number,h:number){
     const split=balanced??Math.ceil(mid);
     lines=[chars.slice(0,split).join("").trim(),chars.slice(split).join("").trim()].filter(Boolean);
   }
-  const fraction=lines.length===1?.18:.27;
+  const fraction=Math.max(lines.length===1?.18:.27,Math.min(.4,(size??0)*1.45*lines.length/h));
   const height=h*fraction;
   const longest=Math.max(...lines.map(s=>Array.from(s).length),1);
   // This is a conservative layout estimate, not a measured projection distance.
-  const font=Math.max(.1,Math.min(h*.13,height/(1.45*lines.length),w*.91/(longest*.95)));
+  const font=Math.max(.1,Math.min(size??h*.13,height/(1.45*lines.length),w*.91/(longest*.95)));
   return {value,lines,fraction,height,font};
 }
