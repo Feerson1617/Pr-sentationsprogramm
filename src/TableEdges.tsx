@@ -238,17 +238,22 @@ export function TableEdges({
             wy = it.y + it.h / 2 + dx * sin + dy * cos;
           return wx < 0 || wy < 0 || wx > canvas.width || wy > canvas.height;
         };
-        const distance = (compact ? 44 : 30) / canvas.scale;
+        // Enlarged resize targets occupy the first 16–22 screen pixels
+        // on either side. Prefer the opposite edge to covering the cells.
+        const distance = (compact ? 62 : 44) / canvas.scale;
         const near = col
           ? [0, it.w].some((x) => outside(x, -distance))
           : [0, it.h].some((y) => outside(-distance, y));
+        const far = near && (col
+          ? [0, it.w].every((x) => !outside(x, it.h + distance))
+          : [0, it.h].every((y) => !outside(it.w + distance, y)));
         return (
           <div
             key={axis}
             className={
               "edge-axis " +
               axisClass +
-              (near ? " inset" : "") +
+              (far ? " far" : near ? " inset" : "") +
               (compact ? " compact" : "")
             }
           >

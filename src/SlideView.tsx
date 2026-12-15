@@ -361,11 +361,13 @@ const clockRevisions = new Set([
 // Reserve the right corner for resizing and the chart shortcut. Keep
 // the same handle placement for the entire drag, including at the top edge.
 function tableGrip(it:Item,scale:number,height:number,live:boolean) {
-  const room = live ? 80 : 56;
+  // Leave space for both tracks of the table controls and the 44 px grip.
+  const room = live ? 110 : 86;
+  const offset = "calc(64 * var(--screen-pixel,1px))";
   const right = "calc(88 * var(--screen-pixel,1px))";
-  if (it.y * scale >= room) return {right};
+  if (it.y * scale >= room) return {right,bottom:offset};
   if ((height-it.y-it.h)*scale >= room)
-    return {right:"0px", top:"calc(100% + 28 * var(--screen-pixel,1px))", bottom:"auto"};
+    return {right:"0px", top:"calc(100% + 64 * var(--screen-pixel,1px))", bottom:"auto"};
   return {right, top:"calc(9 * var(--screen-pixel,1px))", bottom:"auto"};
 }
 

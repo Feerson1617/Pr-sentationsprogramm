@@ -1570,21 +1570,15 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .table-divider:is(:hover,:focus-visible,:active)::after {content:"";position:absolute;background:#50785f;inset:0 40%}
 .table-divider.row:is(:hover,:focus-visible,:active)::after {inset:40% 0}
 .track-select,.track-add {border:1px solid #8b9e91;background:#f2f6ef;border-radius:calc(4 * var(--px));z-index:2}
-.track-select.col {top:calc(-26 * var(--px));width:calc(30 * var(--px));height:calc(16 * var(--px));transform:translateX(-50%)}
-.track-select.row {left:calc(-26 * var(--px));height:calc(30 * var(--px));width:calc(16 * var(--px));transform:translateY(-50%)}
+.track-select.col {width:calc(30 * var(--px));height:calc(16 * var(--px));transform:translateX(-50%)}
+.track-select.row {height:calc(30 * var(--px));width:calc(16 * var(--px));transform:translateY(-50%)}
 .track-select i {background:#809586;border-radius:2px;width:50%;height:calc(2 * var(--px))}
 .track-select.row i {height:50%;width:calc(2 * var(--px))}
 .track-select.active,.track-select:hover,.track-add:hover {background:#c9dfcb}
 .track-add {font:bold calc(16 * var(--px))/1 sans-serif;opacity:0;width:calc(20 * var(--px));height:calc(20 * var(--px))}
-.track-add.col {top:calc(-28 * var(--px));transform:translateX(-50%)}
-.track-add.row {left:calc(-28 * var(--px));transform:translateY(-50%)}
-.live .track-add.col {top:calc(-38 * var(--px))}
-.live .track-add.row {left:calc(-38 * var(--px))}
-.live .edge-axis.inset .track-add.col {top:calc(20 * var(--px))}
-.live .edge-axis.inset .track-add.row {left:calc(20 * var(--px))}
+.track-add.col {transform:translateX(-50%)}
+.track-add.row {transform:translateY(-50%)}
 .track-add:is(.suggested,:hover,:focus-visible),.edge-axis:focus-within .track-add {opacity:1}
-.edge-axis.inset .track-add.col,.edge-axis.inset .track-select.col {top:calc(4 * var(--px))}
-.edge-axis.inset .track-add.row,.edge-axis.inset .track-select.row {left:calc(4 * var(--px))}
 .table-cell {cursor:cell}
 .element[data-kind="table"] .app-grip {left:auto;right:0;top:auto;bottom:calc(100% + 32 * var(--screen-pixel,1px));width:calc(28 * var(--screen-pixel,1px));height:calc(20 * var(--screen-pixel,1px))}
 @media (any-pointer:coarse){.track-add{opacity:1}.table-divider.col{width:calc(18 * var(--px))}.table-divider.row{height:calc(18 * var(--px))}}
@@ -1600,10 +1594,19 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .label-overflow{position:absolute;bottom:0;right:0;font:600 12px/1 system-ui;padding:0 3px;border-radius:4px;background:#fffcdf;color:#46391e;pointer-events:auto}
 
 .paper .slide-surface.scroll-table{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.edge-axis.compact .track-select.col{top:calc(-43 * var(--px))}
-.edge-axis.compact .track-select.row{left:calc(-43 * var(--px))}
-.edge-axis.compact.inset .track-select.col{top:calc(24 * var(--px))}
-.edge-axis.compact.inset .track-select.row{left:calc(24 * var(--px))}
+/* Keep the plus signs and selectors clear of the invisible grip targets. */
+.table-edges{--clearance:calc(18 * var(--px))}
+.live .table-edges{--clearance:calc(24 * var(--px))}
+@media (any-pointer:coarse){.table-edges{--clearance:calc(24 * var(--px))}}
+.edge-axis .track-add{--size:calc(20 * var(--px))}
+.edge-axis .track-select{--size:calc(16 * var(--px))}
+.edge-axis.compact .track-select{--clearance:calc(45 * var(--px))}
+.edge-axis :is(.track-add,.track-select).col{top:calc(-1 * (var(--clearance) + var(--size)))}
+.edge-axis :is(.track-add,.track-select).row{left:calc(-1 * (var(--clearance) + var(--size)))}
+.edge-axis.far :is(.track-add,.track-select).col{top:calc(100% + var(--clearance))}
+.edge-axis.far :is(.track-add,.track-select).row{left:calc(100% + var(--clearance))}
+.edge-axis.inset :is(.track-add,.track-select).col{top:var(--clearance)}
+.edge-axis.inset :is(.track-add,.track-select).row{left:var(--clearance)}
 .transform-frame .frame-edge{background:transparent;padding:0;border:0;border-radius:0;min-width:0;min-height:0}
 .frame-edge.top,.frame-edge.bottom{width:100%}
 .frame-edge.left,.frame-edge.right{height:100%}
