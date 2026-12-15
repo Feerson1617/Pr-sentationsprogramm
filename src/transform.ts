@@ -149,7 +149,7 @@ export interface SnapScene {
   height: number;
   others: Box[];
   tolerance: number;
-  departing?: boolean;
+  travel?: number;
 }
 export function resizeSelection(
   items: Item[],
@@ -211,17 +211,13 @@ export function resizeSelection(
         hx,
         hy,
       );
-    const point = actualPoint(changes),
-      origin = gripPoint(frame, hx, hy);
-    if (
-      snap.departing &&
-      Math.hypot(point.x - origin.x, point.y - origin.y) < snap.tolerance
-    )
+    const point = actualPoint(changes);
+    if (snap.travel !== undefined && snap.travel <= snap.tolerance)
       return { changes, guides };
     const probe = 0.001,
       near = actualPoint(feasible(ratio + probe));
-    let best = snap.tolerance,
-      chosen = ratio;
+    let best = snap.tolerance, change = 0;
+    let negative = Infinity, positive = Infinity;
     const matches: { axis: "x" | "y"; line: number }[] = [];
     for (const axis of ["x", "y"] as const) {
       const extent = axis === "x" ? "w" : "h",
@@ -232,7 +228,7 @@ export function resizeSelection(
         0,
         axis === "x" ? snap.width : snap.height,
         snap.others.map((b) => ({ start: b[axis], size: b[extent] })),
-        snap.tolerance,
+        snap.tolerance * 2,
         true,
         undefined,
         Math.min(snap.width, snap.height) * 0.05,
@@ -241,17 +237,20 @@ export function resizeSelection(
       matches.push({ axis, line: match.line });
       const adjustment = match.delta / slope,
         cost = Math.abs(adjustment) * length;
+      const competing = (match.opposite / Math.abs(slope)) * length;
+      negative = Math.min(negative, adjustment < 0 ? cost : competing);
+      positive = Math.min(positive, adjustment > 0 ? cost : competing);
       if (
         cost < best &&
         ratio + adjustment >= min &&
         ratio + adjustment <= max
       ) {
         best = cost;
-        chosen = ratio + magnet(adjustment * length, snap.tolerance) / length;
+        change = adjustment * length;
       }
     }
-    if (chosen !== ratio) {
-      ratio = chosen;
+    if (change) {
+      ratio += magnet(change, snap.tolerance, change < 0 ? positive : negative, snap.travel) / length;
       changes = feasible(ratio);
     }
     const end = actualPoint(changes);

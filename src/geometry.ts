@@ -134,12 +134,13 @@ export function overlaps(a: Box, b: Box) {
     a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
   );
 }
-// Only the inner third locks. Ease into free motion at the outer edge so
-// crossing a guide by a fraction of a pixel cannot move the object by six.
-export function magnet(delta: number, tolerance: number) {
+// Ease to zero at the outer boundary and halfway between competing
+// guides. Otherwise crossing their midpoint jumps from one to the other.
+export function magnet(delta: number, tolerance: number, opposite = Infinity, travel = Infinity) {
   const d = Math.abs(delta);
-  if (d <= tolerance / 3) return delta;
-  return Math.sign(delta) * Math.max(0, (tolerance - d) / 2);
+  const limit = Math.max(0, Math.min(tolerance - d, (opposite - d) / 2, travel - tolerance));
+  // Subpixel noise from the pointer and the DOM must not hide an exact guide.
+  return d <= limit + tolerance * 0.0001 && d < tolerance ? delta : Math.sign(delta) * limit;
 }
 export function snapAxis(
   pos: number,
@@ -151,11 +152,19 @@ export function snapAxis(
   neighbors = others,
   inset = extent * 0.05,
 ) {
+  let negative = Infinity, positive = Infinity;
   let best = threshold,
     result:
       { line: number; delta: number; gaps?: [number, number][] } | undefined;
   const match = (line: number, edge: number, gaps?: [number, number][]) => {
     const delta = line - edge;
+    // Reserve the slide edge for a flush fit. Filter the destination,
+    // not the moving pointer, so a nearby centre cannot pull it off again.
+    if (!resize && line !== 0 && line !== extent &&
+        (Math.abs(pos + delta) < threshold ||
+         Math.abs(pos + size + delta - extent) < threshold)) return;
+    if (delta < 0) negative = Math.min(negative, -delta);
+    if (delta > 0) positive = Math.min(positive, delta);
     if (Math.abs(delta) < best) {
       best = Math.abs(delta);
       result = gaps ? { line, delta, gaps } : { line, delta };
@@ -205,7 +214,7 @@ export function snapAxis(
         ]);
     }
   }
-  return result;
+  if (result) return { ...result, opposite: result.delta < 0 ? positive : negative };
 }
 export function slidePoint(
   clientX: number,

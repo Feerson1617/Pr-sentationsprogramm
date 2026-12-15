@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { magnet } from "../src/geometry";
+import { magnet, snapAxis } from "../src/geometry";
 import { resizeSelection } from "../src/transform";
 import { item } from "../src/model";
 import { makeTable, validTable, structure } from "../src/table";
@@ -8,19 +8,38 @@ import { validLabelStyle } from "../src/label-style";
 import { bind, syncCharts, validChart, seriesLabels } from "../src/chart";
 import { blank } from "../src/model";
 
-test("Kein Sprung an der Einrastgrenze, höchstens zwei Pixel Korrektur", () => {
+test("Kein Sprung an der Einrastgrenze, höchstens drei Pixel Korrektur", () => {
   for (const s of [0.37, 0.77, 1, 1.5, 2.1, 4]) {
     let prev = -8;
     for (let j = -800; j <= 800; j++) {
       const x = j / 100,
         d = magnet(-x / s, 6 / s) * s;
       if (Math.abs(x) >= 6) assert.ok(Math.abs(d) < 1e-8);
-      if (Math.abs(x) <= 2) assert.ok(Math.abs(x + d) < 1e-8);
-      assert.ok(Math.abs(d) <= 2 + 1e-8);
-      assert.ok(x + d >= prev - 1e-8 && x + d - prev <= 0.016);
+      if (Math.abs(x) <= 3) assert.ok(Math.abs(x + d) < 1e-8);
+      assert.ok(Math.abs(d) <= 3 + 1e-8);
+      assert.ok(x + d >= prev - 1e-8 && x + d - prev <= 0.020001);
       prev = x + d;
     }
   }
+});
+test("Kein Satz beim Wechsel zwischen eng benachbarten Hilfslinien", () => {
+  for (const gap of [0.5, 2, 4, 6, 8, 11]) {
+    const lines = [
+      { start: 200, size: 0 },
+      { start: 200 + gap, size: 0 },
+    ];
+    let last = 200;
+    for (let i = 0; i <= gap * 100; i++) {
+      const x = 200 + i / 100;
+      const match = snapAxis(x, 0, 1280, lines, 6, true)!;
+      const pos = x + magnet(match.delta, 6, match.opposite);
+      assert.ok(pos >= last - 1e-8 && pos - last < 0.021);
+      last = pos;
+    }
+    assert.equal(last, 200 + gap);
+  }
+  for (let travel = 0; travel <= 6; travel += 0.1)
+    assert.equal(magnet(2, 6, Infinity, travel), 0);
 });
 test("Kleine bewusste Größenänderung am bereits eingerasteten Griff", () => {
   for (const kind of [
@@ -44,7 +63,7 @@ test("Kleine bewusste Größenänderung am bereits eingerasteten Griff", () => {
       width: 1280,
       height: 720,
       others: [],
-      departing: true,
+      travel: 5,
     };
     const moved = resizeSelection(
       [obj],

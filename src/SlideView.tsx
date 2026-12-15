@@ -697,7 +697,7 @@ export function SlideSurface({
               height: doc.height,
               others,
               tolerance: 6 / scale,
-              departing: Math.hypot(travel.x, travel.y) < 12,
+              travel: Math.hypot(travel.x, travel.y) / scale,
             }
           : undefined,
       );
@@ -734,7 +734,7 @@ export function SlideSurface({
     if (snap) {
       const box = bounds(parts);
       for (const axis of ["x", "y"] as const) {
-        if (travel[axis] < 12 && Math.abs(delta[axis]) * scale < 6) continue;
+        if (travel[axis] <= 6) continue;
         const dim = axis === "x" ? "w" : "h",
           across = axis === "x" ? "y" : "x",
           span = axis === "x" ? "h" : "w",
@@ -743,13 +743,9 @@ export function SlideSurface({
         const neighbors = others.filter(
           (o) => o[across] < start + box[span] && o[across] + o[span] > start,
         );
-        // At the slide boundary a neighbour's centre must not pull the
-        // outer edge off the slide, even if it is fractionally closer.
         const extent = axis === "x" ? doc.width : doc.height;
-        const pos = box[axis] + delta[axis], end = pos + box[dim];
-        const match = Math.abs(pos)*scale <= 2 ? {line:0,delta:-pos} :
-          Math.abs(end-extent)*scale <= 2 ? {line:extent,delta:extent-end} : snapAxis(
-          pos,
+        const match = snapAxis(
+          box[axis] + delta[axis],
           box[dim],
           extent,
           others.map(project),
@@ -759,7 +755,7 @@ export function SlideSurface({
           Math.min(doc.width, doc.height) * 0.05,
         );
         if (match) {
-          const correction = magnet(match.delta, 6 / scale);
+          const correction = magnet(match.delta, 6 / scale, match.opposite, travel[axis] / scale);
           delta[axis] += correction;
           if (correction !== match.delta) continue;
           guides[axis] = match.line;
