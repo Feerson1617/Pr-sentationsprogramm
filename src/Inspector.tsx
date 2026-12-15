@@ -464,7 +464,7 @@ export function Inspector({
                   ? count + " Elemente"
                   : it.ink?.tool === "marker"
                     ? "Markierung"
-                    : kindNames[it.kind]}
+                    : it.wallClock ? "Uhrzeit · Berlin" : kindNames[it.kind]}
               </h3>
               <IconButton
                 title={it.locked ? "Entsperren" : "Fixieren"}
@@ -768,6 +768,12 @@ export function Inspector({
                     <p>{it.valueSquare?.triangle?"Im Dreieck einen Schwerpunkt antippen oder verschieben. Die drei Anteile ergeben zusammen 100 %.":it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Positionen und Farben bleiben mit der Methode verbunden."}</p>
                   ) : it.kind === "app" ? (
                     appControls
+                  ) : it.wallClock ? (
+                    <div className="field">
+                      <span>Ziffernfarbe</span>
+                      <Swatches palette={Object.keys(timerColors)} labels={timerColors}
+                        value={it.color} set={(color) => patch({color})} />
+                    </div>
                   ) : it.kind === "timer" ? (
                     <>
                       <label className="field">

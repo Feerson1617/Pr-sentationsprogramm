@@ -325,9 +325,10 @@ async function touch(type, ...points) {
 async function point(locator) {
   await locator.waitFor();
   return locator.evaluate((el) => {
-    const r = el.getBoundingClientRect(),
-      x = r.x + r.width / 2,
-      y = r.y + r.height / 2;
+    const r = el.getBoundingClientRect();
+    // At a viewport boundary only the inner half of a grip is visible.
+    const x = (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
+      y = (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2;
     const hit = document.elementFromPoint(x, y);
     if (!el.contains(hit))
       throw Error(

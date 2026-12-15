@@ -668,7 +668,7 @@ export function useStudio(initial: Workspace) {
   }
   function timer(id: string, op: TimerOp, delta?: number) {
     const obj = doc.slides.flatMap((s) => s.items).find((i) => i.id === id);
-    if (!obj) return;
+    if (!obj || obj.wallClock) return;
     if (obj.sound) prepareTimerSound();
     const run = (c: Record<string, Clock>) => ({
       ...c,

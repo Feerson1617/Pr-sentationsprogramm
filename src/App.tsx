@@ -854,7 +854,8 @@ export function App({ initial }: { initial: Workspace }) {
     if (win) setPresenter(win);
     else report("Das Referentenfenster konnte nicht geöffnet werden.");
   }
-  function add(kind: Item["kind"], shape?: Shape) {
+  function add(tool: Item["kind"] | "wallClock", shape?: Shape) {
+    const kind = tool === "wallClock" ? "timer" : tool;
     const obj = item(kind, {
       x: Math.round(doc.width * 0.16),
       y: Math.round(doc.height * 0.22),
@@ -864,6 +865,8 @@ export function App({ initial }: { initial: Workspace }) {
         : {}),
     });
     styleItem(obj, doc.design);
+    if (tool === "wallClock")
+      Object.assign(obj, { wallClock: true, w: 292, h: 116, color: "#30382f" });
     if (kind === "timer" && liveMode) Object.assign(obj, widgetScope("temporary-slide"));
     st.editSlide((s) => s.items.push(placeItem(obj, s, doc)));
     st.selectIds([obj.id]);
@@ -1701,7 +1704,7 @@ export function App({ initial }: { initial: Workspace }) {
   function shortcut(obj:Item):Shortcut|undefined{
     if(selected.length!==1)return;
     const run=(fn:()=>void)=>()=>{setContext(null);fn();};
-    if(obj.kind==="timer")return {icon:Timer,label:"Timer",title:"Timer einstellen",run:run(()=>setTimerSettingsId(obj.id))};
+    if(obj.kind==="timer"&&!obj.wallClock)return {icon:Timer,label:"Timer",title:"Timer einstellen",run:run(()=>setTimerSettingsId(obj.id))};
     if(isLine(obj))return {icon:Type,label:"Beschriften",title:"Pfeilbeschriftung bearbeiten",run:run(()=>{labelSeed.current=false;st.setEditing(obj.id);})};
     if(obj.kind==="image")return {icon:ImageIcon,label:"Ausschnitt",title:"Ausschnitt / Text erkennen",run:run(()=>void clipSelected())};
     if(obj.kind==="camera"&&stills.has(obj.id))return {icon:Camera,label:"Vergleichen",title:"Standbild vergleichen",run:run(()=>void compareCamera(obj.id))};
@@ -2481,6 +2484,7 @@ export function App({ initial }: { initial: Workspace }) {
           {window.folioDesktop?.apps?.builtin&&<button type="button" className="time-more" title="Weitere Zeitwerkzeuge" aria-label="Weitere Zeitwerkzeuge" onClick={e=>pop("time-tools",e.currentTarget)}><ChevronRight/></button>}
           {menu==="time-tools"&&menuAnchor.current&&<Floating anchor={menuAnchor.current} close={()=>setMenu("")} label="Zeitwerkzeuge" className="popup">
             <button onClick={()=>{setMenu("");void insertTeachingWidget("stoppuhr");}}>Stoppuhr</button>
+            <button onClick={()=>add("wallClock")} title="Aktuelle Uhrzeit in Berlin">Uhrzeit</button>
             <button onClick={()=>{setMenu("");void insertTeachingWidget("arbeitsphasen");}}>Arbeitsphasen</button>
           </Floating>}
         </div>
@@ -3160,7 +3164,7 @@ export function App({ initial }: { initial: Workspace }) {
                     {it.kind==="table"&&it.table&&!it.statisticsSource&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
                       <button onClick={()=>openStatistics(it)}>Messwerte auswerten</button>}
                     {selected.length===1&&it.statisticsSource&&!it.locked&&<button onClick={()=>void detachStatistics(it.id)}>Auswertung entkoppeln (Momentaufnahme)</button>}
-                    {liveMode&&selected.length===1&&it.kind==="timer"&&!it.locked&&
+                    {liveMode&&selected.length===1&&it.kind==="timer"&&!it.wallClock&&!it.locked&&
                       <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
                     {liveMode&&it.chart&&!it.locked&&
                       <button onClick={()=>openMeasurements(it.id)}>Messwert hinzufügen</button>}

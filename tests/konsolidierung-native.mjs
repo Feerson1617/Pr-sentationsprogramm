@@ -424,6 +424,69 @@ async function library() {
     assert.equal(archived.slides.length, old.slides.length);
   }
 }
+async function berlinClock() {
+  const display = p.locator(".paper time.wall-clock");
+  const insert = async (panel) => {
+    await title("Weitere Zeitwerkzeuge", panel).click();
+    await btn("Uhrzeit").click();
+    await display.waitFor();
+    const real = new Intl.DateTimeFormat("de-DE", {
+      timeZone: "Europe/Berlin", hourCycle:"h23", hour:"2-digit", minute:"2-digit"
+    });
+    const text=await display.innerText();
+    assert.ok([real.format(Date.now()), real.format(Date.now()-1000)].includes(text));
+  };
+  await insert(p);
+  assert.equal(await p.getByLabel("Timername",{exact:true}).count(),0);
+  const original=await display.boundingBox();
+  await p.keyboard.press("Meta+z");
+  await display.waitFor({state:"detached"});
+  await p.keyboard.press("Meta+Shift+z");
+  await display.waitFor();
+  const saved=await lesson();
+  assert.equal(saved.slides[0].items[0].wallClock,true);
+  await shot("Uhrzeit-Editor");
+  await live();
+  await display.waitFor();
+  const drag = async (r,dx,dy) => {
+    await p.mouse.move(r.x+r.width/2,r.y+r.height/2);
+    await p.mouse.down();
+    await p.mouse.move(r.x+r.width/2+dx,r.y+r.height/2+dy,{steps:7});
+    await p.mouse.up();
+    await p.waitForTimeout(100);
+  };
+  const b=await display.boundingBox();
+  await drag(b,83,56);
+  const moved=await display.boundingBox();
+  assert.ok(Math.abs(moved.x-b.x-83)<3.5 && Math.abs(moved.y-b.y-56)<3.5);
+  await drag(await p.locator('.paper [data-grip="se"]').boundingBox(),87,36);
+  const enlarged=await display.boundingBox();
+  assert.ok(enlarged.width>moved.width+40);
+  await action("Nächste Folie");
+  await display.waitFor({state:"detached"});
+  await action("Werkzeuge einblenden");
+  await insert(p.locator(".live-insert-panel"));
+  await action("Vorherige Folie");
+  await p.waitForTimeout(250);
+  await shot("Uhrzeit-Live");
+  // Only the disposable renderer sees the simulated instants.
+  for(const [stamp,expected] of [
+    ["2026-03-29T00:59:59Z","01:59"],["2026-03-29T01:00:00Z","03:00"],
+    ["2026-10-25T00:59:59Z","02:59"],["2026-10-25T01:00:00Z","02:00"]
+  ]){
+    await p.clock.setFixedTime(new Date(stamp));
+    await p.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await display.filter({hasText:expected}).waitFor();
+    const r=await display.boundingBox();
+    for(const k of ["x","y","width","height"]) assert.ok(Math.abs(r[k]-enlarged[k])<0.5,k);
+    console.log("Simulierte UTC-Zeit",stamp,"Berlin",expected,"Geometrie unverändert");
+  }
+  await p.clock.setFixedTime(new Date());
+  await exit("Änderungen verwerfen");
+  assert.deepEqual((await lesson()).slides,saved.slides);
+  const restored=await display.boundingBox();
+  assert.ok(Math.abs(restored.width-original.width)<0.5);
+}
 async function clocks() {
   await live();
   await action("Werkzeuge einblenden");
@@ -946,6 +1009,7 @@ const scenarios = {
   Sichtbarkeit: visibility,
   Geographie: geography,
   Bibliothek: library,
+  Uhrzeit: berlinClock,
   Zeitwerkzeuge: clocks,
   Kamera: camera,
   Tafel: board,

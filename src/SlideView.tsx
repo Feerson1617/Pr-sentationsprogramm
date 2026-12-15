@@ -48,6 +48,7 @@ import { excludesTouchMenu, useTouchMenu } from "./useTouchMenu";
 import { stackItems } from "./layers";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link2, LockKeyhole, RotateCw, Eye, EyeOff, Plus } from "lucide-react";
+import { WallClock } from "./WallClock";
 import { type Doc, type Slide, type Item, type Clock } from "./model";
 import { cleanHTML } from "./storage";
 
@@ -1189,6 +1190,8 @@ export function SlideSurface({
                       />
                     )}
                   </>
+                ) : it.wallClock ? (
+                  <WallClock it={it} />
                 ) : (
                   <Countdown
                     it={it}

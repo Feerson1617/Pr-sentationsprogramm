@@ -229,6 +229,8 @@ export function readDoc(value: unknown): Doc {
         it.cover === undefined || typeof it.cover === "boolean",
         "Ungültige Abdeckung.",
       );
+      check(it.wallClock === undefined || (it.kind === "timer" && it.wallClock === true),
+        "Ungültige Uhrzeit-Anzeige.");
       check(it.timerStyle === undefined || (it.kind === "timer" && validLabelStyle(it.timerStyle)),
         "Ungültiges Format der Timerbeschriftung.");
       check(it.timerName === undefined || (it.kind === "timer" && validTimerName(it.timerName)),
@@ -612,7 +614,7 @@ export async function readWorkspace(
       );
       const timers = new Set(
         doc.slides.flatMap((s) =>
-          s.items.filter((it) => it.kind === "timer").map((it) => it.id),
+          s.items.filter((it) => it.kind === "timer" && !it.wallClock).map((it) => it.id),
         ),
       );
       const clocks = Object.fromEntries(

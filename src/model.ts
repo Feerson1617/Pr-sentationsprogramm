@@ -78,6 +78,7 @@ export interface Item {
   cropX?: number;
   cropY?: number;
   seconds?: number;
+  wallClock?: true;
   timerName?: string;
   timerStyle?: import("./label-style").LabelStyle;
   global?: boolean;

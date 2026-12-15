@@ -1,3 +1,4 @@
+import { berlinTime } from "./berlin-time";
 import { drawList } from "./text-layout";
 import { labelBox, wrapCaption, lineLabelPlacement } from "./shape-label";
 import { gridTracks, cellMinimum } from "./table-layout";
@@ -155,6 +156,11 @@ export async function cover(doc: Doc) {
         c.globalAlpha *= 0.7;
       }
       c.stroke(new Path2D(linePath(it.ink.points)));
+    } else if (it.wallClock) {
+      c.fillStyle="#fff"; c.fillRect(0,0,it.w,it.h);
+      c.fillStyle=it.color; c.font="650 "+Math.min(it.w*.305,it.h*.78)+"px system-ui";
+      c.textBaseline="middle"; c.textAlign="center";
+      c.fillText(berlinTime(),it.w/2,it.h/2,it.w*.96);
     } else if (it.kind === "timer") {
       const caption=timerCaption(it.timerName,it.w,it.h,it.timerStyle?.size);
       const h=it.h-(caption?.height??0),radius=Math.min(it.w,h)*.42;

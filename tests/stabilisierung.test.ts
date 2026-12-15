@@ -6,7 +6,7 @@ import { item } from "../src/model";
 import { makeTable, validTable, structure } from "../src/table";
 import { validLabelStyle } from "../src/label-style";
 import { bind, syncCharts, validChart, seriesLabels } from "../src/chart";
-import { blank } from "../src/model";
+import { blank, persistableLiveDoc } from "../src/model";
 
 test("Kein Sprung an der Einrastgrenze, höchstens drei Pixel Korrektur", () => {
   for (const s of [0.37, 0.77, 1, 1.5, 2.1, 4]) {
@@ -124,4 +124,32 @@ test("Zellformate und unabhängige Legendenstile folgen der ursprünglichen Date
     assert.ok(!validChart({ ...chart, labels: { title: bad as never } }));
   }
   assert.ok(!validChart({ ...chart, labels: { legend5: style } }));
+});
+
+import { berlinTime } from "../src/berlin-time";
+
+test("Berliner Uhrzeit folgt beiden Zeitwechseln und der Mitternacht", () => {
+  for (const [instant, value] of [
+    ["2026-03-29T00:59:59Z", "01:59"],
+    ["2026-03-29T01:00:00Z", "03:00"],
+    ["2026-10-25T00:59:59Z", "02:59"],
+    ["2026-10-25T01:00:00Z", "02:00"],
+    ["2026-12-15T23:00:00Z", "00:00"],
+    ["2026-07-14T22:00:00Z", "00:00"],
+  ])
+    assert.equal(berlinTime(Date.parse(instant)), value);
+});
+test("Vorbereitete Uhr bleibt erhalten, spontane Uhr bleibt flüchtig, alte Timer bleiben Countdowns", () => {
+  const d = blank("Zeitwerkzeuge");
+  d.slides[0].items = [
+    item("timer"),
+    item("timer", { wallClock: true }),
+    item("timer", { wallClock: true, temporary: true }),
+  ];
+  const saved = persistableLiveDoc(d);
+  assert.deepEqual(
+    saved.slides[0].items.map((o) => o.wallClock),
+    [undefined, true],
+  );
+  assert.equal(d.slides[0].items.length, 3);
 });

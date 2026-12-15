@@ -62,7 +62,7 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       moved = true;
     };
     const formDialog = field.closest<HTMLDialogElement>(
-      "dialog.modal[open]:has(> form)",
+      "dialog.modal[open]:has(> form, > .live-measurements)",
     );
 
     function place() {
@@ -145,7 +145,8 @@ export function BoardKeyboard({ live }: { live: boolean }) {
     };
   }, [field, open]);
   if (!field) return null;
-  const numeric = field instanceof HTMLInputElement && field.type === "number";
+  const numeric = field instanceof HTMLInputElement &&
+    (field.type === "number" || ["decimal", "numeric"].includes(field.inputMode));
   function press(key: string) {
     if (!field || document.activeElement !== field) return;
     const shiftKey = shift;
@@ -272,7 +273,7 @@ export function BoardKeyboard({ live }: { live: boolean }) {
             {numeric ? (
               <>
                 {keyButton("-")}
-                {keyButton(".", "Dezimaltrennzeichen", ",")}
+                {keyButton(field instanceof HTMLInputElement && field.type === "number" ? "." : ",", "Dezimaltrennzeichen", ",")}
               </>
             ) : (
               <>
