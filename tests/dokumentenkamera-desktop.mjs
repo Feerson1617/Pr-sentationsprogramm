@@ -103,6 +103,13 @@ try {
     v.srcObject.getVideoTracks()[0].dispatchEvent(new Event("mute")),
   );
   await frozen.waitFor();
+  // The fake camera promotes its startup image to UHD after constraints.
+  // Never leave an obsolete startup frame in the pause buffer.
+  assert.deepEqual(
+    await frozen.evaluate((c) => [c.width, c.height]),
+    [actual.width, actual.height],
+    "Standbild muss die ausgehandelte Auflösung behalten",
+  );
   const paused = await frame();
   assert.ok(
     await cam.getByText("Kamera angehalten", { exact: true }).isVisible(),

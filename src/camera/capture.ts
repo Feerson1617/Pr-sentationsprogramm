@@ -221,7 +221,12 @@ export function frameHistory(
     last = now;
     const observation = probe(candidate);
     const { score } = observation;
-    if (reliable && score < reference * (soft ? 0.65 : 0.48)) {
+    // optimizeVideo negotiates the full sensor mode after playback begins.
+    // The same subject can have much lower edge contrast in a reduced 4K
+    // probe than at 640x480. Establish a fresh baseline on promotion only.
+    // A lower-resolution pause image must still pass the scene check.
+    const promoted = best && candidate.width * candidate.height > best.width * best.height;
+    if (!promoted && reliable && score < reference * (soft ? 0.65 : 0.48)) {
       soft++;
       const replacement = sameScene(reliable, observation);
       newScene = replacement ? 0 : newScene + 1;
@@ -234,7 +239,7 @@ export function frameHistory(
       }
     }
     reliable = observation;
-    reference = soft ? score : Math.max(score, reference * 0.85);
+    reference = promoted || soft ? score : Math.max(score, reference * 0.85);
     soft = newScene = 0;
     show(false);
     spare = best;
