@@ -1661,7 +1661,8 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .image-frame{position:relative;width:100%;height:100%;overflow:hidden}
 .image-frame img{position:absolute;pointer-events:none}
 .image-frame.cropping{cursor:grab;outline:2px dashed var(--accent);outline-offset:-2px;touch-action:none}
-.crop-controls{position:absolute;right:2px;bottom:2px;display:flex;gap:2px;background:var(--panel);border-radius:4px;padding:2px}
+/* Keep the crop buttons inside the selection grips, including at a reduced slide scale. */
+.crop-controls{position:absolute;right:clamp(2px,50% - 55px,24 * var(--screen-pixel,1px));bottom:clamp(2px,50% - 15px,24 * var(--screen-pixel,1px));display:flex;gap:2px;background:var(--panel);border-radius:4px;padding:2px}
 .crop-controls button{display:grid;place-items:center;padding:3px;color:var(--ink)}.crop-controls svg{width:17px;height:17px}
 .table-chart{--u:var(--screen-pixel,1px);position:absolute;z-index:5;right:calc(10 * var(--u));top:calc(4 * var(--u));height:calc(27 * var(--u));min-width:calc(37 * var(--u));padding:calc(3 * var(--u));gap:0;display:flex;background:var(--panel);color:var(--accent);border:1px solid var(--accent);border-radius:calc(5 * var(--u))}
 .table-chart svg{width:calc(17 * var(--u));height:100%}.table-chart svg+svg{width:calc(11 * var(--u))}

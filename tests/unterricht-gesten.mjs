@@ -327,8 +327,15 @@ async function point(locator) {
   return locator.evaluate((el) => {
     const r = el.getBoundingClientRect();
     // At a viewport boundary only the inner half of a grip is visible.
-    const x = (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2,
-      y = (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2;
+    const clip = el.closest(".paper")?.getBoundingClientRect();
+    const x =
+        (Math.max(0, r.left, clip?.left ?? 0) +
+          Math.min(innerWidth, r.right, clip?.right ?? innerWidth)) /
+        2,
+      y =
+        (Math.max(0, r.top, clip?.top ?? 0) +
+          Math.min(innerHeight, r.bottom, clip?.bottom ?? innerHeight)) /
+        2;
     const hit = document.elementFromPoint(x, y);
     if (!el.contains(hit))
       throw Error(
