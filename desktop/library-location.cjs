@@ -6,7 +6,7 @@ const { LibraryStore, atomic, hash } = require("./library.cjs");
 const finder = require("./finder-library.cjs");
 const { copyResources } = require("./app-library.cjs");
 const collection = require("./collection.cjs");
-const { appRefs } = require("./app-resources.cjs");
+const { appRefs, documentApps, availability } = require("./app-resources.cjs");
 const meta = () => JSON.stringify({ version: 1, id: randomUUID() });
 const entries = async (path) =>
   (await fs.readdir(path)).filter((n) => n !== ".DS_Store");
@@ -154,6 +154,21 @@ async function prepare(store, selected, action) {
 function rescuePath(store) {
   return join(store.local, "Notfall", hash(store.root) + ".json");
 }
+// A cached revision ID is not proof that its bytes are still on this Mac.
+// Check the local copy first so a disconnected provider is never required.
+async function ensureRescueMedia(store, docs) {
+  const refs = docs.flatMap(documentApps);
+  if (!refs.length) return;
+  const root = join(finder.rescueRoot(store), ".folio-apps");
+  if (!(await availability(root, refs)).length) return;
+  try {
+    await finder.cacheResources(store, [...new Set(refs.map(r => r.rev))], true);
+    if (!(await availability(root, refs)).length) return;
+  } catch (cause) {
+    throw Error("Medien fehlen oder sind beschädigt. Speicherort wieder verbinden und die Kopie erneut sichern.", {cause});
+  }
+  throw Error("Medien fehlen oder sind beschädigt. Den ursprünglichen Bestand prüfen.");
+}
 async function protect(store, delta) {
   const docs = [];
   for (const c of delta.changes) {
@@ -189,7 +204,13 @@ async function protect(store, delta) {
     JSON.stringify({ raw, checksum: hash(raw) }),
   );
   store.emergency = hash(raw);
-  return true;
+  if (!docs.length) return "folders";
+  try {
+    await ensureRescueMedia(store, docs);
+    return "complete";
+  } catch {
+    return "incomplete";
+  }
 }
 async function recover(store, dir) {
   const { raw, checksum } = JSON.parse(
@@ -201,16 +222,16 @@ async function recover(store, dir) {
     throw Error(
       "Es liegt nur eine Ordneränderung vor. Bitte das Laufwerk wieder verbinden.",
     );
+  // Reject the whole request before creating the first file on a partial backup.
+  for (const doc of docs) await store.verify("project", doc);
+  await ensureRescueMedia(store, docs);
   const paths = [];
   for (const doc of docs) {
-    await store.verify("project", doc);
     const name = await finder.available(
       dir,
       doc.name + " – Sicherung",
       ".folio",
     );
-    const refs = appRefs(doc);
-    if (refs.length) await finder.cacheResources(store, refs).catch(() => {});
     await finder.write(
       { root: finder.rescueRoot(store) },
       name,

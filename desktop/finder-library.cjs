@@ -102,11 +102,12 @@ async function digest(path) {
 function rescueRoot(store) {
   return join(store.local, "Sicherungen", hash(store.root), "Medien");
 }
-async function cacheResources(store, refs) {
+async function cacheResources(store, refs, recheck = false) {
   if (!store.tree || !refs.length) return;
   const root = rescueRoot(store);
-  const pending = refs.filter((k) => !store.protectedMedia?.has(k));
+  const pending = refs.filter((k) => recheck || !store.protectedMedia?.has(k));
   if (!pending.length) return;
+  await check(store);
   await fs.mkdir(root, { recursive: true });
   await resources.publish(
     join(root, ".folio-apps"),
@@ -322,9 +323,13 @@ async function publish(store, change, value, base, next) {
     )
       throw conflict();
     if (!value) {
-      const remaining = (await fs.readdir(base.path)).filter(
-        (n) => n !== folderInfo,
+      const remaining = (await fs.readdir(base.path,{withFileTypes:true})).filter(
+        (n) => n.name !== folderInfo,
       );
+      if (remaining.length === 1 && remaining[0].isFile() && remaining[0].name === ".DS_Store") {
+        await fs.unlink(join(base.path, ".DS_Store"));
+        remaining.pop();
+      }
       if (remaining.length)
         throw Error("Der Ordner enthält noch Dateien. Bitte im Finder prüfen.");
       if (base.rawId) await fs.unlink(join(base.path, folderInfo));
@@ -377,7 +382,7 @@ async function publish(store, change, value, base, next) {
   if (base && !replace) await erase(store, base);
   if (replace && path !== base.path) await fs.rename(base.path, path);
 }
-function order(changes) {
+function order(changes, bases) {
   const input = changes.filter((c) => c.type === "folder" && c.value),
     pending = new Map(input.map((c) => [c.id, c]));
   const ordered = [];
@@ -393,7 +398,9 @@ function order(changes) {
   return [
     ...ordered,
     ...changes.filter((c) => c.type !== "folder"),
-    ...changes.filter((c) => c.type === "folder" && !c.value),
+    ...changes.filter((c) => c.type === "folder" && !c.value)
+      .sort((a,b) => (bases.get("folder:"+b.id)?.path.length ?? 0)
+                    - (bases.get("folder:"+a.id)?.path.length ?? 0)),
   ];
 }
 module.exports = {

@@ -355,3 +355,131 @@ test("Eine vor der Bearbeitung ausgetauschte Ordnerverknüpfung schreibt niemals
   await assert.rejects(call("save", payload(change(project("Test", "a")))));
   await assert.rejects(fs.access(join(external, "Test.folio")));
 });
+
+test("Finder – Metadaten des Finders blockieren das Auflösen eines leeren Ordners nicht",async t=>{
+  const {call,create,target}=await fixture(t); await create();
+  await call("save",payload(folder("bio","ÖKOLOGIE")));
+  await call("save",payload(folder("bio","Ökologie")));
+  assert.ok((await fs.readdir(target)).some(n=>n.normalize("NFC")==="Ökologie"));
+  const path=join(target,"Ökologie");
+  await fs.writeFile(join(path,".DS_Store"),"neutral");
+  await call("save",payload({type:"folder",id:"bio",value:null}));
+  await assert.rejects(fs.access(path));
+});
+
+test("Notfall – beschädigte lokale Medien erkennen, vollständige Kopie erst mit intakter Quelle ermöglichen",async t=>{
+  const {call,create,home,target,select,current}=await fixture(t);await create();
+  const {item}=await import("../src/model");
+  const res=await import("../desktop/app-resources.cjs");
+  const {rescueRoot}=await import("../desktop/finder-library.cjs");
+  const file=join(home,"Versuch.html");
+  await fs.writeFile(file,"<p>Neutraler Versuch</p>");
+  const {rev}=await res.importBuild(join(target,".folio-apps"),file);
+  const a=project("Vorlage");a.doc.template={category:"Methoden",method:"full"};
+  a.doc.slides[0].items.push(item("app",{app:{id:"versuch",rev,entry:"Versuch.html",name:"Versuch"}}));
+  await call("save",payload(change(a)));
+  const base=join(rescueRoot(current()),".folio-apps");
+  const m=await res.revision(base,rev);
+  await fs.writeFile(join(base,"blobs",m.files[0][1]),"defekt");
+  const away=join(home,"ausgeworfen");
+  await fs.rename(target,away);
+  a.doc.name="Bearbeitet";
+  await assert.rejects(call("save",payload(change(a))),/Notfallkopie.*unvollständig|Medien.*fehlen/);
+  const dest=join(home,"Ausgabe");await fs.mkdir(dest);select(dest);
+  await assert.rejects(call("emergency"),/Medien.*fehlen|Ressourcen.*beschädigt/);
+  assert.deepEqual(await fs.readdir(dest),[]);
+  await fs.rename(away,target);
+  const saved=await call("emergency");
+  const copy=await res.importPortable(join(home,"Anderes Gerät"),saved,async()=>{});
+  assert.equal(copy.slides[0].items[0].app.rev,rev);
+  assert.equal(copy.name,"Bearbeitet");
+});
+
+test("Finder – Verlust der Bibliothekskennung bei Rückkehr zum gleichen Pfad verhindert jeden Schreibzugriff",async t=>{
+  const {create,call,target,home}=await fixture(t);await create();
+  const a=project("Kennung");
+  await call("save",payload(change(a)));
+  await fs.rename(target,join(home,"Beiseite"));await fs.mkdir(target);
+  await assert.rejects(call("save",payload(change(a))));
+  assert.deepEqual(await fs.readdir(target),[]);
+});
+
+test("Finder – extern verschobener Unterordner, reine Großschreibung, Unicode und unabhängige Kopie",async t=>{
+  const {create,call,target,launch}=await fixture(t);await create();
+  const a=project("Maße","id");
+  await call("save",payload(folder("id","Grün"),change(a)));
+  a.doc.name="MAßE";await call("save",payload(change(a)));
+  await fs.mkdir(join(target,"Fach"));
+  const dir=join(target,"Fach","Gru\u0308n");
+  await fs.rename(join(target,"Grün"),dir);
+  const name=join(dir,"MAßE.folio");
+  await fs.copyFile(name,join(dir,"Ähnlich.folio"));
+  assert.equal(await call("changed"),true);launch();
+  const w=(await call("open")).workspace;
+  assert.equal(w.entries.length,2);
+  assert.equal(new Set(w.entries.map((e:any)=>e.doc.id)).size,2);
+  assert.equal(w.entries.find((e:any)=>e.doc.id===a.doc.id).doc.name,"MAßE");
+  assert.equal(w.folders.find((f:any)=>f.id==="id").parent,w.folders.find((f:any)=>f.name==="Fach").id);
+});
+
+test("Finder – Altbestand mit Bild, Ton, Video im Zwischenstand und Vorlagen-App bleibt nach Trennung portabel",async t=>{
+ const {call,root,target,select,home}=await fixture(t);
+ const {item}=await import("../src/model");
+ const res=await import("../desktop/app-resources.cjs");
+ const {createCanvas}=await import("@napi-rs/canvas");
+ const a=project("Material"),b=project("Meine Methode");
+ b.doc.template={category:"Methoden",method:"full"};
+ const apps=join(root,".folio-apps");
+ const page=join(home,"Beobachtung.html");
+ await fs.writeFile(page,"<p>Versuch</p>");
+ const importItem=async(kind:"video"|"audio"|"app",file:string)=>{
+   const {stage,rev,pages}=await res.prepareBuild(home,file,kind!=="app");
+   await res.publish(apps,stage,[rev]);
+   return item(kind,{app:{id:kind,rev,name:kind,entry:pages[0]}});
+ };
+ const s=a.doc.slides[0];
+ s.items=[await importItem("video","tests/medien/Bewegung.mp4")];
+ s.states=[visibleResult(a.doc,s)];
+ a.doc.version=4;
+ a.doc.media.test=createCanvas(20,20).toDataURL("image/png");
+ s.items=[item("image",{asset:"test"}),await importItem("audio","tests/medien/Ton.wav")];
+ b.doc.slides[0].items=[await importItem("app",page)];
+ await call("save",payload(change(a),change(b)));
+ await call("manage","transfer");await call("open",true);
+ const packs=await Promise.all([a,b].map(x=>fs.readFile(join(target,x.doc.name+".folio"))));
+ await fs.rename(target,join(home,"Entfernt"));await fs.rename(root,join(home,"Original"));
+ a.doc.name="Material A";b.doc.name="Vorlage B";
+ await assert.rejects(call("save",payload(change(a),change(b))),/Notfallkopie auf diesem Mac/);
+ const dest=join(home,"Ausgabe");await fs.mkdir(dest);select(dest);
+ await call("emergency");
+ assert.equal((await fs.readdir(dest)).length,2);
+ for(const [i,x] of [a,b].entries()){
+   const independent=join(home,"Gerät "+i);
+   const transport=join(home,"Beispiel "+i+".folio");await fs.writeFile(transport,packs[i]);
+   const original=await res.importPortable(independent,transport,async()=>{});
+   const copy=await res.importPortable(join(home,"Nach Neustart "+i),join(dest,x.doc.name+" – Sicherung.folio"),async()=>{});
+   assert.deepEqual(copy.slides,original.slides);
+   assert.deepEqual(res.appRefs(copy),res.appRefs(x.doc));
+   assert.deepEqual(copy.media,x.doc.media);
+   assert.deepEqual(copy.template,x.doc.template);
+ }
+});
+
+test("Wechsel – Änderung während der Übernahme stoppt die Aktivierung", async t=>{
+ const {call,config,target,root}=await fixture(t);
+ const a=project("Initial");await call("save",payload(change(a)));
+ const prior=await fs.readFile(config);
+ const open=fs.open;
+ let changed=false;
+ t.mock.method(fs,"open",async(...args:any[])=>{
+   if(!changed && String(args[0]).startsWith(target) && String(args[0]).endsWith(".tmp")){
+     changed=true;
+     await fs.writeFile(join(root,"Extern.folio"),JSON.stringify(blank("Extern")));
+   }
+   return (open as any)(...args);
+ });
+ await assert.rejects(call("manage","transfer"),/geändert/);
+ assert.equal(changed,true);
+ assert.deepEqual(await fs.readFile(config),prior);
+ assert.equal((await call("open")).workspace.entries.length,2);
+});

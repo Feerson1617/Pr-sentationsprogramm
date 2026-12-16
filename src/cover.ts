@@ -54,13 +54,14 @@ export function hiddenDataSources(
   for (const owner of doc.slides) {
     for (const it of owner.items) {
       const currentStep = it.global || owner.id === slide.id ? step : 0;
-      if (!shownAt(it, currentStep) || concealed(it, uncovered))
+      if (!shownAt(it, currentStep) || concealed(it, uncovered) || it.chart?.sourceMissing)
         hidden.add(it.id);
       const source =
         it.statisticsSource?.table ?? it.chart?.source?.table ?? it.valueSource;
       // Do not announce a concealed answer by its incoming arrow or mark.
       const refs = [
         source,
+        it.living,
         ...(it.connection?.ends.map((end) => end.target) ?? []),
         ...(it.targetIds ?? []),
       ];
@@ -80,6 +81,9 @@ export function hiddenDataSources(
       hidden.add(dependent);
     }
   }
+  for (const owner of doc.slides)
+    for (const it of owner.items)
+      if (it.chart?.sourceMissing) suppressed.add(it.id);
   return suppressed;
 }
 

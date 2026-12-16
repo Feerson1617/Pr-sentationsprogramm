@@ -179,6 +179,10 @@ function attachLibrary({
         e.code || e.message.includes("/")
           ? "Speicherort nicht verfügbar oder nicht beschreibbar."
           : e.message;
+      if (protectedCopy === "incomplete")
+        throw Error(message + " Lokale Notfallkopie unvollständig. Medien fehlen oder sind beschädigt. Fenster offen lassen, Speicherort wieder verbinden und erneut sichern.");
+      if (protectedCopy === "folders")
+        throw Error(message + " Ordneränderungen sind lokal vorgemerkt. Fenster offen lassen und nach dem Verbinden erneut speichern.");
       throw Error(
         message +
           (protectedCopy

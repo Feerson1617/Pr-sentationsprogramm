@@ -696,7 +696,7 @@ class LibraryStore {
     await fs.access(this.root);
     if(this.tree){
       await finder.check(this);
-      changes=finder.order(changes);
+      changes=finder.order(changes,this.bases);
     }
     this.recent = { ...this.recent, ...recent };
     const publications = new Map();

@@ -278,7 +278,12 @@ function attachApps({
         throw Error("Importauswahl ist abgelaufen.");
       sources.set(build.rev, build.stage);
     }
-    await publish(target, sources, [...sources.keys()]);
+    const store = library();
+    const finder = require("./finder-library.cjs");
+    if (store.tree) await finder.check(store);
+    const revisions = [...sources.keys()];
+    await publish(target, sources, revisions);
+    if (store.tree) await finder.cacheResources(store, revisions, true);
   });
   serial("apps-card", async (raw, token) => {
     const build = token ? pending.get(token) : undefined,
@@ -324,9 +329,14 @@ function attachApps({
   });
   handle("apps-start", async (ref) => instances.start(root(), ref));
   handle("apps-stop", (token) => instances.stop(token));
-  handle("apps-import-project", async (path) =>
-    importPortable(root(), path, verify),
-  );
+  serial("apps-import-project", async (path) => {
+    const store = library();
+    const finder = require("./finder-library.cjs");
+    if (store.tree) await finder.check(store);
+    const doc = await importPortable(root(), path, verify);
+    if (store.tree) await finder.cacheResources(store, appRefs(doc), true);
+    return doc;
+  });
 }
 async function copyResources(source, target, expected, damaged) {
   const root = join(source, ".folio-apps"),

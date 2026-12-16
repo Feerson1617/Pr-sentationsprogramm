@@ -187,3 +187,27 @@ test("Wirkungsgefüge – kein vorauseilender Pfeil verrät ein abgedecktes Ziel
   assert.equal(hiddenDataSources(d, s, new Set([node.id]), 0).size, 0);
   assert.equal(visibleResult(d, s).items.length, 2);
 });
+
+test("Wirkungsgefüge – Struktur trägt Grundbegriffe und feste sichtbare Beschriftungen, keine Antworten",()=>{
+  const d=blank(),s=d.slides[0];s.items=relationBoard(d);
+  s.items[2].locked=true;s.items[2].html="<b>Einflussgröße</b>";
+  s.items[3].html="Schülerantwort";
+  s.items[0].html="verborgene Lösung";s.items[0].cover=true;s.items[0].locked=true;
+  const design=methodTemplate(d,s,[],"Wirkung","style");
+  const structure=JSON.stringify(design);
+  assert.match(structure,/Einflussgröße/);
+  assert.match(structure,/Weitere Folge/);
+  assert.doesNotMatch(structure,/Schülerantwort|verborgene Lösung/);
+  assert.match(JSON.stringify(methodTemplate(d,s,[],"Alle","full")),/Schülerantwort/);
+});
+
+test("Verdeckter Methodenbezug – Markierungen und abgeleitete Verbindungen bleiben auch in der Schülerfassung verborgen",()=>{
+  const d=blank(),s=d.slides[0];
+  const dock=item("workshop",{workshop:workshop("living"),cover:true});
+  const label=item("shape",{html:"Geheime Aussage",living:dock.id,statement:true});
+  s.items=[dock,label];
+  assert.ok(hiddenDataSources(d,s,new Set()).has(label.id));
+  assert.doesNotMatch(JSON.stringify(studentPDF(d)),/Geheime Aussage/);
+  assert.equal(visibleResult(d,s).items.length,0);
+  assert.equal(visibleResult(d,s,[],new Set([dock.id])).items.length,2);
+});

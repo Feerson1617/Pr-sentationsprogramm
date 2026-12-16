@@ -18,7 +18,8 @@ export function studentPDF(doc:Doc):Doc{
     changed=false;
     for(const it of all){
       if(blocked.has(it.id))continue;
-      if(it.connection?.ends.some(e=>e.target&&blocked.has(e.target))||
+      if((it.living&&(!known.has(it.living)||blocked.has(it.living)))||
+        it.connection?.ends.some(e=>e.target&&(!known.has(e.target)||blocked.has(e.target)))||
         it.targetIds?.some(id=>blocked.has(id))||(it.chart?.source&&blocked.has(it.chart.source.table))||(it.statisticsSource&&blocked.has(it.statisticsSource.table))||(it.valueSource&&blocked.has(it.valueSource))){
         blocked.add(it.id);changed=true;
       }

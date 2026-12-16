@@ -150,7 +150,11 @@ export function methodTemplate(
   for (const it of part.items) {
     delete it.global;
     if (mode === "full") continue;
-    delete it.html;
+    // Keep only the original role names and visibly fixed teacher labels.
+    // A filled-in node may be a learner's answer, even when it is formatted.
+    const fixedLabel = (it.relationNode || it.connection) && it.locked;
+    const role = it.relationNode && ["Ursache", "Wirkung", "Weitere Folge", "Neue Karte"].includes(it.html ?? "");
+    if ((!fixedLabel && !role) || it.cover || it.hidden || it.reveal) delete it.html;
     delete it.asset;
     delete it.pdfAsset;
     delete it.pdfPage;

@@ -2277,7 +2277,7 @@ export function App({ initial }: { initial: Workspace }) {
         {value:"style",label:"Gestaltung und Struktur"},
         {value:"full",label:"Vollständig mit Inhalten"}
       ]}
-    ],(ids.length?"Ausgewählter Methodenbereich":"Methoden dieser Folie")+" · Die Struktur behält Leitfragen, Achsen, Ereignisse, Kategorien, Matrixüberschriften und Legenden. Nur die vollständige Vorlage übernimmt auch Materialien, Antworten und verdeckte Lösungen.");
+    ],(ids.length?"Ausgewählter Methodenbereich":"Methoden dieser Folie")+" · Die Struktur behält Leitfragen, Achsen, Ereignisse, Kategorien, Matrixüberschriften und Legenden. Im Wirkungsgefüge bleiben Grundbegriffe und festgesetzte sichtbare Beschriftungen erhalten. Für Materialien und Antworten „Vollständig“ wählen.");
     if(!answer)return;
     try{
       const saved=methodTemplate(doc,s,ids,answer.name,answer.mode==="full"?"full":"style");
