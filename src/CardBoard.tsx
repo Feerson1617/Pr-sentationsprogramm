@@ -162,18 +162,10 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
       setPreview(undefined);
     }
     window.addEventListener("blur", cancel);
-    const request = (e: Event) => {
-      if ((e as CustomEvent).detail === it.id && svg.current) {
-        const r = svg.current.getBoundingClientRect();
-        add({ x: r.right - 340, y: r.top + 50 });
-      }
-    };
-    window.addEventListener("folio-add-card", request);
     return () => {
       window.removeEventListener("blur", cancel);
-      window.removeEventListener("folio-add-card", request);
     };
-  });
+  },[]);
   const point = (e: Pointer) =>
     new DOMPoint(e.clientX, e.clientY).matrixTransform(
       svg.current!.getScreenCTM()!.inverse(),

@@ -668,7 +668,10 @@ async function methodButton(text) {
 }
 async function remember() {
   await paper().locator(".object-quick").first().click();
-  await title("Zwischenstand festhalten", p.locator(".action-ring")).click();
+  const ring=p.locator(".action-ring");
+  await ring.waitFor();
+  assert.ok((await ring.locator("button").count())<=7);
+  await title("Zwischenstand festhalten",ring).click();
   await p.locator(".result-toast").waitFor();
 }
 async function savePdf(name, button, edition) {

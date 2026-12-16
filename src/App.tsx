@@ -1778,7 +1778,11 @@ export function App({ initial }: { initial: Workspace }) {
       return {icon:ChartLine,label:"Diagramm",title:"Diagramm bearbeiten",run:run(()=>setPanel({id:obj.id}))};
     }
     if(obj.kind==="app"||obj.kind==="video")return {icon:Maximize2,label:"Maximieren",run:run(()=>setMaxApp(obj.id))};
-    if(obj.workshop&&["balance","sort"].includes(obj.workshop.mode))return {icon:Plus,label:"Karte",title:"Karte hinzufügen",run:run(()=>window.dispatchEvent(new CustomEvent("folio-add-card",{detail:obj.id})))};
+    // Card creation already has its own one-tap button on the board.
+    // Use this same ring slot for a snapshot. All other methods keep their
+    // specific shortcut and offer snapshots through the object context menu.
+    if(!pilotMode()&&(obj.workshop||obj.table?.ratings||obj.valueSource))
+      return {icon:BookmarkPlus,label:"Stand",title:"Zwischenstand festhalten",run:()=>remember(selected)};
     if(obj.valueSquare?.triangle)return {icon:SlidersHorizontal,label:"Raster",title:"Dreieck gestalten",run:run(()=>window.dispatchEvent(new CustomEvent("folio-triangle",{detail:obj.id})))};
     if(obj.valueSquare?.positions.length){
       const on=obj.valueSquare.positions.every(v=>v.hatch);
@@ -3208,8 +3212,6 @@ export function App({ initial }: { initial: Workspace }) {
             selection={ringSelection} resizeText={size=>st.patch({size})} action={contextAction} close={closeObjectContext}
             patch={patch=>{st.patch(patch);if(patch.cover&&liveMode)st.clear();closeObjectContext();}}
             more={()=>setContext(c=>c&&{...c,quick:false})} special={shortcut(it)}
-            result={!pilotMode()&&ringSelection.some(o=>o.workshop||o.chart?.life||o.table?.ratings||o.valueSquare||o.valueSource||o.living)?
-              {icon:BookmarkPlus,label:"Stand",title:"Zwischenstand festhalten",run:()=>remember(selected)}:undefined}
             secondary={selected.length===1 && it.kind==="app" ?
               {icon:Play,label:"Neustart",title:"Neu starten · Freigaben widerrufen",run:()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));closeObjectContext();}} :
               selected.length===1 && it.chart && liveMode && rawTarget(it) ?

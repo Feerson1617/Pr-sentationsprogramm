@@ -313,7 +313,7 @@ function attachApps({
       .filter((e) =>
         (
           e.deferred?.applications ??
-          e.doc.slides.flatMap((s) => s.items.map((it) => it.app?.id))
+          e.doc.slides.flatMap(s=>[s,...(s.states??[])]).flatMap((s) => s.items.map((it) => it.app?.id))
         ).includes(id),
       )
       .map((e) => e.doc.name);
