@@ -541,8 +541,29 @@ async function camera() {
   await action("Nächste Folie");
   await action("Vorherige Folie");
   await title("Livebild starten", cam).click();
+  await title("Bild einfrieren", cam).waitFor();
+  // Force the optional sensor response to arrive after the initial canvas.
+  // Inspect the actual command lifecycle, without relying on a sleep in the test.
+  await cam.evaluate(el=>{
+    window.ImageCapture=class {
+      async getPhotoCapabilities(){
+        window.delayedSensor=true;
+        await new Promise(resolve=>setTimeout(resolve,300));
+        return {};
+      }
+    };
+    const track=el.querySelector("video").srcObject.getVideoTracks()[0];
+    window.earlyEdits=[];
+    const observer=new MutationObserver(()=>{
+      if(track.readyState==="ended"){observer.disconnect();return}
+      if(el.querySelector('[title="Standbild drehen"],[title="Als Bild übernehmen"]'))window.earlyEdits.push(track.readyState);
+    });
+    observer.observe(el,{childList:true,subtree:true,attributes:true});
+  });
   await title("Bild einfrieren", cam).click();
   await title("Standbild drehen", cam).click();
+  assert.ok(await p.evaluate(()=>window.delayedSensor));
+  assert.deepEqual(await p.evaluate(()=>window.earlyEdits),[]);
   await title("Kamera und Bildausschnitt", cam).click();
   await cam.getByLabel("Vergrößerung").fill("2");
   await cam.getByLabel("Ausschnitt horizontal").fill("75");

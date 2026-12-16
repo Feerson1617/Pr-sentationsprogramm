@@ -76,10 +76,10 @@ export function DocumentCamera({
       );
   }
   useEffect(() => {
-    if (!memory || !id) return;
+    if (!memory || !id || busy) return;
     if (frame) memory.set(id, { frame, zoom, angle, x, y });
     else memory.delete(id);
-  }, [memory, id, frame, zoom, angle, x, y]);
+  }, [memory, id, frame, zoom, angle, x, y, busy]);
   function release() {
     ++epoch.current;
     history.current?.stop();
@@ -230,7 +230,10 @@ export function DocumentCamera({
     // Nothing from this track may mutate it during the asynchronous capture.
     frames.stop();
     const gen = epoch.current;
+    // Keep an immediate preview. Its sensor replacement may arrive later.
+    // Until the track has stopped the crop and angle are not final.
     setFrame(c);
+    setSettings(false);
     setBusy(true);
     let photo: HTMLCanvasElement | null = null;
     if (!paused)
@@ -270,7 +273,7 @@ export function DocumentCamera({
       />
       {(active || frame) && (
         <small className="camera-on" title={quality}>
-          {frame || paused ? "Kamera angehalten" : "Kamera aktiv"}
+          {busy && active && frame ? "Standbild wird vorbereitet …" : frame || paused ? "Kamera angehalten" : "Kamera aktiv"}
         </small>
       )}
       {frame && <canvas ref={output} aria-label="Flüchtiges Standbild" />}
@@ -306,7 +309,7 @@ export function DocumentCamera({
             <Square />
           </button>
         )}
-        {frame && (
+        {frame && !busy && (
           <>
             <button
               title="Standbild drehen"
@@ -334,13 +337,14 @@ export function DocumentCamera({
         {(frame || devices.length > 0 || window.folioDesktop?.camera) && (
           <button
             title="Kamera und Bildausschnitt"
+            disabled={busy}
             aria-expanded={settings}
             onClick={() => setSettings((v) => !v)}
           >
             <SlidersHorizontal />
           </button>
         )}
-        {settings && (
+        {settings && !busy && (
           <div className="camera-options">
             {!active && window.folioDesktop?.camera && (
               <button
