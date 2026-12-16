@@ -1,6 +1,6 @@
-import {PersonalColors} from "./personal-colors";
-import {useContext} from "react";
-import {Plus, Check} from "lucide-react";
+import { PersonalColors } from "./personal-colors";
+import { useContext } from "react";
+import { Plus, Check } from "lucide-react";
 const colors = ["#ffffff", "#f7f2e7", "#d6dcd3", "#597d64", "#30382f"];
 const colorNames = ["Weiß", "Elfenbein", "Graugrün", "Salbei", "Anthrazit"];
 export function Swatches({
@@ -10,7 +10,7 @@ export function Swatches({
   labels,
 }: {
   palette?: string[];
-  labels?: Readonly<Record<string,string>>;
+  labels?: Readonly<Record<string, string>>;
   value: string;
   set: (v: string) => void;
 }) {
@@ -22,7 +22,9 @@ export function Swatches({
           key={c}
           data-chosen-color={c}
           title={labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c}
-          aria-label={"Farbe " + (labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c)}
+          aria-label={
+            "Farbe " + (labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c)
+          }
           className={value === c ? "picked" : ""}
           style={{
             background: c,

@@ -259,7 +259,7 @@ export function TableElement({
                 }
                 className={active ? "table-cell current" : "table-cell"}
                 style={{
-                  background: rating?rating.color+"14":cell.fill ?? it.fill,
+                  background: rating?"linear-gradient("+rating.color+"18,"+rating.color+"18), "+(cell.fill??it.fill):cell.fill ?? it.fill,
                   textAlign: cell.align ?? it.align,
                   ...labelStyle(cell),
                 }}
@@ -428,7 +428,7 @@ export function TableElement({
                     if(e.ctrlKey||e.shiftKey||e.metaKey)return;
                     e.stopPropagation();controls!.save(it.id,cycleRating(t,r,c));
                   }}>{rating?.symbol}<span>{display}</span></button>
-                  <button tabIndex={-1} className="matrix-note" title={"Begründung "+r+" "+c} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();start(r,c,cell.text)}}><Pencil/></button></>:
+                  {active&&<button tabIndex={-1} className="matrix-note" title={"Begründung "+r+" "+c} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();start(r,c,cell.text)}}><Pencil/></button>}</>:
                   <div className="matrix-vote" style={{color:rating?.color}}>{rating?.symbol}<span>{display}</span></div>}</>:display
                 )}
               </div>

@@ -158,7 +158,7 @@ import { renderCrop } from "./camera/capture";
 import { adoptMaterial, type MaterialPage } from "./material-layout";
 import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
-import {methodPages} from "./method-print";
+import {methodPages,printLayers} from "./method-print";
 import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
 import { bindStatistics, preferredStatisticsColumns, statisticsColumn } from "./statistics";
@@ -1082,10 +1082,7 @@ export function App({ initial }: { initial: Workspace }) {
           const { planPrint, compose } = await import("./pdf-compose");
           const plan = planPrint(d, pages);
           // Each DOM slice contains the resolved stack, including inherited items.
-          const slices = plan.slices.map((sl) => ({
-            ...sl,
-            items: sl.items.map((it) => ({ ...it, global: false })),
-          }));
+          const slices = printLayers(d,plan.slices);
           await render(
             { ...d, slides: slices },
             slices.map((_, i) => i),

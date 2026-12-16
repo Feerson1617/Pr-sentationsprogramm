@@ -43,7 +43,7 @@ export function alterTracks(
   at = 0,
 ): TableData {
   if(t.ratings&&op==="insert"&&at===0)at=1;
-  if(t.ratings&&op==="delete"&&indices.includes(0))return t;
+  if(t.ratings&&op==="delete"&&(indices.includes(0)||new Set(indices).size>=t[axis].length-1))return t;
   const tracks = t[axis],
     n = tracks.length,
     selected = [...new Set(indices)]

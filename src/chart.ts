@@ -184,7 +184,7 @@ export function validChart(c?: Chart) {
     typeof c.numeric !== "boolean" ||
     !Array.isArray(c.data) ||
     c.data.length < 1 ||
-    c.data.length > (c.life?10001:65)
+    (!c.life&&c.data.length > 65)
   )
     return false;
   const n = c.data[0]?.length;
@@ -641,6 +641,7 @@ export function chartColors(
   palette: string[] = [],
   count = c.data[0].length - 1,
 ) {
+  if(c.life&&c.colors)return c.colors.slice(0,count);
   const base = [
     "#356951",
     "#a94d2b",

@@ -208,8 +208,9 @@ export async function cover(doc: Doc) {
         cols.forEach(({ start: x, width: w }, k) => {
           const cell = t.cells[r][k];
           const vote=t.ratings?.find(e=>e.id===cell.rating);
-          c.fillStyle = vote?vote.color+"14":cell.fill ?? it.fill;
+          c.fillStyle = cell.fill ?? it.fill;
           c.fillRect(x, y, w, h);
+          if(vote){c.fillStyle=vote.color+"18";c.fillRect(x,y,w,h)}
           c.save();
           c.beginPath();
           c.rect(x, y, w, h);

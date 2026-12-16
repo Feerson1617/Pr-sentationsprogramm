@@ -8,6 +8,7 @@ import { captionClipped } from "./text-fit";
 import { labelBox, lineLabelPlacement } from "./shape-label";
 import {Dock,Aim,Marker} from "./LivingView";
 import type {LivingAction,Binding} from "./living";
+import {addPrintTargets} from "./method-print";
 import {markBox} from "./references";
 import { CardBoard } from "./CardBoard";
 import { relationCard,canStartRelation } from "./board-generators";
@@ -102,7 +103,7 @@ function ShapeArt({ it }: { it: Item }) {
     strokeWidth: it.strokeWidth,
   };
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" aria-hidden>
+    <svg style={isLine(it)?{overflow:"visible"}:undefined} viewBox={`0 0 ${w} ${h}`} width="100%" height="100%" aria-hidden>
       {it.shape === "ellipse" ? (
         <ellipse
           {...props}
@@ -373,6 +374,7 @@ const clockRevisions = new Set([
 // the same handle placement for the entire drag, including at the top edge.
 function tableGrip(it:Item,scale:number,height:number,live:boolean) {
   // Leave space for both tracks of the table controls and the 44 px grip.
+  if(it.table?.ratings&&it.x*scale>=62)return {left:"calc(-54 * var(--screen-pixel,1px))",right:"auto",top:"0px",bottom:"auto"};
   const room = live ? 110 : 86;
   const offset = "calc(100% + 64 * var(--screen-pixel,1px))";
   const right = "calc(88 * var(--screen-pixel,1px))";
@@ -483,6 +485,7 @@ export function SlideSurface({
     preview.has(it.id) ? { ...it, ...preview.get(it.id) } : it,
   );
   const byId = new Map(draftItems.map((it) => [it.id, it]));
+  if(!edit)addPrintTargets(draftItems,byId);
   const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
 
   const revealed = uncovered === undefined ? undefined : new Set(uncovered);
@@ -1282,7 +1285,7 @@ export function SlideSurface({
             </div>
           );
         })}
-      {items.filter(it=>it.connection?.ends[1].mark&&visible(it)).map(it=><Marker key={"mark-"+it.id} edge={it} target={drawn.get(it.connection!.ends[1].target!)!}/>)}
+      {items.filter(it=>it.connection?.ends[1].mark&&visible(it)).map(it=><Marker key={"mark-"+it.id} edge={it} target={byId.get(it.connection!.ends[1].target!)!}/>)}
       {aiming&&edit?.bindPoint&&!boardInput&&visible(aiming)&&<Aim key={aiming.id} source={aiming} items={items.filter(visible)} point={point} finish={edit.bindPoint}/>}
       {relationPreview&&<svg className="relation-drag-preview" viewBox={`0 0 ${doc.width} ${doc.height}`} aria-hidden><defs><marker id="relation-drag-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#39734b"/></marker></defs><line x1={relationPreview.from.x} y1={relationPreview.from.y} x2={relationPreview.to.x} y2={relationPreview.to.y} stroke={relationPreview.target?"#39734b":"#64748b"} strokeWidth={3} strokeDasharray={relationPreview.target?undefined:"7 5"} markerEnd="url(#relation-drag-arrow)"/></svg>}
       {extendRelationNode&&edit&&!boardInput&&paint.filter(visible).filter(obj=>relationCard(obj,items)||(edit.selected.length===1&&edit.selected.includes(obj.id)&&canStartRelation(obj,items))).map(obj=>{
@@ -1335,8 +1338,9 @@ export function SlideSurface({
               return card ? [outerBox(card)] : [];
             });
             const x = box.x + box.w / 2, y = box.y + box.h / 2;
-            const horizontal = [[x, bottom + gap], [x, box.y - gap]];
-            const vertical = [[right + gap, y], [box.x - gap, y]];
+            const bend=it.connection.route==="curve"?Math.min(96,Math.hypot(box.w,box.h)*.23)+pad:0;
+            const horizontal = [[x, bottom + gap+bend], [x, box.y - gap-bend]];
+            const vertical = [[right + gap+bend, y], [box.x - gap-bend, y]];
             const choices = box.w >= box.h ? horizontal.concat(vertical) : vertical.concat(horizontal);
             const spot = choices.find(([cx, cy]) =>
               cx >= pad && cx <= doc.width - pad && cy >= pad && cy <= doc.height - pad &&
