@@ -146,16 +146,31 @@ export function balancePosition(x: number, center: number, radius: number) {
 }
 let canvas: CanvasRenderingContext2D | null;
 const widthCache = new Map<string, number>();
-function wrapCard(c: Card, w: number) {
+function cardFont(c: Card) {
   const { size = 21, bold, italic, font = fonts[0] } = c.style;
-  const spec =
+  return (
     (italic ? "italic " : "") +
     (bold ? "700 " : "400 ") +
     size +
     "px " +
-    JSON.stringify(font);
-  if (typeof document !== "undefined")
-    canvas ??= document.createElement("canvas").getContext("2d");
+    JSON.stringify(font)
+  );
+}
+// Page breaks must be computed with the same fonts as the printed cards,
+// including styles used only on a later slide.
+export async function prepareCardFonts(boards: Workshop[]) {
+  const styles = new Set(boards.flatMap((b) => b.cards.map(cardFont)));
+  if (!styles.size) return;
+  await Promise.all([...styles].map((spec) => document.fonts.load(spec, "Aβ")));
+  widthCache.clear();
+}
+function wrapCard(c: Card, w: number) {
+  const spec = cardFont(c);
+  const size = c.style.size ?? 21;
+  if (!canvas && typeof document !== "undefined") {
+    canvas = document.createElement("canvas").getContext("2d");
+    document.fonts?.addEventListener("loadingdone", () => widthCache.clear());
+  }
   if (canvas) canvas.font = spec;
   const span = (s: string) => {
     const key = spec + "|" + s;

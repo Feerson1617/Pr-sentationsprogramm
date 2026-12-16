@@ -159,6 +159,7 @@ import { adoptMaterial, type MaterialPage } from "./material-layout";
 import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
 import {methodPages,printLayers} from "./method-print";
+import {prepareCardFonts} from "./workshop";
 import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
 import { bindStatistics, preferredStatisticsColumns, statisticsColumn } from "./statistics";
@@ -1059,6 +1060,7 @@ export function App({ initial }: { initial: Workspace }) {
       }
       const handout=r.layout==="2"?2:r.layout==="4"?4:1;
       if(r.edition==="student")d=await sealExportImages(studentPDF(d));
+      await prepareCardFonts(d.slides.flatMap(sl => sl.items.flatMap(it => it.workshop ? [it.workshop] : [])));
       ({doc:d,pages}=methodPages(d,pages));
       if(handout!==1)d={...d,name:d.name+" – Handout"};
       async function render(document: Doc, indices: number[]) {

@@ -56,9 +56,24 @@ export function CardBoard({ it, save, printPage }: Props) {
   const [section, go] = useState(0),
     part = batches(b),
     batch = printed?.batch ?? Math.min(section, part.count - 1);
+  // The initial paint can precede the local font load. Reflow after it
+  // finishes, without touching saved positions or recording an edit.
+  const [fontRevision, remeasure] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (active) remeasure((n) => n + 1);
+    };
+    document.fonts.addEventListener("loadingdone", refresh);
+    void document.fonts.ready.then(refresh);
+    return () => {
+      active = false;
+      document.fonts.removeEventListener("loadingdone", refresh);
+    };
+  }, []);
   const layout = useMemo(
     () => workshopLayout(b, w, h, batch),
-    [b, w, h, batch],
+    [b, w, h, batch, fontRevision],
   );
   const { beam, main, center, pageCount, places, zones } = layout;
   const active = b.cards.filter((c) => selection.includes(c.id)),
@@ -292,7 +307,19 @@ export function CardBoard({ it, save, printPage }: Props) {
         )}
       </svg>
       <div className="workshop-title">
-        {label(b.title, "Leitfrage", (title) => save?.({ ...b, title }))}
+        {save ? (
+          <textarea
+            aria-label="Leitfrage"
+            placeholder="Leitfrage"
+            maxLength={180}
+            rows={1}
+            value={b.title}
+            onPointerDown={(e) => e.stopPropagation()}
+            onChange={(e) => save({ ...b, title: e.target.value })}
+          />
+        ) : (
+          <span>{b.title}</span>
+        )}
       </div>
       {!balance && (
         <div className="balance-pages">

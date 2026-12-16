@@ -211,16 +211,49 @@ async function add(text) {
   await p.getByLabel("Kartentext", { exact: true }).fill(text);
   await btn("Fertig", p.locator(".method-popup")).click();
 }
+async function checkCardText(board) {
+  const clipped = await board.evaluate(async (root) => {
+    await document.fonts.ready;
+    await new Promise((done) =>
+      requestAnimationFrame(() => requestAnimationFrame(done)),
+    );
+    const problems = [];
+    for (const card of root.querySelectorAll(".work-card")) {
+      const range = document.createRange();
+      range.selectNodeContents(card);
+      const box = card.getBoundingClientRect();
+      for (const line of range.getClientRects()) {
+        if (line.right > box.right + 0.5 || line.bottom > box.bottom + 0.5)
+          problems.push(card.textContent);
+      }
+    }
+    const field = root.querySelector('[aria-label="Leitfrage"]');
+    if (
+      field &&
+      (field.scrollWidth > field.clientWidth + 1 ||
+        field.scrollHeight > field.clientHeight + 1)
+    )
+      problems.push(field.value);
+    return problems;
+  });
+  assert.deepEqual(
+    clipped,
+    [],
+    "Text außerhalb der sichtbaren Karten oder Leitfrage",
+  );
+}
 async function balance() {
   let board = paper().locator(".card-board");
   let cards = board.locator(".work-card");
   if (mode === "Stapel") {
     await live();
+    await checkCardText(board);
     await shot("Stapel-50");
     const page = board.locator(".method-pages span").first(),
       initial = await page.innerText();
     await title("Stapel weiter").click();
     assert.notEqual(initial, await page.innerText());
+    await checkCardText(board);
     await shot("Stapel-weiter");
     const mid = cards.nth(2),
       r = await board.boundingBox();
@@ -420,6 +453,7 @@ async function sorting() {
   await insert("sort");
   await add("Weniger Autoverkehr");
   await add("Ein neuer Radweg");
+  await checkCardText(paper().locator(".card-board"));
   const cards = paper().locator(".work-card");
   const place = async (index, field, touch) => {
     const r = await paper().locator(".sort-zone").nth(field).boundingBox();
