@@ -372,16 +372,29 @@ const clockRevisions = new Set([
 ]);
 // Reserve the right corner for resizing and the chart shortcut. Keep
 // the same handle placement for the entire drag, including at the top edge.
-function tableGrip(it:Item,scale:number,height:number,live:boolean) {
-  // Leave space for both tracks of the table controls and the 44 px grip.
-  if(it.table?.ratings&&it.x*scale>=62)return {left:"calc(-54 * var(--screen-pixel,1px))",right:"auto",top:"0px",bottom:"auto"};
+function tableGrip(it: Item, scale: number, height: number, live: boolean, selected: boolean, items: Item[]) {
+  // Keep the grip clear of neighbouring objects at every zoom level. A
+  // transparent control must not take a tap intended for a heading above it.
   const room = live ? 110 : 86;
   const offset = "calc(100% + 64 * var(--screen-pixel,1px))";
   const right = "calc(88 * var(--screen-pixel,1px))";
-  if (it.y * scale >= room) return {right,bottom:offset};
-  if ((height-it.y-it.h)*scale >= room)
-    return {right:"0px", top:offset, bottom:"auto"};
-  return {right, top:"calc(9 * var(--screen-pixel,1px))", bottom:"auto"};
+  const above = {right,bottom:offset};
+  const below = {right:"0px", top:offset, bottom:"auto"};
+  const top = it.y * scale >= room, bottom = (height-it.y-it.h)*scale >= room;
+  const w = (live ? 44 : 28)/scale, h = (live ? 44 : 20)/scale;
+  const angle = it.rotation * Math.PI / 180, c=Math.cos(angle), s=Math.sin(angle);
+  const free = (x:number,y:number) => {
+    const dx=x+(w-it.w)/2, dy=y+(h-it.h)/2;
+    const rect=outerBox({...it,x:it.x+(it.w-w)/2+c*dx-s*dy,y:it.y+(it.h-h)/2+s*dx+c*dy,w,h});
+    return !items.some(o=>o.id!==it.id&&!o.hidden&&!o.locked&&overlaps(rect,outerBox(o)));
+  };
+  if(it.table?.ratings && it.x*scale>=62 && free(-54/scale,0))
+    return {left:"calc(-54 * var(--screen-pixel,1px))",right:"auto",top:"0px",bottom:"auto"};
+  if(top && free(it.w-88/scale-w,-64/scale-h))return above;
+  if(bottom && free(it.w-w,it.h+64/scale))return below;
+  if(!top&&!bottom)return {right,top:"calc(9 * var(--screen-pixel,1px))",bottom:"auto"};
+  // When neither margin is clear, select the table before using its handle.
+  return {...(top?above:below),...(!selected ? {visibility:"hidden" as const} : {})};
 }
 
 export function SlideSurface({
@@ -1264,7 +1277,7 @@ export function SlideSurface({
                     style={
                       it.chart?.life||it.workshop||it.kind==="valueSquare"||it.kind==="valueLegend"
                         ? {left:"auto",top:0,right:0}
-                        : it.kind==="table" ? tableGrip(original,screenScale,doc.height,quickControls) : undefined
+                        : it.kind==="table" ? tableGrip(original,screenScale,doc.height,quickControls,selected,items) : undefined
                     }
                     title={
                       "Auswählen oder verschieben · " +
