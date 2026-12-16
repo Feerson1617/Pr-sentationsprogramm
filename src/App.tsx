@@ -1,5 +1,5 @@
 import { Results } from "./ResultComparison";
-import {visibleResult,methodTemplate,applyMethod,resultDocument} from "./results";
+import {visibleResult,methodTemplate,templateItems,applyMethod,resultDocument} from "./results";
 import {partKeys} from "./cover";
 import {BookmarkPlus} from "lucide-react";
 import { seriesLabels } from "./chart";
@@ -131,6 +131,7 @@ import { SlideSurface } from "./SlideView";
 import { LiveSlidePicker } from "./LiveSlidePicker";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
+import { useFinderOpen } from "./useFinderOpen";
 import { startupIssues, finderLibrary } from "./storage";
 import { Library, type LibraryLocation } from "./Library";
 import {
@@ -506,6 +507,10 @@ export function App({ initial }: { initial: Workspace }) {
     }catch(e){report(e)}
   }
   const [unavailable, setUnavailable] = useState(false);
+  const finderNote = useFinderOpen(st, () => {
+    setLibrary(false);
+    setTemplates(false);
+  }, () => setTemplates(true));
   const [external, setExternal] = useState(false);
   useEffect(() => {
     if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
@@ -2271,13 +2276,18 @@ export function App({ initial }: { initial: Workspace }) {
   }
   async function saveMethod(ids:string[]){
     setContext(null);
+    const structure=templateItems(doc,s,ids,"style").length>0;
+    if(!structure&&!templateItems(doc,s,ids,"full").length) {
+      report("Bitte zuerst eine Methode oder ihren Bereich auswählen.");
+      return;
+    }
     const answer=await ask("Methodenvorlage speichern","Speichern",[
       {name:"name",label:"Vorlagenname",initial:it?.workshop?.title||s.name},
-      {name:"mode",label:"Umfang",initial:"style",options:[
-        {value:"style",label:"Gestaltung und Struktur"},
+      {name:"mode",label:"Umfang",initial:structure?"style":"full",options:[
+        ...(structure?[{value:"style",label:"Gestaltung und Struktur"}]:[]),
         {value:"full",label:"Vollständig mit Inhalten"}
       ]}
-    ],(ids.length?"Ausgewählter Methodenbereich":"Methoden dieser Folie")+" · Die Struktur behält Leitfragen, Achsen, Ereignisse, Kategorien, Matrixüberschriften und Legenden. Im Wirkungsgefüge bleiben Grundbegriffe und festgesetzte sichtbare Beschriftungen erhalten. Für Materialien und Antworten „Vollständig“ wählen.");
+    ],!structure?"Dieser Bereich enthält keine leere Methodenstruktur. Die Vorlage übernimmt alle Inhalte, auch verdeckte Lösungen.":(ids.length?"Ausgewählter Methodenbereich":"Methoden dieser Folie")+" · Die Struktur behält Leitfragen, Achsen, Ereignisse, Kategorien, Matrixüberschriften und Legenden. Im Wirkungsgefüge bleiben Grundbegriffe und festgesetzte sichtbare Beschriftungen erhalten. Für Materialien und Antworten „Vollständig“ wählen.");
     if(!answer)return;
     try{
       const saved=methodTemplate(doc,s,ids,answer.name,answer.mode==="full"?"full":"style");
@@ -3697,8 +3707,13 @@ export function App({ initial }: { initial: Workspace }) {
         <input hidden ref={materialInput} type="file" multiple aria-label="Materialdateien einfügen"
           accept={imageAccept+",.pdf,application/pdf,.docx,.pptx,.mysteryboard,.zip,.goodnotes,"+mediaAccept}
           onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value="";void insertMaterialFiles(files);}}/>
+        {finderNote && !liveMode && <div role="status" className="result-toast">{finderNote}</div>}
         {library && !liveMode && (
           <Library
+            takeSlides={(from,ids) => {
+              pasteSlides(captureSlides(from, ids), index + 1);
+              setLibrary(false);
+            }}
             location={libraryLocation}
             remember={setLibraryLocation}
             pictures={<PictureShelf doc={doc} store={collection} report={report} insert={pic=>{setLibrary(false);void insertPicture(pic);}}/>}

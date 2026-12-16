@@ -193,6 +193,13 @@ export async function importChecks({
   doc,
 }) {
   const path = (ext) => join(temp, "VERTRAULICH." + ext);
+  if (process.env.FOLIO_OFFSCREEN === "1") {
+    const png=join(temp,"Folio-Fenster.png");
+    const data=await app.evaluate(async ({BrowserWindow})=>
+      (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString("base64"));
+    await writeFile(png,Buffer.from(data,"base64"));
+    execFileSync("/usr/bin/sips",["-s","format","heic",png,"--out",path("HEIC")]);
+  } else {
   const windowID = await app.evaluate(
     ({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].getMediaSourceId().split(":")[1],
@@ -205,6 +212,7 @@ export async function importChecks({
     "heic",
     path("HEIC"),
   ]);
+  }
   assert.match(
     (await readFile(path("HEIC"))).subarray(4, 32).toString("ascii"),
     /ftyp/,

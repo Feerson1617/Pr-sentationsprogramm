@@ -1,10 +1,12 @@
 // Accelerated wall clock only. The native process, playback, input, rendering and saves run normally.
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { createCanvas } from "@napi-rs/canvas";
 import { item, slide } from "../src/model.ts";
+import { workshop, newCard } from "../src/workshop.ts";
+const extended = process.env.FOLIO_RC_LESSON === "1";
 import { syncLines } from "../src/connectors.ts";
 import {
   emptyAssessment,
@@ -128,6 +130,44 @@ export async function fixture(doc, raw, graph) {
     ),
     page("Zeitvergleich"),
   ];
+  if (extended) {
+    const large = createCanvas(3600, 2160);
+    large.getContext("2d").drawImage(sheet, 0, 0, 3600, 2160);
+    doc.media.sheet = large.toDataURL();
+    doc.version = 4;
+    doc.slides.push(
+      page(
+        "Diskussion",
+        item("workshop", {
+          id: "diskussion",
+          x: 30,
+          y: 20,
+          w: 1200,
+          h: 650,
+          workshop: {
+            ...workshop("balance"),
+            cards: Array.from({ length: 50 }, (_, i) => ({
+              ...newCard("Begründung " + (i + 1)),
+              position: ((i % 11) - 5) / 6,
+            })),
+          },
+        }),
+      ),
+    );
+    for (let i = 0; i < 40; i++)
+      doc.slides.push(
+        page(
+          "Beobachtung " + (i + 1),
+          item("text", {
+            html: "Versuchsreihe " + (i + 1),
+            x: 75,
+            y: 90,
+            w: 640,
+            h: 75,
+          }),
+        ),
+      );
+  }
   syncLines(doc);
 }
 export async function simulate({
@@ -257,6 +297,29 @@ export async function simulate({
       await framePress(p, btn("Pause", frame));
       if (minute === 46) await shot("Simulation-Mitte");
     }
+    if (extended && minute === 16) {
+      await action("Tafelansicht");
+      await title("Ansicht vergrößern").click();
+      await p.keyboard.press("Escape");
+      await action("Ansicht verschieben");
+      await p.locator(".pan-shield").waitFor();
+      const paper = p.locator(".canvas-region .paper");
+      const before = await paper.boundingBox();
+      await p.mouse.move(512, 350);
+      await p.mouse.down();
+      await p.mouse.move(596, 410, { steps: 10 });
+      await p.mouse.up();
+      const after = await paper.boundingBox();
+      assert.ok(Math.abs(after.x - before.x) > 35);
+      await action("Zur Gesamtansicht");
+      console.log("PASS Zoom und Pan", after.x - before.x, after.y - before.y);
+    }
+    if (extended && minute === 36) {
+      await action("Nächste Folie");
+      await obj("diskussion").waitFor();
+      await shot("Simulation-Karten");
+      await action("Vorherige Folie");
+    }
     // Include a real timer tick in each accelerated minute.
     await p.waitForTimeout(1000);
     const b = performance.now();
@@ -315,6 +378,43 @@ export async function simulate({
     saved.slides[1].items.find((o) => o.id === "rohdaten").table.cells.length,
     13,
   );
+  if (extended) {
+    assert.equal(saved.slides.length, 47);
+    assert.equal(saved.slides[6].items[0].workshop.cards.length, 50);
+    const group = p.locator(".method-koffer");
+    if (!(await group.isVisible()))
+      await title("Seitenleiste einblenden").click();
+    if ((await group.getAttribute("open")) === null)
+      await group.locator("summary").click();
+    await btn("Zwischenstand festhalten", group).click();
+    await p.locator(".result-toast").waitFor();
+    assert.equal((await lesson()).slides[1].states.length, 1);
+    await title("Folie 7 · Diskussion").click();
+    await obj("diskussion").waitFor();
+    if ((await group.getAttribute("open")) === null)
+      await group.locator("summary").click();
+    await btn("Als Vorlage speichern", group).click();
+    const modal = dlg("Methodenvorlage speichern");
+    await modal.locator("input").fill("Argumentationsrunde");
+    await btn("Speichern", modal).click();
+    await title("Schließen", dlg("Eigene Methoden")).click();
+    const file = join(evidence, "Unterricht.pdf");
+    await app.evaluate(({ dialog }, f) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
+    }, file);
+    await btn("PDF exportieren").click();
+    await btn("Exportieren", dlg("Als PDF exportieren")).click();
+    let result;
+    for (let n = 0; n < 600 && !result; n++) {
+      result = await readFile(file).catch(() => null);
+      if (!result) await p.waitForTimeout(100);
+    }
+    assert.ok(result?.length);
+    assert.equal((await PDFDocument.load(result)).getPageCount(), 47);
+    console.log(
+      "PASS 47 Folien, Bild 3600 × 2160, PDF-Material, 50 Karten, Stand, Vorlage und Export mit 47 PDF-Seiten",
+    );
+  }
   assert.equal(stops, 9);
   assert.deepEqual(errors, []);
   await writeFile(

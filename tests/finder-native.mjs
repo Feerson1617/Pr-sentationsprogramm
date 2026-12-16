@@ -164,7 +164,10 @@ async function local() {
   assert.equal(edited.name, "Ökologie");
   const saved = p.getByLabel("Lokal gespeichert", { exact: true });
   await saved.waitFor();
-  assert.match(await saved.getAttribute("title"), /Übertragungsstand im Finder/);
+  assert.match(
+    await saved.getAttribute("title"),
+    /Übertragungsstand im Finder/,
+  );
   await shot("Automatisch gespeichert");
   await btn("Materialbibliothek").click();
   await shot("Ordner");
@@ -207,6 +210,46 @@ async function local() {
   await shot("Wiederhergestellt");
   console.log(
     "PASS unerwartetes Programmende nach automatischer Speicherung, aktiver Bestand und letzter Name wiederhergestellt",
+  );
+  const send = async (path) =>
+    app.evaluate(
+      ({ app }, file) => app.emit("open-file", { preventDefault() {} }, file),
+      path,
+    );
+  const partner = join(tmp, "Probetag.folio");
+  const example = {
+    ...seed,
+    name: "Probetag",
+    slides: [...seed.slides, ...blank("Teil zwei").slides],
+  };
+  await fs.writeFile(partner, JSON.stringify(example));
+  await send(partner);
+  await p.locator(".crumb-doc").filter({ hasText: "Probetag" }).waitFor();
+  await flush();
+  await send(partner);
+  await p.getByText("Bereits geöffnet", { exact: true }).waitFor();
+  await send(file);
+  await p.locator(".crumb-doc").filter({ hasText: "Ökologie" }).waitFor();
+  await btn("Materialbibliothek").click();
+  const tile = p.locator(".lib-name").filter({ hasText: "Probetag" });
+  assert.equal(await tile.count(), 1);
+  await tile.locator("..").getByTitle("Projektaktionen").click();
+  await btn("Folien übernehmen").click();
+  await p.locator(".take-slides button").nth(1).click();
+  await p.locator(".take-slides button").first().click();
+  assert.ok(
+    (await p.locator(".take-slides .fitted").first().boundingBox()).width > 160,
+  );
+  await shot("Mehrfachauswahl");
+  await btn("Einfügen (2)").click();
+  await p.locator(".paper .work-card").first().waitFor();
+  await flush();
+  const combined = JSON.parse(await fs.readFile(file, "utf8"));
+  assert.equal(combined.slides.length, 3);
+  assert.equal(combined.slides[1].states.length, 1);
+  assert.equal(await fs.readFile(partner, "utf8"), JSON.stringify(example));
+  console.log(
+    "PASS zugestelltes Finder-Ereignis, kein Doppelimport, Auswahl mit Ergebnis und Original unverändert",
   );
   const next = join(folder, "Extern.folio");
   await fs.rename(file, next);

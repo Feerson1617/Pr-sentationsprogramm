@@ -14,6 +14,8 @@ declare global {
   interface Window {
     folioFlushForClose?: () => Promise<boolean>;
     folioDesktop?: {
+      finderNext(): Promise<null | {error:string} | {id:string} | {key:string,doc:unknown}>;
+      onFinderOpen?(callback: () => void): () => void;
       onOtherWindowFocus?(callback: () => void): () => void;
       presentationScreen?: (
         mode: "enter" | "leave" | "toggle",

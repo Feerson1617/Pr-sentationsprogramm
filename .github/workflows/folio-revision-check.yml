@@ -1,7 +1,7 @@
-name: Folio Revision – reine Quellprüfung
+name: Folio Revision – Prüfung ohne Veröffentlichung
 on:
   push:
-    branches: [revision/folio-konsolidierung-chatgpt, revision/folio-feinschliff-chatgpt, revision/folio-unterrichtswerkzeuge-chatgpt, revision/folio-methodenkoffer-chatgpt, codex/folio-unterrichtsabnahme-1512, codex/folio-methodenkoffer-1612, codex/folio-didaktik-1612]
+    branches: [revision/folio-konsolidierung-chatgpt, revision/folio-feinschliff-chatgpt, revision/folio-unterrichtswerkzeuge-chatgpt, revision/folio-methodenkoffer-chatgpt, codex/folio-unterrichtsabnahme-1512, codex/folio-methodenkoffer-1612, codex/folio-didaktik-1612, codex/folio-1-0-rc-1612, codex/folio-web-1612]
 permissions:
   contents: read
 concurrency:
@@ -30,5 +30,48 @@ jobs:
           npm test
           node --test tests/teaching-widgets.test.mjs tests/scorm-bundle.test.mjs tests/updater-safety.test.mjs
       - name: Wertequadrat im echten Chromium-Renderer
-        if: github.ref == 'refs/heads/codex/folio-didaktik-1612' || github.ref == 'refs/heads/codex/folio-methodenkoffer-1612' || github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt' || github.ref == 'refs/heads/revision/folio-methodenkoffer-chatgpt' || github.ref == 'refs/heads/codex/folio-unterrichtsabnahme-1512'
+        if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612' || github.ref == 'refs/heads/codex/folio-web-1612' || github.ref == 'refs/heads/codex/folio-didaktik-1612' || github.ref == 'refs/heads/codex/folio-methodenkoffer-1612' || github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt' || github.ref == 'refs/heads/revision/folio-methodenkoffer-chatgpt' || github.ref == 'refs/heads/codex/folio-unterrichtsabnahme-1512'
         run: CHROMIUM_PATH="$(command -v google-chrome)" node --import tsx tests/wertequadrat-browser.mjs
+  mac:
+    if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      FOLIO_SOURCE_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Separates Apple-Silicon-Paket prüfen
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          npm ci --no-audit --no-fund
+          npm run build
+          FOLIO_PACKAGE_OUT="$RUNNER_TEMP/Build" node scripts/package-mac.mjs
+          bundle="$RUNNER_TEMP/Build/Folio-darwin-arm64/Folio.app"
+          codesign --verify --deep --strict "$bundle"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$bundle/Contents/Info.plist")" = "$GITHUB_SHA"
+          echo "FOLIO_APP=$bundle" >> "$GITHUB_ENV"
+          echo "ELECTRON_PATH=$bundle/Contents/MacOS/Folio" >> "$GITHUB_ENV"
+      - name: Natives Fenster, Fokus und Dateizustellung in isolierten Profilen
+        run: |
+          set -euo pipefail
+          node --import tsx tests/finder-native.mjs
+          node --import tsx tests/unterricht-gesten.mjs "$FOLIO_APP" "$RUNNER_TEMP/Gesten"
+      - name: Zwischenablage nur auf dem isolierten Testrechner
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/media"
+          source "$RUNNER_TEMP/media/bin/activate"
+          python3 -m pip install pymupdf imageio-ffmpeg
+          ln -s "$(python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" "$RUNNER_TEMP/media/bin/ffmpeg"
+          mkdir -p evidence
+          npm run test:grundlagen
+          npm run test:vorbereitung
+          npm run test:fachelemente
+          npm run test:wiederverwendung

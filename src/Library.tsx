@@ -32,6 +32,7 @@ import { verifiedDoc, readWorkspace } from "./validation";
 import { exportProject, libraryPath, finderLibrary, hasEmergency, fullEntry } from "./storage";
 export type LibraryLocation = {folder: string; search: string; view: "all" | "star" | "recent"};
 interface Props {
+  takeSlides: (from:Doc,ids:string[]) => void;
   pictures: ReactNode;
   location?: LibraryLocation;
   remember?: (location:LibraryLocation)=>void;
@@ -48,7 +49,7 @@ interface Props {
   error: (e: unknown) => void;
 }
 export function Library({
-  pictures, location: initial, remember,
+  pictures, location: initial, remember, takeSlides,
   w,
   update,
   close,
@@ -66,6 +67,8 @@ export function Library({
     [view, setView] = useState<LibraryLocation["view"]>(initial?.view ?? "all"),
     [menu, setMenu] = useState("");
   const [actionAnchor, setActionAnchor] = useState<HTMLElement | null>(null);
+  const [source,setSource] = useState<Doc>();
+  const [chosen,setChosen] = useState<string[]>([]);
   const [opening, setOpening] = useState("");
   async function show(id: string,present=false) {
     setOpening(id);
@@ -339,6 +342,24 @@ export function Library({
         ? b.touched - a.touched
         : a.doc.name.localeCompare(b.doc.name),
     );
+  if (source) return <Modal title="Folien übernehmen" close={()=>setSource(undefined)} wide>
+    <div className="library-tools">
+      <button onClick={()=>setSource(undefined)}>Zurück</button>
+      <button onClick={()=>setChosen(chosen.length === source.slides.length ? [] : source.slides.map(s=>s.id))}>
+        {chosen.length === source.slides.length ? "Auswahl aufheben" : "Alle auswählen"}
+      </button>
+      <button className="primary" disabled={!chosen.length} onClick={()=>takeSlides(source,chosen)}>
+        Einfügen ({chosen.length})
+      </button>
+    </div>
+    <div className="take-slides">
+      {source.slides.map((s,i)=><button key={s.id} aria-pressed={chosen.includes(s.id)}
+        onClick={()=>setChosen(a=>a.includes(s.id)?a.filter(id=>id!==s.id):[...a,s.id])}>
+        <FittedSlide doc={source} slide={s}/>
+        <span>{i+1} · {s.name}</span>
+      </button>)}
+    </div>
+  </Modal>;
   return (
     <Modal title="Materialbibliothek" close={close} wide>
       <div className="library-tools">
@@ -628,6 +649,14 @@ export function Library({
                 <button onClick={() => void action(e.doc, "copy").catch(error)}>
                   Duplizieren
                 </button>
+                {e.doc.id !== w.active && <button onClick={async ()=>{
+                  setMenu("");
+                  try {
+                    if(!await flush()) return;
+                    setChosen([]);
+                    setSource((await fullEntry(e)).doc);
+                  } catch(err){error(err)}
+                }}>Folien übernehmen</button>}
                 {window.folioDesktop?.finder&&<button onClick={()=>reveal("project",e.doc.id)}>Im Finder anzeigen</button>}
                 <button onClick={() => void action(e.doc, "move").catch(error)}>
                   Verschieben

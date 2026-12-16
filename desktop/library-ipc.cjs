@@ -16,6 +16,7 @@ function attachLibrary({
   handle,
   window,
   testRoot,
+  inbox,
   verify = require("./verify.cjs").rendererVerifier(window, handle),
 }) {
   const local = app.getPath("userData"),
@@ -50,6 +51,7 @@ function attachLibrary({
     cfg = settings;
     store = next;
   }
+  if (inbox) serial("finder-next", () => inbox.next(store));
   serial("library-open", async (lazy = false) => {
     cfg = JSON.parse((await optional(config)) ?? "null");
     if (testRoot)

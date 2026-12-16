@@ -483,3 +483,38 @@ test("Wechsel – Änderung während der Übernahme stoppt die Aktivierung", asy
  assert.deepEqual(await fs.readFile(config),prior);
  assert.equal((await call("open")).workspace.entries.length,2);
 });
+
+test("Finder übernimmt nur zugestellte reguläre Dateien, prüft die Fassung und gibt keine Pfade aus", async () => {
+  const {finderInbox} = await import("../desktop/open-files.cjs");
+  const dir=await fs.mkdtemp(join(tmpdir(),"folio-eingang-"));
+  try{
+    const root=join(dir,"Bücher");
+    await fs.mkdir(root);
+    const f=join(dir,"Fremd.FOLIO"),doc=blank("Lektion");
+    const data=JSON.stringify(doc);
+    await fs.writeFile(f,data);
+    const store=new LibraryStore(root,dir, async()=>{});
+    const queue=finderInbox(()=>{});
+    queue.add("datei.folio");
+    queue.add(join(root,"fremd.txt"));
+    assert.equal(await queue.next(store),null);
+    queue.add(f);queue.add(f);
+    const msg=await queue.next(store);
+    assert.deepEqual(msg.doc,doc);
+    assert.ok(!JSON.stringify(msg).includes(dir));
+    assert.equal(await queue.next(store),null);
+    const link=join(dir,"Verweis.folio");
+    await fs.symlink(f,link);
+    queue.add(link);
+    assert.ok((await queue.next(store)).error);
+    const own=join(root,"Eigen.folio");
+    await fs.writeFile(own,data);
+    store.bases.set("project:"+doc.id,{path:own,key:hash(data)});
+    queue.add(own);
+    assert.deepEqual(await queue.next(store),{id:doc.id});
+    await fs.writeFile(own,"defekt");
+    queue.add(own);
+    assert.match((await queue.next(store)).error,/geändert/);
+    assert.equal(await fs.readFile(f,"utf8"),data);
+  }finally{await fs.rm(dir,{recursive:true,force:true})}
+});

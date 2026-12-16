@@ -116,17 +116,7 @@ export function resultDocument(doc: Doc, states: ResultSlide[]) {
 }
 
 export type MethodMode = "style" | "full";
-// Build a fresh document before collecting media. A design must never retain
-// the lesson's original files, exercise answers, notes or earlier snapshots.
-export function methodTemplate(
-  doc: Doc,
-  sl: Slide,
-  selected: string[],
-  name: string,
-  mode: MethodMode,
-): Doc {
-  const part = slide("Methode");
-  part.bg = sl.bg;
+export function templateItems(doc: Doc, sl: Slide, selected: string[], mode: MethodMode) {
   let source = related(
     stackItems(doc, sl).filter((o) => !o.temporary),
     selected,
@@ -146,7 +136,23 @@ export function methodTemplate(
         o.connection?.ends.every((e) => e.target && nodes.has(e.target)),
     );
   }
+  return source;
+}
+
+// Build a fresh document before collecting media. A design must never retain
+// the lesson's original files, exercise answers, notes or earlier snapshots.
+export function methodTemplate(
+  doc: Doc,
+  sl: Slide,
+  selected: string[],
+  name: string,
+  mode: MethodMode,
+): Doc {
+  const part = slide("Methode");
+  part.bg = sl.bg;
+  const source = templateItems(doc,sl,selected,mode);
   part.items = copyItems(source, 0, new Set(), false);
+  const hidden = new Set(part.items.filter(o=>o.hidden||o.cover||o.reveal).map(o=>o.id));
   for (const it of part.items) {
     delete it.global;
     if (mode === "full") continue;
@@ -154,7 +160,7 @@ export function methodTemplate(
     // A filled-in node may be a learner's answer, even when it is formatted.
     const fixedLabel = (it.relationNode || it.connection) && it.locked;
     const role = it.relationNode && ["Ursache", "Wirkung", "Weitere Folge", "Neue Karte"].includes(it.html ?? "");
-    if ((!fixedLabel && !role) || it.cover || it.hidden || it.reveal) delete it.html;
+    if ((!fixedLabel && !role) || hidden.has(it.id) || targets(it).some(id=>hidden.has(id))) delete it.html;
     delete it.asset;
     delete it.pdfAsset;
     delete it.pdfPage;

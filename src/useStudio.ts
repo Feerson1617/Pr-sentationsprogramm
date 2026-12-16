@@ -413,7 +413,7 @@ export function useStudio(initial: Workspace) {
     const issues = await appAvailability(full.doc).catch(() => [
       "Anwendungsressourcen konnten beim Öffnen nicht geprüft werden.",
     ]);
-    if (ticket !== opening.current) return false;
+    if (ticket !== opening.current || latest.current.live) return false;
     if (issues.length) report(issues.join("\n"));
     resetHistory();
     setEditorClocks({});

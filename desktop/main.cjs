@@ -48,6 +48,15 @@ if (!app.requestSingleInstanceLock()) {
   let instances, library;
   let main,
     quitting = false;
+  const inbox = require("./open-files.cjs").finderInbox(() => {
+    if (!library || quitting) return;
+    if (!main || main.isDestroyed()) create();
+    else main.webContents.send("finder-open");
+  });
+  if (!testProfile) app.on("open-file", (event, path) => {
+    event.preventDefault();
+    inbox.add(path);
+  });
   app.on("before-quit", () => {
     quitting = true;
   });
@@ -222,6 +231,7 @@ if (!app.requestSingleInstanceLock()) {
     instances = require("./app-host.cjs").appHost(() => main, camera);
     library = require("./library-ipc.cjs").attachLibrary({
       app,
+      inbox,
       testRoot: testProfile?.material,
       dialog,
       handle,

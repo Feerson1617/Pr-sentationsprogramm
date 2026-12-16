@@ -77,7 +77,20 @@ try {
     electronZipDir: process.env.FOLIO_ELECTRON_ZIPS,
     extraResource: helpers,
     ignore: /^\/folio-(?:mac-image|publication)$/,
+    appVersion: pkg.version.split("-")[0],
+    buildVersion: pkg.version.replace("-rc.", "."),
     extendInfo: {
+      FolioCandidateVersion: pkg.version,
+      ...(variant === "release" ? {
+        CFBundleDocumentTypes: [{
+          CFBundleTypeName: "Folio-Präsentation", CFBundleTypeRole: "Editor",
+          LSHandlerRank: "Alternate", LSItemContentTypes: ["de.folio.unterricht.project"],
+        }],
+        UTExportedTypeDeclarations: [{
+          UTTypeIdentifier: "de.folio.unterricht.project", UTTypeDescription: "Folio-Präsentation",
+          UTTypeConformsTo: ["public.data"], UTTypeTagSpecification: {"public.filename-extension": ["folio"]},
+        }],
+      } : {}),
       ...(sourceCommit ? { FolioSourceCommit: sourceCommit } : {}),
       FolioBuildVariant: variant,
       NSMicrophoneUsageDescription:

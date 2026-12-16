@@ -2125,3 +2125,15 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .method-link-tools button{flex:1;min-width:36px;padding:5px}
 .method-link-tools [aria-pressed=true]{background:var(--soft);color:var(--accent)}
 .method-choice>svg{color:var(--accent)}
+
+.take-slides {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
+  gap:12px;
+  overflow:auto;
+  padding:12px;
+}
+.take-slides > button { display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; align-content:start; width:100%; height:auto; gap:6px; padding:6px; text-align:left; min-width:0 }
+.take-slides button[aria-pressed=true] { outline:3px solid #2862bf; background:#e4efff; color:#163e78 }
+.take-slides button .fitted { width:100%; height:auto; aspect-ratio:16/9; pointer-events:none }
+.take-slides > button > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }

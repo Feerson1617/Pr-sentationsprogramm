@@ -49,10 +49,12 @@ export function hiddenDataSources(
   step = 0,
 ) {
   const hidden = new Set<string>();
+  const suppressed = new Set<string>();
   const dependents = new Map<string, string[]>();
   const known = new Set(doc.slides.flatMap((s) => s.items.map((it) => it.id)));
   for (const owner of doc.slides) {
     for (const it of owner.items) {
+      if (it.chart?.sourceMissing) suppressed.add(it.id);
       const currentStep = it.global || owner.id === slide.id ? step : 0;
       if (!shownAt(it, currentStep) || concealed(it, uncovered) || it.chart?.sourceMissing)
         hidden.add(it.id);
@@ -74,16 +76,12 @@ export function hiddenDataSources(
       }
     }
   }
-  const suppressed = new Set<string>();
   for (const id of hidden) {
     for (const dependent of dependents.get(id) ?? []) {
       suppressed.add(dependent);
       hidden.add(dependent);
     }
   }
-  for (const owner of doc.slides)
-    for (const it of owner.items)
-      if (it.chart?.sourceMissing) suppressed.add(it.id);
   return suppressed;
 }
 

@@ -53,6 +53,12 @@ contextBridge.exposeInMainWorld("folioDesktop", {
     project: (file) =>
       ipcRenderer.invoke("apps-import-project", webUtils.getPathForFile(file)),
   },
+  finderNext: () => libraryCall("finder-next"),
+  onFinderOpen: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on("finder-open", handler);
+    return () => ipcRenderer.removeListener("finder-open", handler);
+  },
   onOtherWindowFocus: (callback) => {
     const handler = () => callback();
     ipcRenderer.on("other-window-focused", handler);
