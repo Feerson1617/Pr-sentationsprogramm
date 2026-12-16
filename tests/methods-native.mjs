@@ -1,3 +1,5 @@
+import { entry } from "../src/workshop.ts";
+import { lifeLines, addLifeLine } from "../src/life-lines.ts";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
@@ -116,6 +118,52 @@ if (mode === "Lebendig") {
     }),
   );
 }
+if (mode === "Überblick") {
+  const b = workshop("balance");
+  b.cards = Array.from({ length: 50 }, (_, i) => ({
+    ...newCard(
+      "Überlegung " +
+        (i + 1) +
+        "\n" +
+        [
+          "Weniger Verkehr am Morgen",
+          "Sicherheit auf dem Schulweg",
+          "Platz zum Spielen und für Begegnung",
+          "Längere Lieferwege",
+        ][i % 4],
+    ),
+    color: ["#38694d", "#3864a0", "#ab6230"][i % 3],
+    position: i % 4 ? 0.735 : i % 6 ? -0.78 : -0.32,
+  }));
+  const board = workshop("sort");
+  board.categories = Array.from({ length: 12 }, (_, i) =>
+    entry("Bereich " + (i + 1), ["#38694d", "#3864a0", "#ab6230"][i % 3]),
+  );
+  board.cards = Array.from({ length: 75 }, (_, i) => ({
+    ...newCard("Aussage " + (i + 1)),
+    category: board.categories[i < 31 ? 0 : i % 12].id,
+  }));
+  const line = lifeLines();
+  addLifeLine(line);
+  line.data = [
+    ["Ereignis", "Gruppe A", "Gruppe B"],
+    ...Array.from({ length: 34 }, (_, i) => [
+      "Phase " + (i + 1),
+      i === 16 ? "" : String(0.7 * Math.sin(i / 4)),
+      String(0.8 * Math.cos(i / 6)),
+    ]),
+  ];
+  for (const [i, it] of [
+    item("workshop", { workshop: b }),
+    item("workshop", { workshop: board }),
+    item("chart", { chart: line }),
+  ].entries()) {
+    if (i) doc.slides.push(slide("Ergebnisse " + (i + 1)));
+    doc.slides[i].items = [{ ...it, x: 25, y: 24, w: 1230, h: 672 }];
+  }
+  doc.version = 3;
+}
+
 doc.slides.push(slide("Ausblick"));
 await writeFile(join(root, "Unterricht.folio"), JSON.stringify(doc));
 let app,
@@ -524,6 +572,53 @@ async function relations() {
   await live();
   await shot("Wirkungsgefuege-Live");
 }
+async function overview() {
+  const all = () => title("Gesamtübersicht", paper()).click();
+  const board = paper().locator(".card-board");
+  await all();
+  assert.equal(await board.locator("[data-map-point]").count(), 50);
+  const compare = await read();
+  await shot("Wippe-Gesamt");
+  await btn("Detailansicht").click();
+  assert.deepEqual((await read()).slides[0], compare.slides[0]);
+  await live();
+  await all();
+  await board.locator("[data-summary-card]").nth(26).click();
+  const popup = p.locator(".method-popup");
+  await btn("Fertig", popup).click();
+  await shot("Wippe-Detail");
+  await title("Nächste Folie", p.locator(".live-navigation")).click();
+  await all();
+  assert.equal(await board.locator("[data-summary-card]").count(), 75);
+  await shot("Sortieren-Gesamt");
+  await title("Bereich 1 vergrößern", board).click();
+  assert.ok((await board.locator("[data-summary-card]").count()) >= 31);
+  await shot("Sortieren-Einzel");
+  await board.locator("[data-summary-card]").nth(12).click();
+  await btn("Fertig", popup).click();
+  await title("Nächste Folie", p.locator(".live-navigation")).click();
+  await all();
+  const lines = paper().locator(".life-lines");
+  assert.equal(await lines.locator("circle[data-row]").count(), 67);
+  assert.equal(
+    await lines.locator('[data-series="0"] circle[data-row="16"]').count(),
+    0,
+  );
+  assert.equal(
+    (
+      await lines.locator('[data-series="0"] path').first().getAttribute("d")
+    ).split("M").length,
+    2,
+  );
+  await shot("Linien-Gesamt");
+  await lines.locator(".life-plot").click();
+  assert.equal(await lines.locator("circle[data-row]").count(), 19);
+  await shot("Linien-Detail");
+  console.log(
+    "PASS Übersichten, 50 Beiträge, 75 Karten, 12 Kategorien, zwei Linien, 34 Ereignisse und eine fehlende Bewertung",
+  );
+}
+
 async function pdf() {
   const dest = join(dir, mode + ".pdf");
   const nav = p.locator(".live-navigation");
@@ -587,6 +682,7 @@ try {
     cast = true;
   }
   await {
+    Überblick: overview,
     Lebendig: living,
     Linien: lines,
     Sortieren: sorting,

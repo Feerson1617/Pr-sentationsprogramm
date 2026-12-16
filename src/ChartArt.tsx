@@ -242,7 +242,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
                     data-row={i}
                     cx={p.x}
                     cy={p.y}
-                    r={c.life?Math.max(8,c.life.widths[selection.indices[k]]*.8):Math.max(2, f * 0.22)}
+                    r={c.life?Math.min(Math.max(3,cw*.24),Math.max(8,c.life.widths[selection.indices[k]]*.8)):Math.max(2, f * 0.22)}
                   >
                     {hint}
                   </circle>

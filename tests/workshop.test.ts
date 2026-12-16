@@ -81,3 +81,46 @@ test("Wippe – Neigung unabhängig von Farbe, Format, Länge, Höhe und Ablage"
   b.cards[0].id = b.cards[1].id;
   assert.ok(!validWorkshop(b));
 });
+
+import { positionMap } from "../src/workshop";
+test("Gemeinsamer Zug bewahrt die Abstände bis an beide Außenkanten", () => {
+  const b = workshop("balance");
+  b.cards = [-0.5, 0.1, 0.4, 0.7].map((position) => ({
+    ...newCard("Beitrag"),
+    position,
+  }));
+  const ids = b.cards.slice(0, 3).map((c) => c.id);
+  for (const x of [100, 880, 423, 600]) {
+    const v = workshopLayout(b, 1220, 670);
+    dropCards(b, ids, x, 230, v, ids[1]);
+    const [a, c, d, e] = b.cards.map((c) => c.position!);
+    assert.ok(Math.abs(c - a - 0.6) < 1e-10 && Math.abs(d - c - 0.3) < 1e-10);
+    assert.equal(e, 0.7);
+    assert.ok(validWorkshop(b));
+  }
+});
+for (const n of [10, 20, 30, 50])
+  test("Gesamtübersicht behält " + n + " Beiträge ohne Kollisionen", () => {
+    const b = workshop("balance");
+    b.cards = [
+      ...Array.from({ length: n }, (_, i) => ({
+        ...newCard("Text ".repeat(i + 1)),
+        position: i % 4 ? 0.92 : 0.917,
+      })),
+      newCard(),
+    ];
+    const saved = structuredClone(b),
+      { points, offset } = positionMap(b);
+    assert.equal(points.length, n);
+    assert.equal(offset, inclination(b.cards) * 43);
+    for (const p of points) {
+      assert.ok(Math.abs((p.x - 380) / 285 - p.card.position!) < 1e-10);
+      assert.ok(p.y > 0);
+      for (const q of points)
+        if (p !== q)
+          assert.ok(
+            Math.abs(p.x - q.x) >= p.width || Math.abs(p.y - q.y) >= p.height,
+          );
+    }
+    assert.deepEqual(b, saved);
+  });

@@ -1,3 +1,4 @@
+import { OverviewButton } from "./Overview";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Plus, Trash2, SlidersHorizontal, Eye, EyeOff } from "lucide-react";
 import { Floating } from "./Floating";
@@ -16,6 +17,7 @@ import { Color, Pages } from "./MethodUI";
 type Props = { it: Item; save?: (c: Chart) => void };
 export function LifeLines({ it, save }: Props) {
   const original = it.chart!;
+  const [overview, showAll] = useState(false);
   const [preview, set] = useState<Chart>(),
     [chosen, choose] = useState(0),
     [section, go] = useState(0);
@@ -26,7 +28,8 @@ export function LifeLines({ it, save }: Props) {
     );
   const model = preview ?? original,
     page = lifePrint.get(original) ?? Math.min(section, lifeCount(model) - 1),
-    c = lifeView(model, page);
+    total = !!save && overview && lifeCount(model) > 1,
+    c = total ? model : lifeView(model, page);
   const { selection, left, right, top, bottom } = chartLayout(c, it.w, it.h),
     rows = c.data.length - 1;
   const active = selection.indices.includes(chosen)
@@ -50,6 +53,11 @@ export function LifeLines({ it, save }: Props) {
         1,
         Math.min(rows, 1 + Math.floor(((p.x - left) * rows) / (right - left))),
       );
+    if (total) {
+      go(Math.floor((row - 1) / lifePage));
+      showAll(false);
+      return;
+    }
     const near = selection.indices
       .map((k) => ({ k, v: c.data[row][k + 1] }))
       .filter((t) => t.v !== "")
@@ -124,22 +132,26 @@ export function LifeLines({ it, save }: Props) {
             onLostPointerCapture={cancel}
             onPointerCancel={cancel}
           />
-          {c.data.slice(1).map((_, i) => (
-            <button
-              key={i}
-              title={"Ereignis " + (page * lifePage + i + 1) + " bearbeiten"}
-              className="life-event"
-              style={{
-                left: left + (i * (right - left)) / rows,
-                top: bottom + 15,
-                width: (right - left) / rows,
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) =>
-                open({ anchor: e.currentTarget, row: 1 + page * lifePage + i })
-              }
-            />
-          ))}
+          {!total &&
+            c.data.slice(1).map((_, i) => (
+              <button
+                key={i}
+                title={"Ereignis " + (page * lifePage + i + 1) + " bearbeiten"}
+                className="life-event"
+                style={{
+                  left: left + (i * (right - left)) / rows,
+                  top: bottom + 15,
+                  width: (right - left) / rows,
+                }}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) =>
+                  open({
+                    anchor: e.currentTarget,
+                    row: 1 + page * lifePage + i,
+                  })
+                }
+              />
+            ))}
           <div
             className="method-strip life-tools"
             style={{
@@ -164,6 +176,7 @@ export function LifeLines({ it, save }: Props) {
             <button
               title="Ereignis ergänzen"
               onClick={(e) => {
+                showAll(false);
                 const row = model.data.length;
                 patch((t) =>
                   t.data.push(
@@ -182,12 +195,19 @@ export function LifeLines({ it, save }: Props) {
             >
               <SlidersHorizontal /> Linien und Achsen
             </button>
-            <Pages
-              page={page}
-              count={lifeCount(model)}
-              label="Zeitverlauf"
-              change={go}
-            />
+            {lifeCount(model) > 1 && (
+              <OverviewButton active={total} toggle={() => showAll(!total)} />
+            )}
+            {total ? (
+              <span>{rows} Ereignisse · Abschnitt antippen</span>
+            ) : (
+              <Pages
+                page={page}
+                count={lifeCount(model)}
+                label="Zeitverlauf"
+                change={go}
+              />
+            )}
           </div>
           {popup && (
             <Floating

@@ -366,17 +366,38 @@ export function dropCards(
   x: number,
   y: number,
   layout: ReturnType<typeof workshopLayout>,
+  anchor = ids[0],
 ) {
   const zone = layout.zones.find(
     (z) => x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h,
   );
   if (!zone && (b.mode !== "balance" || x > layout.main)) return;
-  for (const c of b.cards) {
-    if (!ids.includes(c.id)) continue;
+  const selected = new Set(ids);
+  const parts = b.cards.filter((c) => selected.has(c.id));
+  const destination = balancePosition(x, layout.center, layout.radius);
+  const from = parts.find((c) => c.id === anchor)?.position;
+  let min = 0,
+    max = 0;
+  if (from != null)
+    for (const card of parts) {
+      const rel = (card.position ?? from) - from;
+      min = Math.min(min, rel);
+      max = Math.max(max, rel);
+    }
+  // Clamp the whole selection together, even when only one card reaches the edge.
+  const target = Math.max(-1 - min, Math.min(1 - max, destination));
+  for (const c of parts) {
     if (b.mode === "balance")
       c.position = zone
         ? null
-        : balancePosition(x, layout.center, layout.radius);
+        : Math.max(
+            -1,
+            Math.min(
+              1,
+              target +
+                (c.position == null || from == null ? 0 : c.position - from),
+            ),
+          );
     else if (zone?.id === tray) delete c.category;
     else c.category = zone?.id;
   }
@@ -525,4 +546,40 @@ export function template(b: Workshop, title: keyof typeof templates): Workshop {
 export function batches(b: Workshop) {
   const size = { columns: 4, rows: 3, grid: 9, placemat: 5 }[b.arrangement];
   return { size, count: Math.max(1, Math.ceil(b.categories.length / size)) };
+}
+
+// A compact projection of the same horizontal coordinates. Place labels in
+// non-intersecting rows. Only the vertical separation varies with density.
+export function positionMap(b: Workshop) {
+  const offset = inclination(b.cards) * 43,
+    base = 445;
+  const columns = new Map<number, number>();
+  const assigned = b.cards.filter((c) => c.position !== null);
+  const width = assigned.length >= 100 ? 54 : 40,
+    span = width + 4;
+  const slots = assigned.map((card) => {
+    const x = 380 + card.position! * 285,
+      col = Math.floor(x / span);
+    const level =
+      1 +
+      Math.max(
+        columns.get(col - 1) ?? 0,
+        columns.get(col) ?? 0,
+        columns.get(col + 1) ?? 0,
+      );
+    columns.set(col, level);
+    return { x, level, card };
+  });
+  const step = Math.min(36, 360 / Math.max(1, ...columns.values()));
+  return {
+    base,
+    offset,
+    points: slots.map(({ card, x, level }) => ({
+      card,
+      x,
+      y: base + (offset * (x - 380)) / 350 - 10 - (level - 0.5) * step,
+      width,
+      height: step * 0.88,
+    })),
+  };
 }

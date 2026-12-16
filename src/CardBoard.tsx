@@ -1,3 +1,4 @@
+import { Overview, OverviewButton } from "./Overview";
 import { printViews } from "./method-print";
 import "./methods.css";
 import {
@@ -39,6 +40,7 @@ function box(b: { x: number; y: number; w: number; h: number }) {
 }
 export function CardBoard({ it, save, printPage }: Props) {
   const original = it.workshop!;
+  const [overview, showAll] = useState(false);
   const printed = printViews.get(original);
   printPage ??= printed?.page;
   const [preview, setPreview] = useState<Workshop>();
@@ -110,6 +112,7 @@ export function CardBoard({ it, save, printPage }: Props) {
   }
   function add(anchor: Anchor) {
     if (!save) return;
+    showAll(false);
     const c = newCard(),
       next = { ...original, cards: [...original.cards, c] };
     save(next);
@@ -193,7 +196,14 @@ export function CardBoard({ it, save, printPage }: Props) {
       ...original,
       cards: original.cards.map((c) => (d.ids.includes(c.id) ? { ...c } : c)),
     };
-    dropCards(next, d.ids, b.mode === "sort" ? v.x : d.mid + dx, v.y, layout);
+    dropCards(
+      next,
+      d.ids,
+      b.mode === "sort" ? v.x : d.mid + dx,
+      v.y,
+      layout,
+      id,
+    );
     if (!finish) {
       setPreview(next);
       return;
@@ -417,6 +427,9 @@ export function CardBoard({ it, save, printPage }: Props) {
           className="method-strip workshop-actions"
           onPointerDown={(e) => e.stopPropagation()}
         >
+          {!overview && (b.cards.length > 1 || part.count > 1) && (
+            <OverviewButton active={false} toggle={() => showAll(true)} />
+          )}
           <button
             title="Mehrere Karten auswählen"
             aria-pressed={multiple}
@@ -471,6 +484,20 @@ export function CardBoard({ it, save, printPage }: Props) {
             </span>
           ))}
         </div>
+      )}
+      {save && overview && (
+        <Overview
+          board={b}
+          detail={() => showAll(false)}
+          edit={(card, at) => {
+            const rect = at.getBoundingClientRect();
+            follow(b, card.id);
+            select([card.id]);
+            multi(false);
+            showAll(false);
+            open({ kind: "card", anchor: { x: rect.left, y: rect.top } });
+          }}
+        />
       )}
       {save && popup && (
         <Floating
