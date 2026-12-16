@@ -1,3 +1,5 @@
+import { CoverSwitch, PartEyes } from "./PartEyes";
+import { closedLines, partKey } from "./cover";
 import { OverviewButton } from "./Overview";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Plus, Trash2, SlidersHorizontal, Eye, EyeOff } from "lucide-react";
@@ -14,8 +16,13 @@ import {
   removeLifeLine,
 } from "./life-lines";
 import { Color, Pages } from "./MethodUI";
-type Props = { it: Item; save?: (c: Chart) => void };
-export function LifeLines({ it, save }: Props) {
+type Props = {
+  shown?: ReadonlySet<string>;
+  reveal?: (id: string) => void;
+  it: Item;
+  save?: (c: Chart) => void;
+};
+export function LifeLines({ it, save, shown, reveal }: Props) {
   const original = it.chart!;
   const [overview, showAll] = useState(false);
   const [preview, set] = useState<Chart>(),
@@ -29,7 +36,12 @@ export function LifeLines({ it, save }: Props) {
   const model = preview ?? original,
     page = lifePrint.get(original) ?? Math.min(section, lifeCount(model) - 1),
     total = !!save && overview && lifeCount(model) > 1,
-    c = total ? model : lifeView(model, page);
+    raw = total ? model : lifeView(model, page);
+  const closed = closedLines(it.id, raw, shown);
+  const included = raw.visibleSeries ?? raw.data[0].slice(1).map((_, i) => i);
+  const c = closed.size
+    ? { ...raw, visibleSeries: included.filter((i) => !closed.has(i)) }
+    : raw;
   const { selection, left, right, top, bottom } = chartLayout(c, it.w, it.h),
     rows = c.data.length - 1;
   const active = selection.indices.includes(chosen)
@@ -115,6 +127,13 @@ export function LifeLines({ it, save }: Props) {
       ref={root}
       onDoubleClick={(e) => e.stopPropagation()}
     >
+      <PartEyes
+        label="Lebenslinie"
+        reveal={reveal}
+        ids={[...closed].map((i) =>
+          partKey(it.id, "life", raw.life!.covers![i]!),
+        )}
+      />
       <ChartArt it={{ ...it, chart: c }} />
       {save && (
         <>
@@ -249,54 +268,79 @@ export function LifeLines({ it, save }: Props) {
                 </>
               ) : (
                 <>
-                  {model.data[0].slice(1).map((name, k) => (
-                    <div key={k}>
-                      <div className="method-strip">
-                        <Color
-                          value={model.colors![k]}
-                          label={"Linienfarbe " + (k + 1)}
-                          change={(v) => patch((t) => (t.colors![k] = v))}
-                        />
+                  {model.data[0].slice(1).map((name, k) =>
+                    closed.has(k) ? null : (
+                      <div key={k}>
+                        <div className="method-strip">
+                          <Color
+                            value={model.colors![k]}
+                            label={"Linienfarbe " + (k + 1)}
+                            change={(v) => patch((t) => (t.colors![k] = v))}
+                          />
+                          <input
+                            value={name}
+                            aria-label={"Linienname " + (k + 1)}
+                            maxLength={180}
+                            onChange={(e) =>
+                              patch((t) => (t.data[0][k + 1] = e.target.value))
+                            }
+                          />
+                          <CoverSwitch
+                            label={"Linie " + (k + 1)}
+                            on={!!model.life?.covers?.[k]}
+                            change={(cover) =>
+                              patch((t) => {
+                                const l = t.life!;
+                                l.covers ??= l.widths.map(() => null);
+                                l.covers[k] = cover
+                                  ? crypto.randomUUID()
+                                  : null;
+                                if (
+                                  cover &&
+                                  t.visibleSeries &&
+                                  !t.visibleSeries.includes(k)
+                                )
+                                  t.visibleSeries.push(k);
+                              })
+                            }
+                          />
+                          <button
+                            title={"Linie " + (k + 1) + " ein- oder ausblenden"}
+                            onClick={() =>
+                              patch((t) => {
+                                t.visibleSeries = included.includes(k)
+                                  ? included.filter((i) => i !== k)
+                                  : [...included, k];
+                              })
+                            }
+                          >
+                            {selection.indices.includes(k) ? (
+                              <Eye />
+                            ) : (
+                              <EyeOff />
+                            )}
+                          </button>
+                          <button
+                            title="Linie löschen"
+                            disabled={model.data[0].length < 3}
+                            onClick={() => patch((t) => removeLifeLine(t, k))}
+                          >
+                            <Trash2 />
+                          </button>
+                        </div>
                         <input
-                          value={name}
-                          aria-label={"Linienname " + (k + 1)}
-                          maxLength={180}
+                          aria-label={"Linienstärke " + (k + 1)}
+                          type="range"
+                          min={1}
+                          max={18}
+                          value={model.life!.widths[k]}
                           onChange={(e) =>
-                            patch((t) => (t.data[0][k + 1] = e.target.value))
+                            patch((t) => (t.life!.widths[k] = +e.target.value))
                           }
                         />
-                        <button
-                          title={"Linie " + (k + 1) + " ein- oder ausblenden"}
-                          onClick={() =>
-                            patch((t) => {
-                              t.visibleSeries = selection.indices.includes(k)
-                                ? selection.indices.filter((i) => i !== k)
-                                : [...selection.indices, k];
-                            })
-                          }
-                        >
-                          {selection.indices.includes(k) ? <Eye /> : <EyeOff />}
-                        </button>
-                        <button
-                          title="Linie löschen"
-                          disabled={model.data[0].length < 3}
-                          onClick={() => patch((t) => removeLifeLine(t, k))}
-                        >
-                          <Trash2 />
-                        </button>
                       </div>
-                      <input
-                        aria-label={"Linienstärke " + (k + 1)}
-                        type="range"
-                        min={1}
-                        max={18}
-                        value={model.life!.widths[k]}
-                        onChange={(e) =>
-                          patch((t) => (t.life!.widths[k] = +e.target.value))
-                        }
-                      />
-                    </div>
-                  ))}
+                    ),
+                  )}
                   <button
                     disabled={model.data[0].length >= 64}
                     onClick={() => {

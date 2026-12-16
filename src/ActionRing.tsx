@@ -44,6 +44,7 @@ type Props = {
   close: () => void;
   special?: Shortcut;
   secondary?: Shortcut;
+  result?: Shortcut;
 };
 type Level = "main" | "color" | "layer" | "size";
 type Entry = Shortcut & {
@@ -78,6 +79,7 @@ export function ActionRing({
   close,
   special,
   secondary,
+  result,
 }: Props) {
   const [level, setLevel] = useState<Level>("main");
   const shell = useRef<HTMLDivElement>(null);
@@ -134,6 +136,11 @@ export function ActionRing({
     });
     if (special || property || secondary)
       entries.push({ slot: 2, ...(special ?? moreAction) });
+    if (result && single?.kind !== "shape" && single?.kind !== "text") {
+      entries.push({ slot: 6, ...result });
+      if (!special && !property && !secondary)
+        entries[entries.length - 1].slot = 2;
+    }
     if (single && (single.kind === "text" || single.kind === "shape")) {
       entries.push({
         slot: 6,

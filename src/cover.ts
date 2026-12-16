@@ -73,6 +73,7 @@ export function coverBatches(items: Item[], uncovered?: ReadonlySet<string>, ste
 }
 
 export function revealIds(items: Item[], id: string, uncovered: readonly string[], step: number) {
+  if(id.startsWith("part:")&&!uncovered.includes(id)&&items.some(it=>shownAt(it,step)&&!concealed(it,new Set(uncovered))&&partKeys(it).includes(id)))return [id];
   return coverBatches(items, new Set(uncovered), step)
     .find(batch => batch.some(it => it.id === id))?.map(it => it.id) ?? [];
 }
@@ -83,4 +84,45 @@ export function canTransformSelection(items: Item[], uncovered?: ReadonlySet<str
   if (!items.length) return false;
   const visible = (it: Item) => shownAt(it, step) && !concealed(it, uncovered);
   return uncovered === undefined ? items.some(visible) : items.every(visible);
+}
+
+// Parts use the existing session history. Scope the key to its owning object,
+// since duplicated boards intentionally retain their internal card IDs.
+export function partKey(owner:string, kind:"card"|"category"|"life", id:string) {
+  return "part:"+JSON.stringify([owner,kind,id]);
+}
+export function partKeys(it:Item){
+  return [
+    ...it.workshop?.categories.flatMap(z=>z.cover?[partKey(it.id,"category",z.id)]:[])??[],
+    ...it.workshop?.cards.flatMap(c=>c.cover?[partKey(it.id,"card",c.id)]:[])??[],
+    ...it.chart?.life?.covers?.flatMap(id=>id?[partKey(it.id,"life",id)]:[])??[]
+  ];
+}
+export function visibleBoard(owner:string,b:NonNullable<Item["workshop"]>,shown?:ReadonlySet<string>){
+  if(!shown)return b;
+  const closed=new Set(b.categories.filter(z=>z.cover&&!shown.has(partKey(owner,"category",z.id))).map(z=>z.id));
+  const categories=b.categories.map(z=>closed.has(z.id)?{id:z.id,name:"",color:"#88968f",cover:true}:z);
+  const cards=b.cards.filter(c=>!(c.category&&closed.has(c.category))&&(!c.cover||shown.has(partKey(owner,"card",c.id))));
+  return {...b,cards,categories};
+}
+export function closedLines(owner:string,c:NonNullable<Item["chart"]>,shown?:ReadonlySet<string>){
+  return new Set(c.life?.covers?.flatMap((key,k)=>key&&shown&&!shown.has(partKey(owner,"life",key))?[k]:[])??[]);
+}
+// Never pass hidden student answers to a comparison, print view or portable export.
+export function projectParts(it: Item, shown:ReadonlySet<string>,owner=it.id){
+  if(it.workshop){
+    const b=visibleBoard(owner,it.workshop,shown);
+    for(const z of b.categories)delete z.cover;
+    for(const card of b.cards)delete card.cover;
+    it.workshop=b;
+  }
+  const c=it.chart;
+  if(c?.life){
+    const closed=closedLines(owner,c,shown);
+    const visible=c.visibleSeries??c.data[0].slice(1).map((_,k)=>k);
+    c.visibleSeries=visible.filter(k=>!closed.has(k));
+    for(const [r,row] of c.data.entries())for(let k=1;k<row.length;k++)
+      if(!c.visibleSeries.includes(k-1))row[k]=r?"":"Gruppe "+k;
+    delete c.life.covers;
+  }
 }

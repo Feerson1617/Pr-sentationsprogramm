@@ -164,6 +164,45 @@ if (mode === "Überblick") {
   doc.version = 3;
 }
 
+if (["Stände", "Vorlagen", "Augen"].includes(mode)) {
+  const b = workshop("balance");
+  b.title = "Den Schulweg neu gestalten?";
+  b.cards = [
+    { ...newCard("Sicherer Schulweg"), position: -0.83 },
+    { ...newCard("Zusätzliche Wege"), color: "#3769ac", position: 0.95 },
+  ];
+  if (mode === "Stände") b.cards[1].cover = true;
+  const board = item("workshop", {
+    workshop: b,
+    x: 25,
+    y: 24,
+    w: 1230,
+    h: 672,
+  });
+  doc.slides[0].items = [board];
+  doc.version = 4;
+  if (mode === "Augen") {
+    const sort = workshop("sort");
+    sort.categories[1].cover = true;
+    sort.categories[1].name = "Nur für Lehrkräfte";
+    sort.cards = [
+      { ...newCard("Nicht verraten"), category: sort.categories[1].id },
+    ];
+    const line = lifeLines();
+    addLifeLine(line);
+    line.data[0][2] = "Geheim";
+    line.life.covers = [null, "zweite"];
+    line.data[1] = ["Start", "0.1", "0.7"];
+    for (const obj of [
+      item("workshop", { workshop: sort }),
+      item("chart", { chart: line }),
+    ]) {
+      const sl = slide();
+      sl.items.push({ ...obj, x: 25, y: 24, w: 1230, h: 672 });
+      doc.slides.push(sl);
+    }
+  }
+}
 doc.slides.push(slide("Ausblick"));
 await writeFile(join(root, "Unterricht.folio"), JSON.stringify(doc));
 let app,
@@ -619,6 +658,175 @@ async function overview() {
   );
 }
 
+async function methodButton(text) {
+  const group = p.locator(".method-koffer");
+  if (!(await group.isVisible()))
+    await title("Seitenleiste einblenden").click();
+  if ((await group.getAttribute("open")) === null)
+    await group.locator("summary").click();
+  await btn(text, group).click();
+}
+async function remember() {
+  await paper().locator(".object-quick").first().click();
+  await title("Zwischenstand festhalten", p.locator(".action-ring")).click();
+  await p.locator(".result-toast").waitFor();
+}
+async function savePdf(name, button, edition) {
+  const dest = join(dir, name + ".pdf");
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
+  }, dest);
+  await button.click();
+  const d = p.getByRole("dialog", { name: "Als PDF exportieren" });
+  if (edition)
+    assert.equal(await d.getByLabel("Fassung").inputValue(), edition);
+  await btn("Exportieren", d).click();
+  let bytes;
+  for (let i = 0; i < 150 && !bytes?.length; i++) {
+    bytes = await readFile(dest).catch(() => null);
+    if (!bytes) await wait(100);
+  }
+  assert.ok(bytes?.length);
+  return execFileSync(process.env.PDFTOTEXT || "pdftotext", [dest, "-"], {
+    encoding: "utf8",
+  }).replace(/\s+/gu, "");
+}
+async function states() {
+  await methodButton("Zwischenstand festhalten");
+  const saved = await read();
+  assert.equal(saved.slides[0].states[0].items[0].workshop.cards.length, 1);
+  if (!cast) {
+    await app.close();
+    await start();
+  }
+  await live();
+  const cards = paper().locator(".work-card");
+  assert.equal(await cards.count(), 1);
+  const tilt = () =>
+    paper()
+      .locator("[data-beam]")
+      .evaluate((x) => +x.getAttribute("y2") - Number(x.getAttribute("y1")));
+  assert.ok((await tilt()) < 0);
+  await shot("Verdeckt");
+  await title("Karte 1 aufdecken").click();
+  assert.ok((await tilt()) > 0);
+  assert.equal(await cards.count(), 2);
+  await shot("Aufgedeckt");
+  await p.keyboard.press("Meta+z");
+  await title("Karte 1 aufdecken").waitFor();
+  assert.equal(await cards.count(), 1);
+  assert.ok((await tilt()) < 0);
+  await p.keyboard.press("Meta+Shift+z");
+  await cards.nth(1).waitFor();
+  await remember();
+  await p.locator(".result-toast").click();
+  const modal = p.locator(".result-modal");
+  await modal.waitFor();
+  await modal.getByLabel("Linker Stand").selectOption({ index: 0 });
+  await modal.getByLabel("Rechter Stand").selectOption({ index: 1 });
+  assert.equal(await modal.locator(".work-card").count(), 3);
+  await title("Umbenennen", modal).first().click();
+  const ask = p.getByRole("dialog", { name: "Zwischenstand benennen" });
+  await ask.locator("input").fill("Vor der Diskussion");
+  await btn("Übernehmen", ask).click();
+  await shot("Vergleich");
+  const text = await savePdf("Ergebnisse", btn("Beide als PDF", modal));
+  assert.ok(text.includes("ZusätzlicheWege"));
+  assert.equal(text.split("SichererSchulweg").length, 3);
+  await title("Als eigene Folie übernehmen", modal).first().click();
+  await modal.waitFor({ state: "hidden" });
+  assert.equal(await cards.count(), 1);
+  await shot("Eigene-Folie");
+  await p.keyboard.press("Meta+z");
+  await cards.nth(1).waitFor();
+  console.log(
+    "PASS Aufdecken, Wippenwechsel, Undo/Redo, zwei Stände, Umbenennen, Übernehmen und Vergleichs-PDF",
+  );
+}
+async function personal() {
+  let templates = p.getByRole("dialog", { name: "Eigene Methoden" });
+  for (const [name, mode] of [
+    ["Schulweg ohne Ergebnisse", "style"],
+    ["Diskussion vorbereitet", "full"],
+  ]) {
+    await methodButton("Als Vorlage speichern");
+    const d = p.getByRole("dialog", { name: "Methodenvorlage speichern" });
+    await d.locator("input").fill(name);
+    await d.locator("select").selectOption(mode);
+    await btn("Speichern", d).click();
+    await templates.waitFor();
+    await title("Schließen", templates).click();
+  }
+  await read();
+  if (!cast) {
+    await app.close();
+    await start();
+  }
+  const popup = p.locator(".method-popup");
+  templates = p.getByRole("dialog", { name: "Eigene Methoden" });
+  await methodButton("Eigene Methoden");
+  await title("Bevorzugte Vorlage", templates).first().click();
+  await shot("Vorlagen");
+  const row = templates
+    .locator(".template-entry")
+    .filter({ hasText: "Schulweg ohne" });
+  await row.locator("summary").click();
+  await btn("Duplizieren", row).click();
+  await templates.locator(".template-entry").nth(2).waitFor();
+  await btn("Neue Folie", row.first()).click();
+  await templates.waitFor({ state: "hidden" });
+  const cards = paper().locator(".work-card");
+  assert.equal(await cards.count(), 0);
+  await btn("Argument", paper()).click();
+  await popup.getByLabel("Kartentext").fill("Eigene Klasse");
+  await btn("Fertig", popup).click();
+  assert.equal((await read()).slides[0].items[0].workshop.cards.length, 2);
+  await live();
+  await title("Werkzeuge einblenden", p.locator(".live-navigation")).click();
+  await methodButton("Eigene Methoden");
+  await btn(
+    "Neue Folie",
+    templates
+      .locator(".template-entry")
+      .filter({ hasText: "Diskussion vorbereitet" }),
+  ).click();
+  await cards.nth(1).waitFor();
+  await shot("Vorlage-Live");
+  console.log(
+    "PASS Eigene Methoden, zwei Varianten, Favorit, Kopie, unabhängige Instanzen, Live",
+  );
+}
+async function eyes() {
+  const cards = paper().locator(".work-card");
+  await cards.nth(1).click();
+  await title("Karte zu Beginn verdecken").click();
+  await btn("Fertig", p.locator(".method-popup")).click();
+  await live();
+  assert.equal(await cards.count(), 1);
+  const next = () =>
+    title("Nächste Folie", p.locator(".live-navigation")).click();
+  await next();
+  assert.equal(await cards.count(), 0);
+  assert.ok(!(await paper().innerText()).includes("Lehrkräfte"));
+  await title("Kategorie 1 aufdecken").click();
+  await cards.first().waitFor();
+  await shot("Kategorie");
+  await next();
+  assert.ok(!(await paper().innerText()).includes("Geheim"));
+  await title("Lebenslinie 1 aufdecken").click();
+  assert.ok((await paper().innerText()).includes("Geheim"));
+  await shot("Linie-aufgedeckt");
+  const nav = p.locator(".live-navigation");
+  if (!(await title("Dateiausgabe", nav).isVisible()))
+    await title("Werkzeuge einblenden", nav).click();
+  await title("Dateiausgabe", nav).click();
+  const text = await savePdf("Schueler", btn("PDF exportieren"), "student");
+  assert.ok(text.includes("SichererSchulweg"));
+  assert.doesNotMatch(text, /Geheim|Zusätzliche|verraten|Lehrkräfte/);
+  console.log(
+    "PASS Karten, Kategorie, Lebenslinie und Schüler-PDF ohne Lösungen",
+  );
+}
 async function pdf() {
   const dest = join(dir, mode + ".pdf");
   const nav = p.locator(".live-navigation");
@@ -682,6 +890,9 @@ try {
     cast = true;
   }
   await {
+    Stände: states,
+    Vorlagen: personal,
+    Augen: eyes,
     Überblick: overview,
     Lebendig: living,
     Linien: lines,

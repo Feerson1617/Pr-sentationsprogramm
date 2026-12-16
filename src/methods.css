@@ -556,3 +556,113 @@
 .card-board:has(.workshop-actions button:nth-child(5)) .workshop-title {
   right: 53%;
 }
+.part-eyes {
+  position: absolute;
+  z-index: 4;
+  bottom: 10px;
+  right: 20px;
+  max-width: 45%;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+  touch-action: pan-x;
+}
+.part-eyes button,
+.card-board .part-eyes button {
+  background: #e2f2e7;
+  border: 2px solid #31765a;
+  color: #214b38;
+  border-radius: 26px;
+  min-width: 56px;
+  min-height: 54px;
+  font-size: 16px;
+  flex-shrink: 0;
+  touch-action: pan-x;
+}
+.part-eyes svg {
+  width: 26px;
+  height: 26px;
+}
+.work-card .part-mark,
+.sort-zone .part-mark {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  background: #fff;
+  color: #16543d;
+  border-radius: 6px;
+  width: 20px;
+  height: 20px;
+}
+dialog.result-modal.wide {
+  width: 96vw;
+  max-width: 96vw;
+}
+.result-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.result-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 54px;
+  margin-block: 5px;
+}
+.result-actions select,
+.result-actions span {
+  flex: 1;
+  min-width: 0;
+}
+.result-actions button,
+.result-actions select,
+.method-choices .result-control {
+  min-height: 42px;
+}
+.result-surface {
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #b4c8bc;
+}
+.result-surface .slide-surface {
+  transform-origin: 0 0;
+  transform: scale(var(--fit));
+}
+.result-modal .method-pages {
+  justify-content: center;
+  margin-top: 8px;
+}
+.result-toast {
+  position: fixed;
+  bottom: 14%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 140;
+  background: #164734;
+  color: white;
+  border-radius: 12px;
+  padding: 12px 20px;
+  box-shadow: 0 4px 20px #0002;
+}
+.method-choices .result-control {
+  color: var(--accent);
+  line-height: 1.15;
+  background: var(--soft);
+  border-radius: 7px;
+}
+.template-insert {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.template-entry strong {
+  overflow-wrap: anywhere;
+}
+.template-insert button {
+  min-height: 40px;
+}

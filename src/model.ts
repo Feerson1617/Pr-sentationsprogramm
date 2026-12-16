@@ -90,7 +90,9 @@ export interface Item {
   connection?: Connector;
   targetIds?: [string, string];
 }
+export type ResultSlide = Omit<Slide, 'states'>;
 export interface Slide {
+  states?: ResultSlide[];
   id: string;
   name: string;
   bg: string;
@@ -101,8 +103,8 @@ export interface Slide {
 }
 export interface Doc {
   design?: import("./design").Design;
-  template?: { category: string };
-  version: 1 | 2 | 3;
+  template?: { category: string; method?: 'style'|'full' };
+  version: 1 | 2 | 3 | 4;
   id: string;
   name: string;
   width: number;
@@ -111,7 +113,10 @@ export interface Doc {
   media: Record<string, string>;
 }
 // Do not label new method data as a revision that older readers understand.
-export function documentVersion(doc:Doc):2|3 {
+export function documentVersion(doc:Doc):2|3|4 {
+  if(doc.version===4 || doc.template?.method || doc.slides.some(sl=>sl.states?.length || sl.items.some(it=>
+    it.chart?.life?.covers || it.workshop && (it.workshop.preset || it.workshop.cards.some(c=>c.cover) || it.workshop.categories.some(g=>g.cover))
+  )))return 4;
   return doc.version===3 || doc.slides.some(sl=>sl.items.some(it=>
     !!it.table?.ratings||!!it.chart?.life||!!it.workshop||!!it.living||it.connection?.ends.some(e=>!!e.mark)||it.connection?.route==="curve"||!!it.connection?.effect
   )) ? 3 : 2;
@@ -231,6 +236,7 @@ export function documentIds(doc: Doc) {
   const used = new Set([doc.id, ...Object.keys(doc.media)]);
   for (const sl of doc.slides) {
     used.add(sl.id);
+    for (const result of sl.states??[])used.add(result.id);
     for (const obj of sl.items) {
       used.add(obj.id);
       if (obj.group) used.add(obj.group);

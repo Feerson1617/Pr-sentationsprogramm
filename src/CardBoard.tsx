@@ -1,3 +1,6 @@
+import { EyeOff } from "lucide-react";
+import { PartEyes } from "./PartEyes";
+import { visibleBoard, partKey } from "./cover";
 import { Overview, OverviewButton } from "./Overview";
 import { printViews } from "./method-print";
 import "./methods.css";
@@ -25,7 +28,13 @@ import {
   type Placement,
 } from "./workshop";
 
-type Props = { it: Item; save?: (b: Workshop) => void; printPage?: number };
+type Props = {
+  shown?: ReadonlySet<string>;
+  reveal?: (id: string) => void;
+  it: Item;
+  save?: (b: Workshop) => void;
+  printPage?: number;
+};
 type Drag = {
   pointer: number;
   start: DOMPoint;
@@ -38,13 +47,31 @@ type Drag = {
 function box(b: { x: number; y: number; w: number; h: number }) {
   return { left: b.x, top: b.y, width: b.w, height: b.h };
 }
-export function CardBoard({ it, save, printPage }: Props) {
+export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
   const original = it.workshop!;
   const [overview, showAll] = useState(false);
   const printed = printViews.get(original);
   printPage ??= printed?.page;
   const [preview, setPreview] = useState<Workshop>();
   const b = preview ?? original;
+  const view = useMemo(() => visibleBoard(it.id, b, shown), [it.id, b, shown]);
+  const closed = new Set(
+    view.categories
+      .filter(
+        (z) => z.cover && shown && !shown.has(partKey(it.id, "category", z.id)),
+      )
+      .map((z) => z.id),
+  );
+  const masked = shown
+    ? b.cards
+        .filter(
+          (c) =>
+            c.cover &&
+            !shown.has(partKey(it.id, "card", c.id)) &&
+            (!c.category || !closed.has(c.category)),
+        )
+        .map((c) => partKey(it.id, "card", c.id))
+    : [];
   const [indices, pageTo] = useState<Record<string, number>>({});
   const [selection, select] = useState<string[]>([]),
     [multiple, multi] = useState(false);
@@ -74,11 +101,11 @@ export function CardBoard({ it, save, printPage }: Props) {
     };
   }, []);
   const layout = useMemo(
-    () => workshopLayout(b, w, h, batch),
-    [b, w, h, batch, fontRevision],
+    () => workshopLayout(view, w, h, batch),
+    [view, w, h, batch, fontRevision],
   );
   const { beam, main, center, pageCount, places, zones } = layout;
-  const active = b.cards.filter((c) => selection.includes(c.id)),
+  const active = view.cards.filter((c) => selection.includes(c.id)),
     lead = active[0];
   function page(zone: string) {
     const tracking = preview
@@ -105,15 +132,18 @@ export function CardBoard({ it, save, printPage }: Props) {
         )
       : batch;
     go(target);
-    const p = workshopLayout(next, w, h, target).places.find(
-      (v) => v.card.id === id,
-    );
+    const p = workshopLayout(
+      visibleBoard(it.id, next, shown),
+      w,
+      h,
+      target,
+    ).places.find((v) => v.card.id === id);
     if (p) pageTo((old) => ({ ...old, [p.zone]: p.page }));
   }
   function add(anchor: Anchor) {
     if (!save) return;
     showAll(false);
-    const c = newCard(),
+    const c = { ...newCard(), ...original.preset },
       next = { ...original, cards: [...original.cards, c] };
     save(next);
     select([c.id]);
@@ -198,10 +228,12 @@ export function CardBoard({ it, save, printPage }: Props) {
     };
     dropCards(
       next,
-      d.ids,
+      d.ids.filter((id) => view.cards.some((c) => c.id === id)),
       b.mode === "sort" ? v.x : d.mid + dx,
       v.y,
-      layout,
+      closed.size
+        ? { ...layout, zones: zones.filter((z) => !closed.has(z.id)) }
+        : layout,
       id,
     );
     if (!finish) {
@@ -256,7 +288,7 @@ export function CardBoard({ it, save, printPage }: Props) {
     );
   }
   const balance = b.mode === "balance";
-  const count = b.cards.filter((c) => c.position !== null).length;
+  const count = view.cards.filter((c) => c.position !== null).length;
   return (
     <div
       className="card-board"
@@ -370,6 +402,16 @@ export function CardBoard({ it, save, printPage }: Props) {
             background: z.color + "0d",
           }}
         >
+          {!shown && save && b.categories.find((g) => g.id === z.id)?.cover && (
+            <EyeOff className="part-mark" />
+          )}
+          {closed.has(z.id) && (
+            <PartEyes
+              label="Kategorie"
+              ids={[partKey(it.id, "category", z.id)]}
+              reveal={reveal}
+            />
+          )}
           <div className="zone-head">
             <strong
               title={z.name}
@@ -377,7 +419,7 @@ export function CardBoard({ it, save, printPage }: Props) {
                 if (!balance && save) e.stopPropagation();
               }}
               onClick={(e) => {
-                if (!balance && save && z.id !== "tray")
+                if (!balance && save && !closed.size && z.id !== "tray")
                   open({
                     kind: "sort",
                     anchor: { x: e.clientX, y: e.clientY },
@@ -417,6 +459,7 @@ export function CardBoard({ it, save, printPage }: Props) {
                   "linear-gradient(" + c.color + "12," + c.color + "12),white",
               }}
             >
+              {!shown && save && c.cover && <EyeOff className="part-mark" />}
               {p.lines.join("\n") ||
                 (save ? (balance ? "Argument" : "Aussage") : "")}
             </div>
@@ -427,7 +470,7 @@ export function CardBoard({ it, save, printPage }: Props) {
           className="method-strip workshop-actions"
           onPointerDown={(e) => e.stopPropagation()}
         >
-          {!overview && (b.cards.length > 1 || part.count > 1) && (
+          {!overview && (view.cards.length > 1 || part.count > 1) && (
             <OverviewButton active={false} toggle={() => showAll(true)} />
           )}
           <button
@@ -458,7 +501,7 @@ export function CardBoard({ it, save, printPage }: Props) {
               ))}
             </span>
           </button>
-          {!balance && (
+          {!balance && !closed.size && (
             <button
               title="Sortierboard einrichten"
               onClick={(e) => open({ kind: "sort", anchor: e.currentTarget })}
@@ -485,9 +528,13 @@ export function CardBoard({ it, save, printPage }: Props) {
           ))}
         </div>
       )}
+      {!overview && <PartEyes label="Karte" ids={masked} reveal={reveal} />}
       {save && overview && (
         <Overview
-          board={b}
+          board={{
+            ...view,
+            categories: view.categories.filter((z) => !closed.has(z.id)),
+          }}
           detail={() => showAll(false)}
           edit={(card, at) => {
             const rect = at.getBoundingClientRect();
@@ -506,7 +553,7 @@ export function CardBoard({ it, save, printPage }: Props) {
           className="method-popup"
           label="Karten bearbeiten"
         >
-          {popup.kind === "sort" && (
+          {popup.kind === "sort" && !closed.size && (
             <SortTools
               b={b}
               save={(next) => {
@@ -523,7 +570,7 @@ export function CardBoard({ it, save, printPage }: Props) {
                 const next = {
                   ...b,
                   cards: b.cards.map((c) =>
-                    selection.includes(c.id)
+                    active.some((a) => a.id === c.id)
                       ? { ...c, category: e.target.value || undefined }
                       : c,
                   ),
@@ -533,11 +580,13 @@ export function CardBoard({ it, save, printPage }: Props) {
               }}
             >
               <option value="">Ablage</option>
-              {b.categories.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name}
-                </option>
-              ))}
+              {b.categories
+                .filter((z) => !closed.has(z.id))
+                .map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name}
+                  </option>
+                ))}
             </select>
           )}
           {popup.kind === "key" && (
@@ -555,7 +604,7 @@ export function CardBoard({ it, save, printPage }: Props) {
                 const next = {
                   ...b,
                   cards: b.cards.map((c) =>
-                    selection.includes(c.id)
+                    active.some((a) => a.id === c.id)
                       ? {
                           ...c,
                           ...patch,
@@ -570,7 +619,9 @@ export function CardBoard({ it, save, printPage }: Props) {
               remove={() => {
                 save({
                   ...b,
-                  cards: b.cards.filter((c) => !selection.includes(c.id)),
+                  cards: b.cards.filter(
+                    (c) => !active.some((a) => a.id === c.id),
+                  ),
                 });
                 close();
                 select([]);

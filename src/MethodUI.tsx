@@ -1,3 +1,4 @@
+import { CoverSwitch } from "./PartEyes";
 import { useRef } from "react";
 import { Plus, Trash2, ArrowLeft, ArrowRight } from "lucide-react";
 import { labelRef } from "./keyboard-format";
@@ -68,6 +69,13 @@ export function Legend({
                 value={e.name}
                 onChange={(ev) => patch(e.id, { name: ev.target.value })}
               />
+              {add === "Kategorie" && (
+                <CoverSwitch
+                  label={"Kategorie " + (i + 1)}
+                  on={!!e.cover}
+                  change={(cover) => patch(e.id, { cover })}
+                />
+              )}
               <button
                 title={add + " löschen"}
                 disabled={entries.length <= min}
@@ -202,6 +210,11 @@ export function CardTools({
         set={(color) => change({ color })}
       />
       <div className="method-strip">
+        <CoverSwitch
+          label="Karte"
+          on={!!card.cover}
+          change={(cover) => change({ cover })}
+        />
         <button onClick={duplicate}>Duplizieren</button>
         <button onClick={remove}>Löschen</button>
         <select

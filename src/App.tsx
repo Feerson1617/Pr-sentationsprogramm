@@ -1,3 +1,7 @@
+import { Results } from "./ResultComparison";
+import {visibleResult,methodTemplate,applyMethod,resultDocument} from "./results";
+import {partKeys} from "./cover";
+import {BookmarkPlus} from "lucide-react";
 import { seriesLabels } from "./chart";
 import {BoardKeyboard} from "./BoardKeyboard";
 import {SlidersHorizontal} from "lucide-react";
@@ -283,7 +287,14 @@ export function App({ initial }: { initial: Workspace }) {
     ),
     [generation, setGeneration] = useState<Record<string, number>>({}),
     [maxApp, setMaxApp] = useState("");
-  const [templates, setTemplates] = useState(false);
+  const [templates, setTemplates] = useState<boolean|"methods">(false);
+  const [results,compareResults]=useState(false),[savedResult,showSaved]=useState("");
+  useEffect(()=>{
+    if(!savedResult)return;
+    const timer=setTimeout(()=>showSaved(""),2700);
+    return ()=>clearTimeout(timer);
+  },[savedResult]);
+  useEffect(()=>{compareResults(false);showSaved("");},[s.id,doc.id,!!live]);
   const [library, setLibrary] = useState(false),
     [tools, setTools] = useState(false),
     [nav, setNav] = useState(true),
@@ -1034,7 +1045,8 @@ export function App({ initial }: { initial: Workspace }) {
             optional: true,
             initial,
           },
-          {name:"edition",label:"Fassung",initial:d.slides.some(sl=>sl.items.some(it=>it.cover||it.hidden))?"student":"full",options:[
+          {name:"edition",label:"Fassung",initial:d.slides.some(sl=>sl.items.some(it=>it.cover||it.hidden||partKeys(it).length))?"student":"full",options:[
+            ...(liveMode&&d===doc?[{value:"visible",label:"Sichtbarer Stand der aktuellen Folie"}]:[]),
             {value:"full",label:"Vollständig / Lösungsfassung"},
             {value:"student",label:"Schülerfassung (verdeckte Lösungen auslassen)"},
           ]},
@@ -1059,6 +1071,11 @@ export function App({ initial }: { initial: Workspace }) {
         return;
       }
       const handout=r.layout==="2"?2:r.layout==="4"?4:1;
+      if(r.edition==="visible"){
+        const state=visibleResult(doc,s,[],new Set(st.uncovered),step);
+        d=await sealExportImages(studentPDF(resultDocument(doc,[state])));
+        pages=[0];
+      }
       if(r.edition==="student")d=await sealExportImages(studentPDF(d));
       await prepareCardFonts(d.slides.flatMap(sl => sl.items.flatMap(it => it.workshop ? [it.workshop] : [])));
       ({doc:d,pages}=methodPages(d,pages));
@@ -1196,7 +1213,6 @@ export function App({ initial }: { initial: Workspace }) {
       return;
     }
     if (!it || it.locked) return;
-    const html = it.html ?? "";
     const tag = (
       {
         bold: "b",
@@ -1208,11 +1224,18 @@ export function App({ initial }: { initial: Workspace }) {
     if (!tag) return;
     const open = "<" + tag + ">",
       close = "</" + tag + ">";
-    let next =
-      html.startsWith(open) && html.endsWith(close)
+    const remove=st.stack.filter(o=>selected.includes(o.id)).every(o=>
+      o.html?.startsWith(open)&&o.html.endsWith(close));
+    st.editElements(items=>items.forEach(o=>{
+      if(!selected.includes(o.id)||o.locked||!(o.kind==="text"||o.kind==="shape"))return;
+      const html=o.html??"";
+      const applied=html.startsWith(open) && html.endsWith(close);
+      if(!remove&&applied)return;
+      const next = remove
         ? html.slice(open.length, -close.length)
         : open + (tag === "ul" ? "<li>" + html + "</li>" : html) + close;
-    st.patch({ html: cleanHTML(next) });
+    o.html=cleanHTML(next);
+    }));
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -2218,6 +2241,42 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([obj.id]);
     }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
   }
+  function currentResult(ids:string[]=[]){
+    return visibleResult(doc,s,ids,new Set(liveMode?st.uncovered:[]),liveMode?step:undefined);
+  }
+  function remember(ids:string[]){
+    const frozen=currentResult(ids);
+    setContext(null);
+    if(ids.length&&!frozen.items.length){report("Die Auswahl enthält keine sichtbaren Ergebnisse.");return;}
+    st.editSlide(sl=>{sl.states=[...sl.states??[],frozen]});
+    showSaved(frozen.name);setMenu("");if(liveMode)setTools(false);
+  }
+  function compare(){
+    setContext(null);setMenu("");showSaved("");compareResults(true);
+  }
+  async function saveMethod(ids:string[]){
+    setContext(null);
+    const answer=await ask("Methodenvorlage speichern","Speichern",[
+      {name:"name",label:"Vorlagenname",initial:it?.workshop?.title||s.name},
+      {name:"mode",label:"Umfang",initial:"style",options:[
+        {value:"style",label:"Gestaltung und Struktur"},
+        {value:"full",label:"Vollständig mit Inhalten"}
+      ]}
+    ],(ids.length?"Ausgewählter Methodenbereich":"Methoden dieser Folie")+" · Die Struktur behält Leitfragen, Achsen, Ereignisse, Kategorien, Matrixüberschriften und Legenden. Nur die vollständige Vorlage übernimmt auch Materialien, Antworten und verdeckte Lösungen.");
+    if(!answer)return;
+    try{
+      const saved=methodTemplate(doc,s,ids,answer.name,answer.mode==="full"?"full":"style");
+      st.update(w=>({...w,entries:[...w.entries,{doc:saved,touched:Date.now(),folder:"",favorite:false}]}));
+      setTemplates("methods");
+    }catch(error){report(error)}
+  }
+  function useMethod(snapshot:Doc,onSlide=false){
+    try{
+      st.change(d=>applyMethod(d,snapshot,index,onSlide),undefined,!onSlide);
+      if(!onSlide)navigate(index+1);
+      st.clear();setTemplates(false);setLibrary(false);compareResults(false);if(liveMode)setTools(false);
+    }catch(error){reportImport(error,"Die Vorlage konnte nicht eingefügt werden.")}
+  }
   function insertMethod(method:Method,newSlide:boolean){
     try{
       const objects=method.create(doc);
@@ -2512,6 +2571,12 @@ export function App({ initial }: { initial: Workspace }) {
         </button>
         <button type="button" title={method.name+" auf neuer Folie einfügen"} aria-label={method.name+" auf neuer Folie einfügen"} onClick={()=>insertMethod(method,true)}><FilePlus2/></button>
       </div>)}
+      {!pilotMode()&&<>
+        <button className="result-control" onClick={()=>setTemplates("methods")}>Eigene Methoden</button>
+        <button className="result-control" onClick={()=>remember([])}>Zwischenstand festhalten</button>
+        {!!s.states?.length&&<button className="result-control" onClick={compare}>Stände vergleichen</button>}
+        <button className="result-control" onClick={()=>void saveMethod([])}>Als Vorlage speichern</button>
+      </>}
     </div>
   </details>);
   const toolBar=(
@@ -3143,6 +3208,8 @@ export function App({ initial }: { initial: Workspace }) {
             selection={ringSelection} resizeText={size=>st.patch({size})} action={contextAction} close={closeObjectContext}
             patch={patch=>{st.patch(patch);if(patch.cover&&liveMode)st.clear();closeObjectContext();}}
             more={()=>setContext(c=>c&&{...c,quick:false})} special={shortcut(it)}
+            result={!pilotMode()&&ringSelection.some(o=>o.workshop||o.chart?.life||o.table?.ratings||o.valueSquare||o.valueSource||o.living)?
+              {icon:BookmarkPlus,label:"Stand",title:"Zwischenstand festhalten",run:()=>remember(selected)}:undefined}
             secondary={selected.length===1 && it.kind==="app" ?
               {icon:Play,label:"Neustart",title:"Neu starten · Freigaben widerrufen",run:()=>{setGeneration(g=>({...g,[it.id]:(g[it.id]??0)+1}));closeObjectContext();}} :
               selected.length===1 && it.chart && liveMode && rawTarget(it) ?
@@ -3213,6 +3280,11 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{st.patch({temporary:!it.temporary});setContext(null);}}>{it.temporary?"Dauerhaft übernehmen":"Nur diese Stunde"}</button>
                       <button onClick={()=>{st.patch({global:!it.global});setContext(null);}}>{it.global?"Nur auf der Ursprungsfolie":"Auf allen Folien"}</button>
                     </details>}
+                    {!pilotMode()&&<>
+                      <button onClick={()=>remember(selected)}>Zwischenstand festhalten</button>
+                      {!!s.states?.length&&<button onClick={compare}>Stände vergleichen</button>}
+                      <button onClick={()=>void saveMethod(selected)}>Als Methodenvorlage speichern</button>
+                    </>}
                     {selected.length>0&&selected.every(id=>s.items.some(o=>o.id===id&&!o.global&&!o.living&&o.workshop?.mode!=="living"))&&<>
                       <button onClick={()=>takeMaterials()}>In lebendige Methode umwandeln</button>
                       {s.items.filter(o=>o.workshop?.mode==="living"&&!o.locked&&!o.hidden&&(!liveMode||(!concealed(o,new Set(st.uncovered))&&shownAt(o,step)))).map((o,i)=><button key={o.id} onClick={()=>takeMaterials(o.id)}>Zur lebendigen Methode hinzufügen · {i+1} {o.workshop!.title}</button>)}
@@ -3628,8 +3700,13 @@ export function App({ initial }: { initial: Workspace }) {
             error={report}
           />
         )}
-        {templates && !liveMode && (
+        {savedResult&&!!s.states?.length&&<button className="result-toast" onClick={compare}>{savedResult} gesichert · Vergleichen</button>}
+        {results&&!!s.states?.length&&<Results doc={doc} current={{...currentResult(),name:"Aktuell"}} states={s.states}
+          ask={ask} close={()=>compareResults(false)} change={states=>st.editSlide(sl=>{sl.states=states})}
+          insert={useMethod} pdf={d=>void exportPDF(d)}/>}
+        {templates && (!liveMode||templates==="methods") && (
           <Templates
+            methodsOnly={templates==="methods"} selection={selected}
             w={w}
             source={doc}
             slideId={s.id}
@@ -3637,7 +3714,8 @@ export function App({ initial }: { initial: Workspace }) {
             update={st.update}
             report={report}
             close={() => setTemplates(false)}
-            insert={(snapshot) => {
+            insert={(snapshot,onSlide) => {
+              if(snapshot.template?.method){useMethod(snapshot,onSlide);return;}
               pasteSlides(snapshot, index + 1);
               setTemplates(false);
               setLibrary(false);

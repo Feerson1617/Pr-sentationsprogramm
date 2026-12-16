@@ -2,6 +2,7 @@ import { validLabelFields, type LabelStyle } from "./label-style";
 import { fonts } from "./fonts";
 
 export type Card = {
+  cover?: boolean;
   id: string;
   text: string;
   color: string;
@@ -11,6 +12,7 @@ export type Card = {
   category?: string;
 };
 export type KeyEntry = {
+  cover?: boolean;
   id: string;
   name: string;
   color: string;
@@ -22,6 +24,7 @@ export type Workshop = {
   title: string;
   sides: [string, string];
   cards: Card[];
+  preset?: Pick<Card, "color" | "style">;
   legend: KeyEntry[];
   categories: KeyEntry[];
   arrangement: "columns" | "rows" | "grid" | "placemat";
@@ -69,7 +72,14 @@ const hex = (c: unknown) => typeof c === "string" && /^#[a-f0-9]{6}$/i.test(c);
 const label = (s: unknown, n = 180) => typeof s === "string" && s.length <= n;
 const unique = (parts: KeyEntry[] | Card[]) =>
   Array.isArray(parts) &&
-  parts.every((p) => p && label(p.id, 100) && p.id && hex(p.color)) &&
+  parts.every(
+    (p) =>
+      p &&
+      label(p.id, 100) &&
+      p.id &&
+      hex(p.color) &&
+      (p.cover === undefined || typeof p.cover === "boolean"),
+  ) &&
   new Set(parts.map((p) => p.id)).size === parts.length;
 export function validLegend(parts: KeyEntry[]) {
   return unique(parts) && parts.every((e) => label(e.name));
@@ -94,6 +104,17 @@ export function validWorkshop(b: Workshop | undefined) {
       ? !b.categories.length ||
         (b.arrangement === "placemat" && b.categories.length !== 5)
       : b.categories.length > 0
+  )
+    return false;
+  if (
+    b.preset !== undefined &&
+    (!b.preset ||
+      !hex(b.preset.color) ||
+      !validWorkshop({
+        ...b,
+        preset: undefined,
+        cards: [{ ...newCard(), style: b.preset.style }],
+      }))
   )
     return false;
   const ids = new Set(b.categories.map((z) => z.id));

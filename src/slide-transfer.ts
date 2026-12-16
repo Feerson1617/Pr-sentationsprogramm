@@ -28,7 +28,7 @@ export function captureSlides(doc: Doc, ids: string[]): Doc {
         owned.add(it.id);
       }
   }
-  for (const sl of result.slides) {
+  for (const sl of result.slides.flatMap(s=>[s,...s.states??[]])) {
     for (const key of [
       sl.bgAsset,
       ...sl.items.flatMap((it) => [it.asset, it.pdfAsset]),
@@ -83,6 +83,21 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
   const existing = new Set(target.slides.map((sl) => sl.id));
   for (const sl of copies) {
     sl.id = slideIds.get(sl.id)!;
+    // A frozen slide owns an independent local namespace. Apply exactly the
+    // same geometry, connector and resource remapping as to the working copy.
+    if(sl.states) sl.states=sl.states.map(state=>{
+      const isolated:Doc={...target,template:undefined,slides:[],media:{}};
+      const source:Doc={...snapshot,template:undefined,slides:[state],media:{}};
+      if(state.bgAsset)state.bgAsset=media.get(state.bgAsset);
+      for(const obj of state.items){
+        if(obj.asset)obj.asset=media.get(obj.asset);
+        if(obj.pdfAsset)obj.pdfAsset=media.get(obj.pdfAsset);
+      }
+      for(const key of [state.bgAsset,...state.items.flatMap(o=>[o.asset,o.pdfAsset])])
+        if(key)source.media[key]=target.media[key];
+      insertSlides(isolated,source,0);
+      return isolated.slides[0];
+    });
     if (sl.bgAsset) sl.bgAsset = media.get(sl.bgAsset);
     sl.order = sl.order?.flatMap((id) => items.get(id) ?? []);
     sl.items = sl.items.filter((it) => !reuse(it));

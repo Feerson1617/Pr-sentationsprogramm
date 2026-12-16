@@ -18,7 +18,7 @@ export interface Binding {
 }
 import {validLife} from "./life-lines";
 export interface Chart {
-  life?:{ticks:string[];widths:number[]};
+  life?:{ticks:string[];widths:number[];covers?:(string|null)[]};
   type: ChartType;
   data: string[][];
   source?: Binding;

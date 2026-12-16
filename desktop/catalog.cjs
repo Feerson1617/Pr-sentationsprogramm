@@ -13,10 +13,10 @@ function summary(f, preview) {
       deferred: {
         key: f.key,
         count: doc.slides.length,
-        applications: doc.slides.flatMap((s) =>
+        applications: doc.slides.flatMap(sl=>[sl,...(Array.isArray(sl.states)?sl.states:[])]).flatMap((s) =>
           s.items.flatMap((it) => (it.app ? [it.app.id] : [])),
         ),
-        revisions: doc.slides.flatMap((s) =>
+        revisions: doc.slides.flatMap(sl=>[sl,...(Array.isArray(sl.states)?sl.states:[])]).flatMap((s) =>
           s.items.flatMap((it) => (it.app ? [it.app.rev] : [])),
         ),
         preview,

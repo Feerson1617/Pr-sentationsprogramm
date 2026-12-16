@@ -33,6 +33,16 @@ export function validLife(c: Chart) {
     Array.isArray(l.ticks) &&
     l.ticks.length === 5 &&
     l.ticks.every((t) => typeof t === "string" && t.length <= 100) &&
+    (l.covers === undefined ||
+      (Array.isArray(l.covers) &&
+        l.covers.length === c.data[0].length - 1 &&
+        l.covers.every(
+          (v) =>
+            v === null ||
+            (typeof v === "string" && v.length > 0 && v.length <= 100),
+        ) &&
+        new Set(l.covers.filter(Boolean)).size ===
+          l.covers.filter(Boolean).length)) &&
     Array.isArray(l.widths) &&
     l.widths.length === c.data[0].length - 1 &&
     l.widths.every((n) => Number.isFinite(n) && n >= 1 && n <= 18) &&
@@ -54,6 +64,7 @@ export function addLifeLine(c: Chart) {
   const i = c.data[0].length - 1;
   if (i >= 63) return;
   c.data.forEach((row, r) => row.push(r ? "" : "Gruppe " + (i + 1)));
+  c.life!.covers?.push(null);
   c.life!.widths.push(5);
   c.colors!.push(cardColors[i % cardColors.length]);
   c.visibleSeries?.push(i);
@@ -61,6 +72,7 @@ export function addLifeLine(c: Chart) {
 export function removeLifeLine(c: Chart, i: number) {
   if (c.data[0].length <= 2) return;
   c.data.forEach((row) => row.splice(i + 1, 1));
+  c.life!.covers?.splice(i, 1);
   c.life!.widths.splice(i, 1);
   c.colors!.splice(i, 1);
   c.visibleSeries = c.visibleSeries

@@ -1130,13 +1130,13 @@ export function SlideSurface({
                 ) : it.workshop&&["key","living"].includes(it.workshop.mode)?(
                   <Dock it={it} whole={!!edit?.selected.includes(it.id)&&edit.selected.length>1} act={edit?.livingAction} save={edit&&!boardInput&&!it.locked&&visible(it)?workshop=>edit.transform(new Map([[it.id,{workshop}]])):undefined}/>
                 ) : it.workshop ? (
-                  <CardBoard key={doc.id+":"+slide.id+":"+it.id} it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?workshop=>edit.transform(new Map([[it.id,{workshop}]])):undefined}/>
+                  <CardBoard shown={revealed} reveal={boardInput?undefined:uncover} key={doc.id+":"+slide.id+":"+it.id} it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?workshop=>edit.transform(new Map([[it.id,{workshop}]])):undefined}/>
                 ) : it.kind==="valueSquare"&&it.valueSquare?(
                   <ValueSquareWidget requested={axisRequest?.board===it.id?axisRequest:undefined} key={doc.id+":"+slide.id+":"+applications?.session+":"+it.id} it={it} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ):it.kind==="valueLegend"?(
                   <ValueLegendWidget requestAxis={it.valueSource && items.some(obj=>obj.id===it.valueSource&&visible(obj)) ? requestAxis : undefined} key={doc.id+":"+slide.id+":"+it.id} it={it} board={valueSource(doc,it)} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ) : it.chart?.life?(
-                  <LifeLines it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?chart=>edit.transform(new Map([[it.id,{chart}]])):undefined}/>
+                  <LifeLines shown={revealed} reveal={boardInput?undefined:uncover} it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?chart=>edit.transform(new Map([[it.id,{chart}]])):undefined}/>
                 ) : it.kind === "chart" ? (
                   <ChartArt it={it} palette={doc.design?.palette} />
                 ) : it.kind === "table" ? (

@@ -494,6 +494,13 @@ export function Inspector({
                 </label>
               </fieldset>
             )}
+            {count>1&&coverSelection.every(o=>o.kind==="text"||o.kind==="shape")&&
+              <fieldset disabled={coverSelection.some(o=>o.locked)} className="kind-properties">
+                {coverSelection.every(o=>o.kind==="shape"&&!isLine(o))&&<label className="field">Füllfarbe
+                  <input type="color" list="folio-palette" value={it.fill.startsWith("#")?it.fill:"#ffffff"} onChange={e=>patch({fill:e.target.value})}/>
+                </label>}
+                {textStyle}
+              </fieldset>}
             {count === 1 && it.kind !== "image" && (
               <section className="kind-properties">
                 <fieldset disabled={it.locked}>

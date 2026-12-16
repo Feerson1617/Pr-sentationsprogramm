@@ -218,7 +218,8 @@ export function useStudio(initial: Workspace) {
     const d = {
       ...current,
       media: { ...current.media },
-      slides: clone(current.slides),
+      // Frozen slides are immutable. Reuse their media and elements across undo steps.
+      slides: current.slides.map(({states,...sl})=>states?{...clone(sl),states:[...states]}:clone(sl)),
     };
     fn(d);
     d.version=documentVersion(d);
@@ -647,6 +648,7 @@ export function useStudio(initial: Workspace) {
           ...clone(s),
           id: reserveId(used),
           name: s.name + " – Kopie",
+          states:s.states?.map(state=>({...clone(state),id:reserveId(used)})),
           items: copyItems(s.items, 0, used),
         }
       : slide();

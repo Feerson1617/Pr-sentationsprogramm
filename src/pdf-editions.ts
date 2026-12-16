@@ -1,9 +1,11 @@
+import {projectParts} from "./cover";
 import type {Doc} from "./model";
 import {PDFDocument,rgb} from "pdf-lib";
 
 /** Omit the content, not just its visible representation. Keep the saved lesson
  * unchanged. Connected solution arrows and derived charts are omitted as well. */
 export function studentPDF(doc:Doc):Doc{
+  const shown=new Set<string>();
   const blocked=new Set(doc.slides.flatMap(s=>s.items.filter(it=>it.cover||it.hidden).map(it=>it.id)));
   const all=doc.slides.flatMap(s=>s.items);
   const known=new Set(all.map(it=>it.id));
@@ -24,10 +26,11 @@ export function studentPDF(doc:Doc):Doc{
   }
   const media:Record<string,string>={};
   const keep=(id?:string)=>{if(id&&Object.hasOwn(doc.media,id))media[id]=doc.media[id];};
-  const slides=doc.slides.map(s=>{
+  const slides=doc.slides.map(({states:_,...s})=>{
     keep(s.bgAsset);
     return {...s,notes:"",order:s.order?.filter(id=>!blocked.has(id)),items:s.items.filter(it=>!blocked.has(it.id)).map(it=>{
       const copy=structuredClone(it);
+      projectParts(copy,shown);
       keep(copy.asset);
       // For the student edition never carry the hidden vector contents of an
       // imported PDF page; use the existing rendered page instead.

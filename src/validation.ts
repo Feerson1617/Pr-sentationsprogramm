@@ -142,10 +142,13 @@ export function cleanMedia(data: string) {
   return data;
 }
 export function readDoc(value: unknown): Doc {
+  return checkedDocument(value,false);
+}
+function checkedDocument(value: unknown, frozen:boolean): Doc {
   const source = value as Doc;
   check(
     source &&
-      [1, 2, 3].includes(source.version) &&
+      [1, 2, 3, 4].includes(source.version) &&
       id(source.id) &&
       text(source.name) &&
       record(source.media) &&
@@ -174,7 +177,7 @@ export function readDoc(value: unknown): Doc {
   for (const [key, data] of Object.entries(d.media)) {
     unique(key);
     check(text(data), "Ungültige Ressource.");
-    d.media[key] = cleanMedia(data);
+    if(!frozen) d.media[key] = cleanMedia(data);
   }
   const image = (s: string) =>
     id(s) && Object.hasOwn(d.media, s) && d.media[s].startsWith("data:image/");
@@ -184,6 +187,16 @@ export function readDoc(value: unknown): Doc {
       text(s.name) && text(s.notes) && color(s.bg) && Array.isArray(s.items),
       "Ungültige Folie.",
     );
+    if (s.states !== undefined) {
+      check(!frozen && Array.isArray(s.states), "Ungültige oder verschachtelte Zwischenstände.");
+      s.states = s.states.map(state=>{
+        check(record(state) && !Object.hasOwn(state,"states"),"Ungültiger Zwischenstand.");
+        unique(state.id);
+        const copy=checkedDocument({...d,template:undefined,slides:[state]},true).slides[0];
+        check(!copy.items.some(i=>i.global||i.temporary),"Ein Zwischenstand braucht lokale, dauerhaft verfügbare Elemente.");
+        return copy;
+      });
+    }
     if (s.bgAsset !== undefined)
       check(image(s.bgAsset), "Das Hintergrundbild fehlt.");
     for (const it of s.items) {
@@ -458,7 +471,8 @@ export function readDoc(value: unknown): Doc {
       (d.slides.length === 1 &&
         d.template &&
         typeof d.template.category === "string" &&
-        d.template.category.length <= 120),
+        d.template.category.length <= 120 &&
+        (d.template.method===undefined||["style","full"].includes(d.template.method))),
     "Ungültige Folienvorlage.",
   );
   syncStatistics(d);
@@ -471,7 +485,7 @@ export function readDoc(value: unknown): Doc {
   return {
     version: documentVersion(d),
     ...(d.design ? { design: structuredClone(d.design) } : {}),
-    ...(d.template ? { template: { category: d.template.category } } : {}),
+    ...(d.template ? { template: { category: d.template.category,...(d.template.method?{method:d.template.method}:{}) } } : {}),
     id: d.id,
     name: d.name,
     width: d.width,
@@ -530,7 +544,7 @@ export async function verifiedDoc(
       decodedResources.delete(decodedResources.keys().next().value!);
     verified.set(data, pages);
   }
-  for (const sl of d.slides)
+  for (const sl of d.slides.flatMap(s=>[s,...s.states??[]]))
     for (const obj of sl.items)
       if (obj.pdfAsset)
         check(

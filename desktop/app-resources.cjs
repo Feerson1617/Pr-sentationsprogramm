@@ -406,7 +406,7 @@ async function availability(root, refs, cache = new Map()) {
   return [...new Set(issues)];
 }
 function documentApps(doc) {
-  return doc.slides.flatMap((sl) =>
+  return doc.slides.flatMap(sl=>[sl,...(Array.isArray(sl.states)?sl.states:[])]).flatMap((sl) =>
     sl.items
       .filter((it) => ["app", "audio", "video"].includes(it.kind))
       .map((it) => it.app),
@@ -415,7 +415,7 @@ function documentApps(doc) {
 function appRefs(doc) {
   return [
     ...new Set(
-      doc.slides.flatMap((s) =>
+      doc.slides.flatMap(sl=>[sl,...(Array.isArray(sl.states)?sl.states:[])]).flatMap((s) =>
         s.items
           .filter((it) => ["app", "audio", "video"].includes(it.kind))
           .map((it) => it.app.rev),
@@ -426,7 +426,7 @@ function appRefs(doc) {
 async function projectManifests(root, doc) {
   const found = new Map(),
     entries = new Map();
-  for (const sl of doc.slides)
+  for (const sl of doc.slides.flatMap(sl=>[sl,...(Array.isArray(sl.states)?sl.states:[])]))
     for (const it of sl.items) {
       if (!["app", "audio", "video"].includes(it.kind)) continue;
       const { rev, entry } = it.app;

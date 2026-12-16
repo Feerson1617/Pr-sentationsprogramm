@@ -22,7 +22,7 @@ window.folioDesktop?.onVerify?.(async (kind, value) => {
 });
 const loadedDocuments = new WeakSet<Doc>();
 export async function appAvailability(doc: Doc) {
-  const refs = doc.slides.flatMap((sl) =>
+  const refs = doc.slides.flatMap(s=>[s,...s.states??[]]).flatMap((sl) =>
     sl.items.flatMap((it) =>
       ["app", "audio", "video"].includes(it.kind) && it.app ? [it.app] : [],
     ),
