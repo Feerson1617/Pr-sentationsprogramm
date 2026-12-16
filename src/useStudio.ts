@@ -37,7 +37,7 @@ import {
   slide,
 } from "./model";
 import {
-  finderLibrary, saveWorkspace,
+  saveWorkspace,
   fullEntry,
   compactEntry,
   appAvailability,
@@ -96,7 +96,7 @@ export function useStudio(initial: Workspace) {
           try{await saveWorkspace(committed); failed.current=null}
           catch(e){failed.current=committed;throw e}
         }
-        status(finderLibrary?"In der Bibliothek gespeichert":"Lokal gespeichert");
+        status("Lokal gespeichert");
         return true;
       } catch (e) {
         pending.current = true;

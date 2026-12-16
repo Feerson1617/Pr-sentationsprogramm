@@ -2715,7 +2715,9 @@ export function App({ initial }: { initial: Workspace }) {
               ) : (
                 <span
                   className="save-mark"
-                  title={st.saved}
+                  title={finderLibrary && st.saved === "Lokal gespeichert"
+                    ? "Lokal gespeichert. Bei synchronisierten Ordnern den Übertragungsstand im Finder prüfen."
+                    : st.saved}
                   aria-label={st.saved}
                 >
                   <CheckCheck />

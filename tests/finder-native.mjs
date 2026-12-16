@@ -162,6 +162,9 @@ async function local() {
   }
   const edited = JSON.parse(await fs.readFile(file, "utf8"));
   assert.equal(edited.name, "Ökologie");
+  const saved = p.getByLabel("Lokal gespeichert", { exact: true });
+  await saved.waitFor();
+  assert.match(await saved.getAttribute("title"), /Übertragungsstand im Finder/);
   await shot("Automatisch gespeichert");
   await btn("Materialbibliothek").click();
   await shot("Ordner");
