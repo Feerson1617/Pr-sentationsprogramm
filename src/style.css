@@ -2137,3 +2137,7 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .take-slides button[aria-pressed=true] { outline:3px solid #2862bf; background:#e4efff; color:#163e78 }
 .take-slides button .fitted { width:100%; height:auto; aspect-ratio:16/9; pointer-events:none }
 .take-slides > button > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.trial-label { color:#914813; background:#fff1d7; white-space:nowrap; padding:6px 9px; font-size:13px; border-radius:6px }
+.trial-save { min-height:40px; white-space:nowrap; color:#21523a; background:#e2eee4 }
+.appbar:has(.trial-label) .crumb-doc { overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap }
+@media(max-width:900px){.appbar:has(.trial-label) .crumb-doc,.appbar:has(.trial-label) .crumb-sep{display:none}}

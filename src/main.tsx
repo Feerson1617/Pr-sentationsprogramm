@@ -1,3 +1,4 @@
+import { webTrial, webWorkspace } from "./web-file";
 import { pilotMode, pilotWorkspace } from "./scorm";
 import { createRoot } from "react-dom/client";
 import "@fontsource/dm-sans/latin-400.css";
@@ -42,7 +43,7 @@ import { loadWorkspace } from "./storage";
 const root = createRoot(document.getElementById("root")!);
 async function boot() {
   try {
-    const w = pilotMode() ? await pilotWorkspace() : await loadWorkspace();
+    const w = webTrial() ? webWorkspace() : pilotMode() ? await pilotWorkspace() : await loadWorkspace();
     root.render(<App initial={w} />);
   } catch (e) {
     root.render(
@@ -69,7 +70,7 @@ async function boot() {
     );
   }
 }
-if (!pilotMode() && navigator.locks) {
+if (!pilotMode() && !webTrial() && navigator.locks) {
   void navigator.locks.request(
     "folio-library-writer",
     { ifAvailable: true },

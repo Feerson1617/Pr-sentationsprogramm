@@ -46,6 +46,7 @@ import { makeTable } from "./table";
 import type { CellSelection, TableControls } from "./TableElement";
 import { Camera } from "lucide-react";
 import { Applications } from "./Applications";
+import { webTrial } from "./web-file";
 import { pilotMode } from "./scorm";
 import { flushSync } from "react-dom";
 import {
@@ -2679,7 +2680,7 @@ export function App({ initial }: { initial: Workspace }) {
       >
         {!liveMode && (
           <header className="appbar">
-            <Brand />
+            {webTrial()?<b className="trial-label">Nur Sitzung</b>:<Brand />}
             <i className="divider" />
             <button className="breadcrumb" onClick={() => setLibrary(true)}>
               <FolderOpen />
@@ -2715,7 +2716,7 @@ export function App({ initial }: { initial: Workspace }) {
             </button>
             <div className="header-end">
               {finderLibrary&&st.saved.includes("fehl")&&<button onClick={saveRescue}>Kopie sichern</button>}
-              {st.saved.includes("fehl") ? (
+              {webTrial() ? <button className="trial-save" title="Nur in dieser Sitzung · Als Folio-Datei exportieren" onClick={()=>void exportProject(doc).catch(reportExport)}>Datei sichern</button> : st.saved.includes("fehl") ? (
                 <button
                   className="save-status error"
                   onClick={() => void st.flush()}

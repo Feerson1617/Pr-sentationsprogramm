@@ -37,7 +37,15 @@ lesson['items'].append(dict(base,id='pilot-aufdecken',kind='shape',shape='round'
 lesson['items'].append(dict(base,id='pilot-pfeil',kind='shape',shape='arrow',html='<b>Messreihe</b>',font='DM Sans',size=15,x=700,y=480,w=60,h=45,stroke='#426a50',strokeWidth=3,connection=dict(route='elbow',head='end',ends=[dict(x=0.1,y=0.2),dict(x=1,y=1,target='pilot-tabelle',anchor=dict(x=0,y=0.15625))])))
 lesson['items'].append(dict(base,id='pilot-diagramm',kind='chart',x=860,y=138,w=385,h=235,font='DM Sans',chart=dict(type='scatter',numeric=True,title='Zeit und Weg',data=[['Zeit (s)','Weg (m)'],['0','0'],['1,5','3'],['6','12']])))
 payload['pilot.json']=json.dumps({'doc':doc,'applications':{rev:html},'media':media},ensure_ascii=False,separators=(',',':')).encode()
-paths=[p for p in sorted(dist.rglob('*')) if p.is_file() and p.relative_to(dist).as_posix() not in payload and not p.is_relative_to(dist/'examples')]
+# Separate editor experiment. Never ship the old lesson, executable HTML
+# examples or sample AV with the editor. Share the manifest builder below.
+editor = sys.argv[2:] == ['--web-test']
+if editor:
+    out=Path(sys.argv[1]) / ('Folio_Web_SCORM12_'+sha[:8]+'.zip')
+    doc={'name':'Folio · Dateiaustausch testen'}
+    launch=(dist/'index.html').read_text().replace('<head>','<head><meta name="folio-web-test" content="1.2">')
+    payload={'index.html':launch.encode(),'COMMIT.txt':(sha+'\n').encode()}
+paths=[p for p in sorted(dist.rglob('*')) if p.is_file() and p.relative_to(dist).as_posix() not in payload and not p.is_relative_to(dist/'examples') and not (editor and p.is_relative_to(dist/'unterricht'))]
 ns='http://www.imsproject.org/xsd/imscp_rootv1p1p2'
 adl='http://www.adlnet.org/xsd/adlcp_rootv1p2'
 ET.register_namespace('',ns);ET.register_namespace('adlcp',adl)

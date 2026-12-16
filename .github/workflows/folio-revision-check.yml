@@ -32,6 +32,15 @@ jobs:
       - name: Wertequadrat im echten Chromium-Renderer
         if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612' || github.ref == 'refs/heads/codex/folio-web-1612' || github.ref == 'refs/heads/codex/folio-didaktik-1612' || github.ref == 'refs/heads/codex/folio-methodenkoffer-1612' || github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt' || github.ref == 'refs/heads/revision/folio-methodenkoffer-chatgpt' || github.ref == 'refs/heads/codex/folio-unterrichtsabnahme-1512'
         run: CHROMIUM_PATH="$(command -v google-chrome)" node --import tsx tests/wertequadrat-browser.mjs
+      - name: SCORM-Testpaket auspacken und im lokalen LMS-Prüfrahmen testen
+        if: github.ref == 'refs/heads/codex/folio-web-1612'
+        run: |
+          set -euo pipefail
+          export FOLIO_LOAD_PDF="$RUNNER_TEMP/Last.folio"
+          node --import tsx tests/ci-pdf.mjs "$FOLIO_LOAD_PDF"
+          node --import tsx scripts/web-examples.mjs "$RUNNER_TEMP/Web"
+          python3 scripts/scorm-pilot.py "$RUNNER_TEMP/Web" --web-test
+          CHROMIUM_PATH="$(command -v google-chrome)" node --import tsx tests/web-trial.mjs "$RUNNER_TEMP/Web"/Folio_Web_*.zip "$RUNNER_TEMP/Web" "$RUNNER_TEMP/Ergebnis" chromium
       - name: Synthetische Übertragung im lokalen Browserpaar
         if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
         run: |

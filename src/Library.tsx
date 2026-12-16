@@ -1,3 +1,4 @@
+import { webTrial, readWebFile } from "./web-file";
 import { Floating } from "./Floating";
 import { useState, useEffect, type ReactNode } from "react";
 import {
@@ -395,12 +396,20 @@ export function Library({
           <input
             type="file"
             hidden
-            accept=".folio,application/json"
+            accept={webTrial()?undefined:".folio,application/json"}
             onChange={async (e) => {
               const field = e.currentTarget;
               const f = field.files?.[0];
               if (!f) return;
               try {
+                if(webTrial()){
+                  const doc=await readWebFile(f);
+                  if(w.entries.some(e=>e.doc.id===doc.id))doc.id=reserveId(documentIds(doc));
+                  insert(doc);
+                  if(doc.template)templates();else await open(doc.id);
+                  field.value="";
+                  return;
+                }
                 const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
                 const packed = head[0] === 80 && head[1] === 75;
                 if (packed && !window.folioDesktop?.apps)

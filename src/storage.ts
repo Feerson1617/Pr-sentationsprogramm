@@ -1,3 +1,4 @@
+import { webTrial, webExport } from "./web-file";
 import { pilotMode, pilotApplications, pilotMedia } from "./scorm";
 import { createStore, get, set } from "idb-keyval";
 import { type Doc, type Workspace, type Entry, blank } from "./model";
@@ -156,7 +157,7 @@ export async function loadWorkspace(): Promise<Workspace> {
   return w;
 }
 export async function saveWorkspace(w: Workspace) {
-  if (pilotMode()) return;
+  if (pilotMode() || webTrial()) return;
   const native = window.folioDesktop;
   if (!native?.save) {
     await set("current", w, store);
@@ -221,9 +222,10 @@ export function download(data: Blob, name: string) {
   a.href = url;
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => URL.revokeObjectURL(url), webTrial()?60000:2000);
 }
 export async function exportProject(d: Doc) {
+  if (webTrial()) return download(webExport(d),d.name+".folio");
   if (
     !window.folioDesktop &&
     d.slides.some((s) =>

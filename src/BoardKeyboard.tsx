@@ -1,3 +1,4 @@
+import { webTrial } from "./web-file";
 import { widgetField } from "./widget-keys";
 import { KeyboardFormat } from "./KeyboardFormat";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -232,7 +233,9 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       ref={panel}
       className={"board-keyboard" + (open ? " expanded" : "")}
       onPointerDown={(e) => {
-        e.preventDefault();
+        // Cancelling a touch pointerdown suppresses WebKit's click. The
+        // mousedown guard below still keeps the caret in the editing field.
+        if (!webTrial() || e.pointerType === "mouse") e.preventDefault();
         e.stopPropagation();
       }}
       onMouseDown={(e) => e.preventDefault()}

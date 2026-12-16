@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { get, set, del } from "idb-keyval";
+import * as db from "idb-keyval";
+import { webTrial } from "./web-file";
 import { Images, Plus } from "lucide-react";
 import { Floating } from "./Floating";
 import { imageAccept, imageResource } from "./file-import";
@@ -7,6 +8,10 @@ import { cleanMedia } from "./validation";
 import { designDefaults } from "./design";
 import type { Doc } from "./model";
 import { pilotMode } from "./scorm";
+const held = new Map<string,unknown>();
+const get = async <T,>(name:string):Promise<T|undefined> => webTrial() ? structuredClone(held.get(name)) as T|undefined : db.get<T>(name);
+const set = async (name:string,v:unknown) => webTrial()? held.set(name,structuredClone(v)) : db.set(name,v);
+const del = async (name:string) => webTrial()? held.delete(name) : db.del(name);
 export interface Picture {
   id: string;
   name: string;
@@ -29,7 +34,7 @@ async function call(
 ): Promise<Collection | string> {
   if (window.folioDesktop?.collection)
     return window.folioDesktop.collection(action, p);
-  const s: Collection = (await get(key)) ?? blank(),
+  const s: Collection = (await get<Collection>(key)) ?? blank(),
     id = String(p.id),
     i = s.images.find((i) => i.id === id);
   if (action === "list") return s;
