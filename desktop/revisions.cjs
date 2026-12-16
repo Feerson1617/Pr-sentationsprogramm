@@ -71,7 +71,7 @@ function related(child, parent) {
 }
 function unpack(raw) {
   const value = JSON.parse(raw);
-  if (!value || !validId(value.id) || ![1, 2].includes(value.version))
+  if (!value || !validId(value.id) || ![1, 2, 3].includes(value.version))
     throw Error("Unbekanntes Dateiformat");
   const { library, revision, ...doc } = value;
   const type = value.record === "folder" ? "folder" : "project";

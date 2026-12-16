@@ -8,6 +8,7 @@ import { validConnection, isLine, syncLines } from "./connectors";
 import { validTable } from "./table";
 import { fitContentFrame, validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
+import {documentVersion} from "./model";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
 import { validTimerName } from "./timer-caption";
 import { validPhasePlan } from "./phase-plan";
@@ -143,7 +144,7 @@ export function readDoc(value: unknown): Doc {
   const source = value as Doc;
   check(
     source &&
-      [1, 2].includes(source.version) &&
+      [1, 2, 3].includes(source.version) &&
       id(source.id) &&
       text(source.name) &&
       record(source.media) &&
@@ -465,7 +466,7 @@ export function readDoc(value: unknown): Doc {
   // Drop envelope fields supplied by an external library. A new publication
   // always gets its revision from the storage adapter.
   return {
-    version: 2,
+    version: documentVersion(d),
     ...(d.design ? { design: structuredClone(d.design) } : {}),
     ...(d.template ? { template: { category: d.template.category } } : {}),
     id: d.id,

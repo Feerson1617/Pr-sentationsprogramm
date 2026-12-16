@@ -28,7 +28,7 @@ import {
   type Clock,
   clockAction,
   copyItems,
-  documentIds,
+  documentIds, documentVersion,
   reserveId,
   clone,
   startLive,
@@ -221,6 +221,7 @@ export function useStudio(initial: Workspace) {
       slides: clone(current.slides),
     };
     fn(d);
+    d.version=documentVersion(d);
     cleanLinks(d);
     syncStatistics(d);
     syncCharts(d);

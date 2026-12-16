@@ -12,7 +12,7 @@ import {
   isLine,
   dragEnd,
   resolveLine,
-  vertices,
+  vertices,effectPosition,
   arrowTip,
 } from "./connectors";
 import { ChartArt } from "./ChartArt";
@@ -131,6 +131,9 @@ function ShapeArt({ it }: { it: Item }) {
             return (
               <>
                 <polyline points={path(pts)} />
+                {it.connection?.effect&&<g transform={`translate(${effectPosition(it).x} ${effectPosition(it).y})`} strokeWidth={1.5}>
+                  <circle r={13} fill="white"/><text fill={it.stroke||it.color} textAnchor="middle" stroke="none" fontWeight={700} fontSize={22} y={7}>{it.connection.effect}</text>
+                </g>}
                 {["start", "both"].includes(head) && (
                   <polyline points={path(tip(pts))} />
                 )}

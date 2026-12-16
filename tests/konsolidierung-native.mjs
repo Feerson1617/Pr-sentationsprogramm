@@ -907,7 +907,7 @@ async function values(){
   const methods=p.locator('.method-koffer[data-insert-group="methods"]');
   if(!await methods.isVisible())await title("Seitenleiste einblenden").click();
   await methods.locator("summary").click();
-  assert.equal(await methods.locator(".method-choice").count(),2);
+  assert.equal(await methods.locator(".method-choice").count(),3);
   assert.equal(await p.locator(".live-primary-tools button.tool").count(),6);
   await shot("Methodenkoffer-Editor");
   await methods.getByTitle("Wertequadrat einfügen",{exact:true}).click();

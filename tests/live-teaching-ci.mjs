@@ -14,12 +14,9 @@ export async function liveTeachingChecks(page,evidence){
   }
   await tools(true);
   await nav.getByTitle("Neue Folie",{exact:true}).click();await waitCount(0);
-  const group=insert.locator('[data-insert-group="board"]');
+  const group=insert.locator('[data-insert-group="methods"]');
   if (await group.getAttribute("open") === null) await group.locator("summary").click();
-  await title("Tafelbausteine einfügen").click();
-  const picker=page.getByRole("dialog",{name:"Tafelbausteine",exact:true});
-  await picker.getByLabel("Baustein",{exact:true}).selectOption("relations");
-  await picker.getByRole("button",{name:"Weiter",exact:true}).click();
+  await title("Wirkungsgefüge einfügen").click();
   await waitCount(5);
   await tools(false);
   const plus=paper.locator("[data-relation-for]");

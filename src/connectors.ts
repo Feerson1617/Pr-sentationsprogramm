@@ -4,7 +4,8 @@ type Point = { x: number; y: number };
 export type End = Point & { target?: string; anchor?: Point };
 export type Connector = {
   ends: [End, End];
-  route: "straight" | "elbow";
+  route: "straight" | "elbow" | "curve";
+  effect?: "+" | "−";
   head: "none" | "start" | "end" | "both";
 };
 export const isLine = (i: Item) =>
@@ -131,7 +132,8 @@ export function remapEnds(
 export function validConnection(c: Connector) {
   return (
     !!c &&
-    ["straight", "elbow"].includes(c.route) &&
+    ["straight", "elbow", "curve"].includes(c.route) &&
+    (c.effect===undefined||c.effect==="+"||c.effect==="−") &&
     ["none", "start", "end", "both"].includes(c.head) &&
     Array.isArray(c.ends) &&
     c.ends.length === 2 &&
@@ -156,9 +158,24 @@ export function validConnection(c: Connector) {
 export function vertices(it: Item) {
   const link = connector(it),
     [a, b] = link.ends.map((p) => ({ x: p.x * it.w, y: p.y * it.h }));
+  // Sample a quadratic arc once for the painted path, tips, print and preview.
+  if(link.route==="curve"){
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(1,Math.hypot(dx,dy));
+    const bend=Math.min(90,len*.21);
+    return Array.from({length:33},(_,n)=>{
+      const t=n/32,k=4*t*(1-t)*bend/len;
+      return {x:a.x+dx*t-dy*k,y:a.y+dy*t+dx*k};
+    });
+  }
   return link.route === "straight"
     ? [a, b]
     : [a, { x: (a.x + b.x) / 2, y: a.y }, { x: (a.x + b.x) / 2, y: b.y }, b];
+}
+export function effectPosition(it:Item){
+  const pts=vertices(it);
+  if(pts.length>4)return pts[6];
+  const a=pts[0], b=pts[1];
+  return {x:a.x+(b.x-a.x)*(pts.length>2?.4:.2),y:a.y+(b.y-a.y)*(pts.length>2?.4:.2)};
 }
 export function arrowTip(tip: Point, next: Point, width: number) {
   const theta = Math.atan2(next.y - tip.y, next.x - tip.x),

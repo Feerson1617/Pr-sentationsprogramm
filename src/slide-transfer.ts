@@ -6,7 +6,7 @@ import { bounds, fitsMinimum, constrainGeometry } from "./geometry";
 import {
   blank,
   clone,
-  documentIds,
+  documentIds, documentVersion,
   reserveId,
   type Doc,
   type Item,
@@ -173,6 +173,7 @@ export function insertSlides(target: Doc, snapshot: Doc, at: number): string[] {
   syncStatistics(target);
   syncCharts(target);
   syncLines(target);
+  target.version=documentVersion(target);
   return copies.map((sl) => sl.id);
 }
 

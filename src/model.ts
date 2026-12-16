@@ -98,13 +98,19 @@ export interface Slide {
 export interface Doc {
   design?: import("./design").Design;
   template?: { category: string };
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   id: string;
   name: string;
   width: number;
   height: number;
   slides: Slide[];
   media: Record<string, string>;
+}
+// Do not label new method data as a revision that older readers understand.
+export function documentVersion(doc:Doc):2|3 {
+  return doc.version===3 || doc.slides.some(sl=>sl.items.some(it=>
+    it.connection?.route==="curve"||!!it.connection?.effect
+  )) ? 3 : 2;
 }
 export interface Clock {
   left: number;

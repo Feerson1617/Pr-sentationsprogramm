@@ -61,3 +61,23 @@ test("Ordinary labelled forms can become a connected diagram; directed feedback 
   assert.throws(()=>connectRelation(d,[a,b],a,{...b,locked:true}),/bearbeitbare/);
   assert.ok(extendRelation(d,[a,b],a)[1].relationNode);
 });
+
+import {vertices, world, syncLines} from "../src/connectors";
+import {documentVersion} from "../src/model";
+test("Curved effects keep both anchors and a separate sign through a move",()=>{
+  const doc=blank(), objects=doc.slides[0].items=relationBoard(doc);
+  const [arrow,,source,target]=objects;
+  assert.equal(documentVersion(doc),2);
+  Object.assign(arrow.connection!,{route:"curve",effect:"−"});
+  assert.equal(documentVersion(doc),3);
+  assert.ok(validConnection(arrow.connection!));
+  source.rotation=28; target.y+=90;
+  syncLines(doc);
+  const curve=vertices(doc.slides[0].items[0]);
+  assert.ok(curve.length>10);
+  const first=doc.slides[0].items[0];
+  const end=world(first,{x:curve[0].x/first.w,y:curve[0].y/first.h});
+  const anchor=world(source,{x:1,y:.5}); assert.ok(Math.hypot(end.x-anchor.x,end.y-anchor.y)<1e-8);
+  assert.equal(first.connection!.effect,"−");
+  assert.ok(!validConnection({...first.connection!,effect:"bad" as "+"}));
+});

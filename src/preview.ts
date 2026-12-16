@@ -3,7 +3,7 @@ import { drawList } from "./text-layout";
 import { labelBox, wrapCaption, lineLabelPlacement } from "./shape-label";
 import { gridTracks, cellMinimum } from "./table-layout";
 import {
-  vertices,
+  vertices,effectPosition,
   arrowTip,
   connector,
   isLine,
@@ -253,6 +253,10 @@ export async function cover(doc: Doc) {
         c.stroke();
       };
       draw(pts);
+      if(it.connection?.effect){
+        const p=effectPosition(it);c.save();c.fillStyle="#fff";c.beginPath();c.arc(p.x,p.y,13,0,Math.PI*2);c.fill();
+        c.fillStyle=it.stroke||it.color;c.textAlign="center";c.textBaseline="middle";c.font="bold 22px sans-serif";c.fillText(it.connection.effect,p.x,p.y);c.restore();
+      }
       const head = connector(it).head;
       for (const [side, p] of [
         ["start", pts],

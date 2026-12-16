@@ -2111,3 +2111,7 @@ button.blackout {position:fixed;inset:0;z-index:9999;background:#080a09;border:0
 .assessment-inks{display:flex;justify-content:space-between;font-size:12px}
 .assessment-inks .toggle{display:grid;gap:3px;justify-items:center}
 .value-options .toggle input[type=range]{width:115px;flex-shrink:0}
+.method-link-tools{display:flex;gap:2px;flex-wrap:wrap}
+.method-link-tools button{flex:1;min-width:36px;padding:5px}
+.method-link-tools [aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.method-choice>svg{color:var(--accent)}

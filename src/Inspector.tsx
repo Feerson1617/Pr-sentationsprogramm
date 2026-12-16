@@ -854,6 +854,12 @@ export function Inspector({
                             >
                               <option value="straight">Gerade</option>
                               <option value="elbow">Rechtwinklig</option>
+                              <option value="curve">Gebogen</option>
+                            </select>
+                          </label>
+                          <label className="field">Wirkung
+                            <select value={connector(it).effect??""} onChange={e=>patch({connection:{...connector(it),effect:(e.target.value||undefined) as Connector["effect"]}})}>
+                              <option value="">Ohne Zeichen</option><option>+</option><option>−</option>
                             </select>
                           </label>
                           <label className="field">

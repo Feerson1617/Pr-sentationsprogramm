@@ -32,7 +32,8 @@ import {QualityReview} from "./QualityReview";
 import type {QualityFinding,QualityReview as Review} from "./quality-findings";
 import {stackItems} from "./layers";
 import { sealExportImages, visibleImageData, needsSealedImage } from "./export-images";
-import {emptyAssessment,applyValueAction,type ValueAction} from "./value-square";
+import {methods, type Method} from "./methods";
+import {applyValueAction,type ValueAction} from "./value-square";
 import { validRange } from "./table-edit";
 import { Templates, templateFields } from "./Templates";
 import { applyDesign, styleItem } from "./design";
@@ -53,14 +54,14 @@ import {
   applyFormat,
 } from "./slide-transfer";
 import { slidePoint, bounds } from "./geometry";
-import { coordinateBoard, timeBoard, relationBoard, extendRelation, canStartRelation, connectRelation } from "./board-generators";
+import { coordinateBoard, timeBoard, extendRelation, canStartRelation, connectRelation } from "./board-generators";
 import {LiveTimerSettings} from "./LiveTimerSettings";
 import {PhasePlanDialog} from "./PhasePlanDialog";
 import {defaultPhasePlan,supportsPreparedPhases,legacyPhaseWidget,validPhasePlan,type PhasePlan} from "./phase-plan";
 import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
 import {widgetScope,widgetScopes} from "./widget-scope";
-import {isLine} from "./connectors";
+import {isLine, connector} from "./connectors";
 import { ActionRing, type Shortcut } from "./ActionRing";
 import { BoardPalette } from "./BoardPalette";
 import { navigateStep, presentationKey, steps, type BoardTool } from "./board";
@@ -2176,14 +2177,12 @@ export function App({ initial }: { initial: Workspace }) {
       st.selectIds([obj.id]);
     }catch(e){reportImport(e);}finally{if(token)await api.cancel(token).catch(()=>{});}
   }
-  function insertMethod(triangle:boolean,newSlide:boolean){
+  function insertMethod(method:Method,newSlide:boolean){
     try{
-      const board=item("valueSquare",{x:doc.width*.235,y:doc.height*.035,w:doc.width*.745,h:doc.height*.93});
-      if(triangle)board.valueSquare=emptyAssessment();
-      const legend=item("valueLegend",{valueSource:board.id,x:doc.width*.022,y:doc.height*.045,w:doc.width*.205,h:Math.min(doc.height*.15,108)});
-      if(newSlide)st.newSlide(false,[board,legend]);else st.change(d=>{
+      const objects=method.create(doc);
+      if(newSlide)st.newSlide(false,objects);else st.change(d=>{
         const target=d.slides.find(sl=>sl.id===s.id);if(d.id!==doc.id||!target)throw Error("Zielfolie nicht mehr verfügbar.");
-        target.items.push(board,legend);
+        target.items.push(...objects);
       });
       st.clear();if(liveMode)setTools(false);
     }catch(error){reportImport(error,"Methode konnte nicht eingefügt werden.");}
@@ -2192,7 +2191,7 @@ export function App({ initial }: { initial: Workspace }) {
     const check=importGuard(),slideId=s.id,docId=doc.id;
     try{
       const answer=await ask("Tafelbausteine","Weiter",[{name:"kind",label:"Baustein",initial:"coordinates",options:[
-        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},{value:"relations",label:"Wirkungsgefüge"},
+        {value:"coordinates",label:"Koordinatensystem"},{value:"timeline",label:"Zeitstrahl"},
       ]}]);
       if(!answer)return;
       let objects:Item[];
@@ -2212,7 +2211,7 @@ export function App({ initial }: { initial: Workspace }) {
         ]);if(!v)return;
         const num=(key:string)=>v[key].trim()?Number(v[key].replace(",",".")):NaN;
         objects=timeBoard(doc,num("start"),num("end"),num("ticks"),v.label);
-      }else objects=relationBoard(doc);
+      }else return;
       check();
       st.change(d=>{
         const target=d.slides.find(sl=>sl.id===slideId);if(d.id!==docId||!target)throw Error("Zielfolie nicht mehr verfügbar.");
@@ -2466,12 +2465,11 @@ export function App({ initial }: { initial: Workspace }) {
   const methodKoffer=(<details className="live-tool-group method-koffer" data-insert-group="methods">
     <summary><BriefcaseBusiness aria-hidden/><span>Methodenkoffer</span></summary>
     <div className="method-choices">
-      {["Wertequadrat","Nachhaltigkeitsdreieck"].map((name,i)=><div key={name} className="method-row">
-        <button type="button" className="method-choice" title={name+" einfügen"} onClick={()=>insertMethod(!!i,false)}>
-          {i?<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 2 28H30Z" fill="none" stroke="#247453" strokeWidth="2.4"/><circle cx="13" cy="19" r="3" fill="#2864b5"/></svg>:<svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M3 16H29 M16 3V29" stroke="currentColor" fill="none" strokeWidth="1.4"/><path d="M7 16V7H16 M16 25H25V16" stroke="#2864b5" strokeWidth="2.5" strokeLinejoin="round" fill="none"/><circle cx="7" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="7" r="1.6" fill="#2864b5"/><circle cx="25" cy="16" r="1.6" fill="#2864b5"/><circle cx="16" cy="25" r="1.6" fill="#2864b5"/></svg>}
-          <span>{i?<>Nachhaltigkeits&shy;dreieck</>:name}</span>
+      {methods.map(method=><div key={method.id} className="method-row" data-method={method.id}>
+        <button type="button" className="method-choice" title={method.name+" einfügen"} onClick={()=>insertMethod(method,false)}>
+          <method.icon aria-hidden/><span>{method.name.replace("Nachhaltigkeits","Nachhaltigkeits\u00ad").replace("Argumentations","Argumentations\u00ad").replace("Entscheidungs","Entscheidungs\u00ad")}</span>
         </button>
-        <button type="button" title={name+" auf neuer Folie einfügen"} aria-label={name+" auf neuer Folie einfügen"} onClick={()=>insertMethod(!!i,true)}><FilePlus2/></button>
+        <button type="button" title={method.name+" auf neuer Folie einfügen"} aria-label={method.name+" auf neuer Folie einfügen"} onClick={()=>insertMethod(method,true)}><FilePlus2/></button>
       </div>)}
     </div>
   </details>);
@@ -3178,6 +3176,10 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>addRelationCard(it.id)}>Neue Karte mit Pfeil</button>
                       <button onClick={()=>void connectExisting(it.id)}>Mit bestehender Karte verbinden</button>
                     </>}
+                    {selected.length===1&&isLine(it)&&!it.locked&&<div className="method-link-tools">
+                      {(["straight","curve","elbow"] as const).map((route,i)=><button key={route} aria-pressed={connector(it).route===route} onClick={()=>{st.patch({connection:{...connector(it),route}});setContext(null);}}>{["Gerade","Bogen","Knick"][i]}</button>)}
+                      {(["+","−"] as const).map(effect=><button key={effect} title={"Wirkung "+effect} aria-pressed={connector(it).effect===effect} onClick={()=>{st.patch({connection:{...connector(it),effect:connector(it).effect===effect?undefined:effect}});setContext(null);}}>{effect}</button>)}
+                    </div>}
                     {selected.length===1&&isLine(it)&&!it.locked&&<button onClick={()=>{labelSeed.current=false;st.setEditing(it.id);setContext(null);}}>Pfeilbeschriftung bearbeiten</button>}
                     {liveMode&&selected.length===1&&(it.kind==="app"||it.kind==="video")&&<>
                       <button onClick={()=>{setMaxApp(maxApp===it.id?"":it.id);setContext(null);}}>{maxApp===it.id?"Größe wiederherstellen":"Maximieren"}</button>
