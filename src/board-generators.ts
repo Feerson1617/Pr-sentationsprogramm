@@ -72,7 +72,7 @@ export function relationBoard(doc:Doc):Item[]{
 
 
 function eligibleShape(card:Item){
-  return card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden;
+  return !card.statement&&card.kind==="shape"&&!isLine(card)&&!card.locked&&!card.hidden;
 }
 /** Only linked cards receive a persistent plus; ordinary labelled shapes get it on selection. */
 export function relationCard(card:Item,items:readonly Item[]){

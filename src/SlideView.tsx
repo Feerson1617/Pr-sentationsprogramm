@@ -6,6 +6,9 @@ import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
 import { captionClipped } from "./text-fit";
 import { labelBox, lineLabelPlacement } from "./shape-label";
+import {Dock,Aim,Marker} from "./LivingView";
+import type {LivingAction,Binding} from "./living";
+import {markBox} from "./references";
 import { CardBoard } from "./CardBoard";
 import { relationCard,canStartRelation } from "./board-generators";
 import {
@@ -56,6 +59,9 @@ import { cleanHTML } from "./storage";
 import { Countdown, type TimerOp } from "./Countdown";
 export type { TimerOp } from "./Countdown";
 type Edit = {
+  livingAction?:(id:string,action:LivingAction)=>void;
+  aiming?:string;
+  bindPoint?:(binding?:Binding)=>void;
   selected: string[];
   select: (id: string, multi: boolean) => void;
   clear: () => void;
@@ -482,7 +488,17 @@ export function SlideSurface({
   const concealed = (it: Item) => isConcealed(it, revealed);
   const suppressedData = React.useMemo(() => uncovered === undefined ? new Set<string>() :
     hiddenDataSources(doc, slide, new Set(uncovered), step), [doc, slide, uncovered, step]);
-  const sourceVisible = (it: Item) => !suppressedData.has(it.id)&&!(it.kind==="valueLegend"&&valueSource(doc,it)?.hidden);
+  const markedVisible=(it:Item)=>{
+    const ends=it.connection?.ends,mark=ends?.[1].mark;
+    if(!ends||!mark)return true;
+    const target=byId.get(ends[1].target!);
+    return !!target&&!!markBox(target,mark)&&ends.every(e=>{
+      const obj=byId.get(e.target!);
+      return obj&&!concealed(obj)&&shownAt(obj,step)&&!suppressedData.has(obj.id);
+    });
+  };
+  const aiming=edit?.aiming?drawn.get(edit.aiming):undefined;
+  const sourceVisible = (it: Item) => markedVisible(it)&&!suppressedData.has(it.id)&&!(it.kind==="valueLegend"&&valueSource(doc,it)?.hidden);
   const visible = (it: Item) => byId.has(it.id) && !concealed(it) && shownAt(it, step) && sourceVisible(it);
   const targets = new Map(
     coverBatches(items.filter(sourceVisible), revealed, step).map(batch => [batch[batch.length - 1].id, batch] as const),
@@ -1107,6 +1123,8 @@ export function SlideSurface({
                         shapeEditing.finish();
                     }}
                   />
+                ) : it.workshop&&["key","living"].includes(it.workshop.mode)?(
+                  <Dock it={it} whole={!!edit?.selected.includes(it.id)&&edit.selected.length>1} act={edit?.livingAction} save={edit&&!boardInput&&!it.locked&&visible(it)?workshop=>edit.transform(new Map([[it.id,{workshop}]])):undefined}/>
                 ) : it.workshop ? (
                   <CardBoard key={doc.id+":"+slide.id+":"+it.id} it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?workshop=>edit.transform(new Map([[it.id,{workshop}]])):undefined}/>
                 ) : it.kind==="valueSquare"&&it.valueSquare?(
@@ -1261,6 +1279,8 @@ export function SlideSurface({
             </div>
           );
         })}
+      {items.filter(it=>it.connection?.ends[1].mark&&visible(it)).map(it=><Marker key={"mark-"+it.id} edge={it} target={drawn.get(it.connection!.ends[1].target!)!}/>)}
+      {aiming&&edit?.bindPoint&&!boardInput&&visible(aiming)&&<Aim key={aiming.id} source={aiming} items={items.filter(visible)} point={point} finish={edit.bindPoint}/>}
       {relationPreview&&<svg className="relation-drag-preview" viewBox={`0 0 ${doc.width} ${doc.height}`} aria-hidden><defs><marker id="relation-drag-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4 0 8Z" fill="#39734b"/></marker></defs><line x1={relationPreview.from.x} y1={relationPreview.from.y} x2={relationPreview.to.x} y2={relationPreview.to.y} stroke={relationPreview.target?"#39734b":"#64748b"} strokeWidth={3} strokeDasharray={relationPreview.target?undefined:"7 5"} markerEnd="url(#relation-drag-arrow)"/></svg>}
       {extendRelationNode&&edit&&!boardInput&&paint.filter(visible).filter(obj=>relationCard(obj,items)||(edit.selected.length===1&&edit.selected.includes(obj.id)&&canStartRelation(obj,items))).map(obj=>{
         const box=outerBox(drawn.get(obj.id)!);

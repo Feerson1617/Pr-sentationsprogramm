@@ -1,5 +1,6 @@
 import {workshop,type Workshop} from "./workshop";
-import { Scale,Axis3D, Triangle, Workflow } from "lucide-react";
+import {livingDock} from "./living";
+import { Layers,Scale,Axis3D, Triangle, Workflow } from "lucide-react";
 import { relationBoard } from "./board-generators";
 import { item, type Doc } from "./model";
 import { emptyAssessment } from "./value-square";
@@ -53,5 +54,6 @@ export const methods = [
     features: ["links", "cards"],
   },
   {id:"balance",name:"Argumentationswippe",icon:Scale,create:(d:Doc)=>sheet(d,"balance"),features:["cards","legend","balance"]},
+  {id:"living",name:"Lebendige Methode",icon:Layers,create:(d:Doc)=>[livingDock(d)],features:["links","cards","legend","materials"]},
 ] as const;
 export type Method = (typeof methods)[number];

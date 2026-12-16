@@ -1,7 +1,8 @@
+import {markBox,validMark,type Mark} from "./references";
 import type { Item, Doc } from "./model";
 import { constrainGeometry } from "./geometry";
 type Point = { x: number; y: number };
-export type End = Point & { target?: string; anchor?: Point };
+export type End = Point & { target?: string; anchor?: Point;mark?:Mark };
 export type Connector = {
   ends: [End, End];
   route: "straight" | "elbow" | "curve";
@@ -73,6 +74,7 @@ export function dragEnd(it: Item, n: 0 | 1, p: Point, targets: Item[]): Item {
       break;
     }
   }
+  if(link.ends[1].mark)delete link.ends[1].mark;
   link.ends[n] = end;
   pts[n] = p;
   return reframe(it, link, pts);
@@ -87,9 +89,14 @@ export function resolveLine(it: Item, targets: Map<string, Item>) {
     const target = targets.get(end.target);
     if (!target || isLine(target) || (it.global && !target.global)) {
       delete end.target;
-      delete end.anchor;
+      delete end.anchor;delete end.mark;
       changed = true;
       return fallback;
+    }
+    if(end.mark){
+      const box=markBox(target,end.mark);
+      if(!box)return fallback;
+      end.anchor={x:box.x+box.w/2,y:box.y+box.h/2};
     }
     const point = world(target, end.anchor!);
     if (Math.hypot(point.x - fallback.x, point.y - fallback.y) > 1e-7)
@@ -103,9 +110,13 @@ export function syncLines(doc: Doc) {
     s.items.filter((it) => it.global && !isLine(it)),
   );
   for (const sl of doc.slides) {
+    const hosts=new Set(sl.items.filter(i=>i.workshop?.mode==="living").map(i=>i.id));
+    for(const obj of sl.items)if(obj.living&&(!hosts.has(obj.living)||obj.global)){
+      delete obj.living;delete obj.statement;
+    }
     if (!sl.items.some((it) => it.connection)) continue;
     const targets = new Map([...global, ...sl.items].map((i) => [i.id, i]));
-    sl.items = sl.items.map((it) => {
+    sl.items = sl.items.filter(it=>!it.connection?.ends[1].mark||it.connection.ends.every(e=>e.target&&targets.has(e.target))).map((it) => {
       if (it.connection && !isLine(it)) {
         delete it.connection;
         return it;
@@ -119,13 +130,18 @@ export function remapEnds(
   ids: Map<string, string>,
   external = false,
 ) {
+  if(it.living){
+    const owner=ids.get(it.living);
+    if(owner)it.living=owner;
+    else if(!external){delete it.living;delete it.statement;}
+  }
   for (const e of it.connection?.ends ?? [])
     if (e.target) {
       const id = ids.get(e.target);
       if (id) e.target = id;
       else if (!external) {
         delete e.target;
-        delete e.anchor;
+        delete e.anchor;delete e.mark;
       }
     }
 }
@@ -140,6 +156,7 @@ export function validConnection(c: Connector) {
     c.ends.every(
       (e) =>
         e &&
+        (e.mark===undefined||!!e.target&&validMark(e.mark))&&
         Number.isFinite(e.x) &&
         Number.isFinite(e.y) &&
         Math.abs(e.x) < 1e10 &&

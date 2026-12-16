@@ -61,6 +61,7 @@ import {defaultPhasePlan,supportsPreparedPhases,legacyPhaseWidget,validPhasePlan
 import {LiveMeasurements} from "./LiveMeasurements";
 import {appendMeasurement,type Measurement} from "./live-measurements";
 import {widgetScope,widgetScopes} from "./widget-scope";
+import {adopt,attach,detach,statement,livingDock,type LivingAction,type Binding} from "./living";
 import {isLine, connector} from "./connectors";
 import { ActionRing, type Shortcut } from "./ActionRing";
 import { BoardPalette } from "./BoardPalette";
@@ -1504,7 +1505,42 @@ export function App({ initial }: { initial: Workspace }) {
       window.removeEventListener("copy", copy);
     };
   });
+  const [aiming,aim]=useState<string>();
+  useEffect(()=>aim(undefined),[s.id,liveMode,doc.id]);
+  function livingAction(id:string,command:LivingAction){
+    setContext(null);
+    const obj=st.stack.find(i=>i.id===id);
+    const owner=obj?.living??id;
+    if(command==="whole"||command==="single"){
+      st.clear();
+      if(command==="whole")st.selectIds(st.stack.filter(i=>i.id===owner||i.living===owner).map(i=>i.id));
+      return;
+    }
+    let add="";
+    st.change(d=>{
+      const sl=d.slides[index],host=sl.items.find(i=>i.id===owner&&i.workshop?.mode==="living");
+      if(!host||host.locked)return;
+      if(command==="statement"){
+        const c=statement(d,sl,host);sl.items.push(c);add=c.id;
+      }else{
+        const c=sl.items.find(i=>i.id===id&&i.statement);
+        if(!c||c.locked)return;
+        detach(sl,id);
+        if(command==="tray")Object.assign(c,statement(d,sl,host,c));
+      }
+    });
+    if(add){st.selectIds([add]);labelSeed.current=false;st.setEditing(add);}
+  }
+  function takeMaterials(owner?:string){
+    setContext(null);
+    st.change(d=>{adopt(d,d.slides[index],selected,owner);});
+    st.clear();
+  }
+  function bindPoint(binding?:Binding){
+    aim(undefined);if(binding)st.change(d=>{attach(d,d.slides[index],binding);});
+  }
   const edit = {
+    livingAction,aiming,bindPoint,
     selected,
     select: st.select,
     selectMany: st.selectMany,
@@ -1707,6 +1743,8 @@ export function App({ initial }: { initial: Workspace }) {
   function shortcut(obj:Item):Shortcut|undefined{
     if(selected.length!==1)return;
     const run=(fn:()=>void)=>()=>{setContext(null);fn();};
+    if(obj.statement&&!obj.locked)return {icon:ArrowRight,label:"Bezug",title:"Punkt oder Bereich zuordnen",run:run(()=>aim(obj.id))};
+    if(obj.workshop?.mode==="living")return {icon:Plus,label:"Aussage",title:"Aussage hinzufügen",run:run(()=>livingAction(obj.id,"statement"))};
     if(obj.kind==="timer"&&!obj.wallClock)return {icon:Timer,label:"Timer",title:"Timer einstellen",run:run(()=>setTimerSettingsId(obj.id))};
     if(isLine(obj))return {icon:Type,label:"Beschriften",title:"Pfeilbeschriftung bearbeiten",run:run(()=>{labelSeed.current=false;st.setEditing(obj.id);})};
     if(obj.kind==="image")return {icon:ImageIcon,label:"Ausschnitt",title:"Ausschnitt / Text erkennen",run:run(()=>void clipSelected())};
@@ -3175,6 +3213,19 @@ export function App({ initial }: { initial: Workspace }) {
                       <button onClick={()=>{st.patch({temporary:!it.temporary});setContext(null);}}>{it.temporary?"Dauerhaft übernehmen":"Nur diese Stunde"}</button>
                       <button onClick={()=>{st.patch({global:!it.global});setContext(null);}}>{it.global?"Nur auf der Ursprungsfolie":"Auf allen Folien"}</button>
                     </details>}
+                    {selected.length>0&&selected.every(id=>s.items.some(o=>o.id===id&&!o.global&&!o.living&&o.workshop?.mode!=="living"))&&<>
+                      <button onClick={()=>takeMaterials()}>In lebendige Methode umwandeln</button>
+                      {s.items.filter(o=>o.workshop?.mode==="living"&&!o.locked&&!o.hidden&&(!liveMode||(!concealed(o,new Set(st.uncovered))&&shownAt(o,step)))).map((o,i)=><button key={o.id} onClick={()=>takeMaterials(o.id)}>Zur lebendigen Methode hinzufügen · {i+1} {o.workshop!.title}</button>)}
+                    </>}
+                    {selected.length===1&&it.living&&<button onClick={()=>livingAction(it.id,"whole")}>Gesamte Methode auswählen</button>}
+                    {selected.length===1&&it.statement&&!it.locked&&<>
+                      <button onClick={()=>{setContext(null);aim(it.id)}}>Punkt oder Bereich zuordnen</button>
+                      <button onClick={()=>livingAction(it.id,"tray")}>Zurück in die Ablage</button>
+                      {s.items.some(i=>i.connection?.ends[1].mark&&i.connection.ends[0].target===it.id)&&<button onClick={()=>livingAction(it.id,"clear")}>Zuordnung lösen</button>}
+                    </>}
+                    {selected.length===1&&(canStartRelation(it,st.stack)||isLine(it))&&<button onClick={()=>{
+                      setContext(null);st.change(d=>{const sl=d.slides[index];sl.items.push(placeItem(livingDock(d,true),sl,d))});
+                    }}>Farblegende hinzufügen</button>}
                     {selected.length===1&&canStartRelation(it,st.stack)&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&<>
                       <button onClick={()=>addRelationCard(it.id)}>Neue Karte mit Pfeil</button>
                       <button onClick={()=>void connectExisting(it.id)}>Mit bestehender Karte verbinden</button>

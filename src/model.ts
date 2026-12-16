@@ -51,6 +51,8 @@ export interface Item {
   chart?: Chart;
   table?: TableData;
   statisticsSource?: StatisticsSource;
+  living?:string;
+  statement?:boolean;
   workshop?:import("./workshop").Workshop;
   valueSquare?:ValueSquare;
   valueSource?:string;
@@ -111,7 +113,7 @@ export interface Doc {
 // Do not label new method data as a revision that older readers understand.
 export function documentVersion(doc:Doc):2|3 {
   return doc.version===3 || doc.slides.some(sl=>sl.items.some(it=>
-    !!it.workshop||it.connection?.route==="curve"||!!it.connection?.effect
+    !!it.workshop||!!it.living||it.connection?.ends.some(e=>!!e.mark)||it.connection?.route==="curve"||!!it.connection?.effect
   )) ? 3 : 2;
 }
 export interface Clock {

@@ -188,6 +188,7 @@ export function readDoc(value: unknown): Doc {
       check(image(s.bgAsset), "Das Hintergrundbild fehlt.");
     for (const it of s.items) {
       unique(it.id);
+      check((it.living===undefined||id(it.living)&&it.living!==it.id&&!it.global&&it.workshop?.mode!=="living")&&(it.statement===undefined||it.statement===true&&it.living&&it.kind==="shape"&&!isLine(it)),"Ungültiger Methodenbezug.");
       check(it.kind==="workshop"?validWorkshop(it.workshop):it.workshop===undefined,"Ungültige Methodenkarten.");
       check(it.kind==="valueSquare"?validValueSquare(it.valueSquare):it.valueSquare===undefined,"Ungültiges Wertequadrat.");
       check(it.valueSource===undefined||(it.kind==="valueLegend"&&id(it.valueSource)&&it.valueSource!==it.id),"Ungültige Wertequadrat-Legende.");
