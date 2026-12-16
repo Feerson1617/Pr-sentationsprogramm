@@ -62,16 +62,19 @@ jobs:
         run: |
           set -euo pipefail
           node --import tsx tests/finder-native.mjs
-          node --import tsx tests/unterricht-gesten.mjs "$FOLIO_APP" "$RUNNER_TEMP/Gesten"
+          node --import tsx --import ./tests/ci-window.mjs tests/unterricht-gesten.mjs "$FOLIO_APP" "$RUNNER_TEMP/Gesten"
       - name: Zwischenablage nur auf dem isolierten Testrechner
+        if: success() || (failure() && env.FOLIO_APP != '')
         run: |
           set -euo pipefail
+          command -v pdftotext || HOMEBREW_NO_AUTO_UPDATE=1 brew install poppler
           python3 -m venv "$RUNNER_TEMP/media"
           source "$RUNNER_TEMP/media/bin/activate"
-          python3 -m pip install pymupdf imageio-ffmpeg
+          python3 -m pip install pymupdf imageio-ffmpeg pillow
           ln -s "$(python3 -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" "$RUNNER_TEMP/media/bin/ffmpeg"
           mkdir -p evidence
-          npm run test:grundlagen
-          npm run test:vorbereitung
-          npm run test:fachelemente
-          npm run test:wiederverwendung
+          failed=0
+          for script in vorbereitung-desktop fachelemente-desktop runde08-desktop editor-grundlagen roundtrip; do
+            node --import tsx --import ./tests/ci-window.mjs "tests/$script.mjs" || failed=1
+          done
+          exit "$failed"
