@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: folio-revision-check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/codex/folio-1-0-rc-1612' }}
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -32,6 +32,13 @@ jobs:
       - name: Wertequadrat im echten Chromium-Renderer
         if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612' || github.ref == 'refs/heads/codex/folio-web-1612' || github.ref == 'refs/heads/codex/folio-didaktik-1612' || github.ref == 'refs/heads/codex/folio-methodenkoffer-1612' || github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt' || github.ref == 'refs/heads/revision/folio-methodenkoffer-chatgpt' || github.ref == 'refs/heads/codex/folio-unterrichtsabnahme-1512'
         run: CHROMIUM_PATH="$(command -v google-chrome)" node --import tsx tests/wertequadrat-browser.mjs
+      - name: Synthetische Übertragung im lokalen Browserpaar
+        if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libqrencode4
+          CHROMIUM_PATH="$(command -v google-chrome)" npm run test:mobilkamera
   mac:
     if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
     runs-on: macos-15
@@ -58,7 +65,16 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :FolioSourceCommit' "$bundle/Contents/Info.plist")" = "$GITHUB_SHA"
           echo "FOLIO_APP=$bundle" >> "$GITHUB_ENV"
           echo "ELECTRON_PATH=$bundle/Contents/MacOS/Folio" >> "$GITHUB_ENV"
+      - name: Vollbild und Phasenendton im isolierten Profil
+        run: |
+          set -euo pipefail
+          failed=0
+          node --import tsx --import ./tests/ci-window.mjs tests/runde093-vollbild.mjs "$FOLIO_APP" nachher || failed=1
+          node --import tsx --import ./tests/ci-window.mjs tests/runde092-last.mjs "$FOLIO_APP" nachher || failed=1
+          node --import tsx --import ./tests/ci-window.mjs tests/konsolidierung-native.mjs VorbereitetePhasen || failed=1
+          exit "$failed"
       - name: Natives Fenster, Fokus und Dateizustellung in isolierten Profilen
+        if: success() || (failure() && env.FOLIO_APP != '')
         run: |
           set -euo pipefail
           node --import tsx tests/finder-native.mjs

@@ -1,5 +1,6 @@
 // Accelerated wall clock only. The native process, playback, input, rendering and saves run normally.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
@@ -402,6 +403,7 @@ export async function simulate({
     await app.evaluate(({ dialog }, f) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
     }, file);
+    await title("Mehr").click();
     await btn("PDF exportieren").click();
     await btn("Exportieren", dlg("Als PDF exportieren")).click();
     let result;
@@ -410,9 +412,39 @@ export async function simulate({
       if (!result) await p.waitForTimeout(100);
     }
     assert.ok(result?.length);
-    assert.equal((await PDFDocument.load(result)).getPageCount(), 47);
+    // A long argument list continues across sheets. Verify coverage and
+    // order independently of the precise line breaks in installed fonts.
+    const count = (await PDFDocument.load(result)).getPageCount();
+    const pages = execFileSync(
+      process.env.PDFTOTEXT || "pdftotext",
+      ["-layout", file, "-"],
+      { encoding: "utf8" },
+    )
+      .split("\f")
+      .slice(0, -1);
+    assert.equal(pages.length, count);
+    assert.match(pages[0], /Vermutung/);
+    assert.match(pages[2], /Wachstum und Licht/);
+    const cards = pages.slice(6, -40);
+    assert.ok(cards.length > 0);
+    for (const [i, page] of cards.entries())
+      assert.ok(page.includes(i + 1 + "/" + cards.length));
+    const numbers = (text, label) =>
+      Array.from(text.matchAll(new RegExp(label + "\\s+(\\d+)", "gu")), (m) =>
+        Number(m[1]),
+      );
+    assert.deepEqual(
+      numbers(cards.join("\n"), "Begründung").sort((a, b) => a - b),
+      Array.from({ length: 50 }, (_, i) => i + 1),
+    );
+    pages
+      .slice(-40)
+      .forEach((page, i) =>
+        assert.deepEqual(numbers(page, "Versuchsreihe"), [i + 1]),
+      );
     console.log(
-      "PASS 47 Folien, Bild 3600 × 2160, PDF-Material, 50 Karten, Stand, Vorlage und Export mit 47 PDF-Seiten",
+      "PASS 47 Folien, Bild 3600 × 2160, PDF-Material, 50 Karten genau einmal, Stand, Vorlage, PDF-Seiten",
+      count,
     );
   }
   assert.equal(stops, 9);
