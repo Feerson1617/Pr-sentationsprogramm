@@ -826,10 +826,15 @@ async function preparedPhases() {
   await framePress(p,btn("Zurücksetzen",frame));
   assert.equal(await frame.locator("#time").innerText(),"07:00");
   await framePress(p,btn("Phasen bearbeiten",frame));
+  const phaseBounds=await iframe.boundingBox();
   await frame.locator("#p0").fill("Nur diese Sitzung");
   // Wait for the keyboard before testing the next real hit. Otherwise the
   // click can win the race with the focus message from the guest.
   await p.locator("[data-board-keyboard].expanded").waitFor();
+  assert.deepEqual(await iframe.boundingBox(),phaseBounds,"Das Phasenfenster bleibt bei Texteingabe stehen");
+  const widths=await p.locator("[data-board-keyboard].expanded button").evaluateAll(keys=>keys.map(k=>k.getBoundingClientRect().width));
+  if(await p.evaluate(()=>innerWidth>=1024)) assert.ok(widths.length && Math.min(...widths)>=44,"Tasten bleiben mindestens 44 px breit");
+  await shot("Arbeitsphasen-Tasten");
   await framePress(p,frame.locator("summary"));
   await frame.locator("#accent").fill("#ffffff");
   assert.equal(await frame.locator("#start").evaluate(e=>getComputedStyle(e).color),"rgb(0, 0, 0)");

@@ -68,6 +68,8 @@ jobs:
       - name: Vollbild und Phasenendton im isolierten Profil
         run: |
           set -euo pipefail
+          export FOLIO_LOAD_PDF="$RUNNER_TEMP/Last.folio"
+          node --import tsx tests/ci-pdf.mjs "$FOLIO_LOAD_PDF"
           failed=0
           node --import tsx --import ./tests/ci-window.mjs tests/runde093-vollbild.mjs "$FOLIO_APP" nachher || failed=1
           node --import tsx --import ./tests/ci-window.mjs tests/runde092-last.mjs "$FOLIO_APP" nachher || failed=1

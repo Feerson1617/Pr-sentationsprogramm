@@ -79,6 +79,15 @@ export function BoardKeyboard({ live }: { live: boolean }) {
         setField(null);
         return;
       }
+      const guest = widgetField(field);
+      // The longest row has 12 keys. Even at 1024×768 we can often leave
+      // the centre of a widget free without going below 44 px per key.
+      const bounds = field.getBoundingClientRect();
+      const center = bounds.left + bounds.width / 2;
+      const available = Math.floor(Math.max(center, innerWidth - center) - 28);
+      const minKeysWidth = 12 * 44 + 11 * 4 + 16;
+      el.style.maxWidth = open && guest && available >= minKeysWidth
+        ? available + "px" : "";
       const w = el.offsetWidth,
         h = el.offsetHeight;
       if (formDialog) {
@@ -92,7 +101,6 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       const r = field.getBoundingClientRect();
       let top = r.top,
         bottom = r.bottom;
-      const guest = widgetField(field);
       if (guest) {
         top = r.top + guest.top * r.height;
         bottom = r.top + guest.bottom * r.height;
@@ -117,7 +125,6 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       if (open && guest) {
         // Keep the widget's central controls within reach when there is
         // room to put the keys on one side. Never move the widget itself.
-        const center = r.left + r.width / 2;
         const right = innerWidth - w - 4;
         if (right >= center + 24) x = Math.min(right, r.right + 8);
         else if (4 + w <= center - 24) x = Math.max(4, r.left - w - 8);

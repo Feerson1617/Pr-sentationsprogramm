@@ -25,7 +25,7 @@ const base = blank("Startversuch"),
   warn = blank("Warnversuch"),
   mess = blank("Messversuch"),
   pdf = JSON.parse(
-    await readFile("evidence/runde08/material/material-1.folio", "utf8"),
+    await readFile(process.env.FOLIO_LOAD_PDF ?? "evidence/runde08/material/material-1.folio", "utf8"),
   );
 pdf.name = "PDF-Versuch";
 const c = emptyChart("line");
