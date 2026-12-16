@@ -1,4 +1,5 @@
-import { Axis3D, Triangle, Workflow } from "lucide-react";
+import {workshop,type Workshop} from "./workshop";
+import { Scale,Axis3D, Triangle, Workflow } from "lucide-react";
 import { relationBoard } from "./board-generators";
 import { item, type Doc } from "./model";
 import { emptyAssessment } from "./value-square";
@@ -26,6 +27,9 @@ function axes(
   ];
 }
 
+function sheet(doc:Doc, mode:Workshop["mode"]){
+ return [item("workshop",{x:doc.width*.02,y:doc.height*.025,w:doc.width*.96,h:doc.height*.95,workshop:workshop(mode)})];
+}
 export const methods = [
   {
     id: "square",
@@ -48,5 +52,6 @@ export const methods = [
     create: relationBoard,
     features: ["links", "cards"],
   },
+  {id:"balance",name:"Argumentationswippe",icon:Scale,create:(d:Doc)=>sheet(d,"balance"),features:["cards","legend","balance"]},
 ] as const;
 export type Method = (typeof methods)[number];

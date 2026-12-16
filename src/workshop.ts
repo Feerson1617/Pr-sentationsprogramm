@@ -1,0 +1,195 @@
+import {validLabelFields,type LabelStyle} from "./label-style";
+import {fonts} from "./fonts";
+
+export type Card = {
+  id:string; text:string; color:string; style:LabelStyle & {font?:string; align?:"left"|"center"|"right"};
+  // Only this signed coordinate contributes to the balance. null = tray.
+  position:number|null;
+  category?:string;
+};
+export type KeyEntry={id:string;name:string;color:string};
+export type Workshop={
+  version:1; mode:"balance"|"sort"|"living"|"key";
+  title:string; sides:[string,string]; cards:Card[]; legend:KeyEntry[];
+  categories:KeyEntry[]; arrangement:"columns"|"rows"|"grid"|"placemat";
+};
+export const newId=()=>crypto.randomUUID();
+export const entry=(name:string,color:string):KeyEntry=>({id:newId(),name,color});
+export const cardColors=["#397658","#3769ac","#b27728","#964659","#7154a5","#29838b"];
+export function newCard(text=""):Card{return {id:newId(),text,color:cardColors[0],style:{},position:null};}
+export function workshop(mode:Workshop["mode"]):Workshop{
+  return {version:1,mode,title:mode==="balance"?"Leitfrage":mode==="living"?"Aussagen":mode==="key"?"Legende":"Sortierboard",
+    sides:["Pro","Contra"],cards:[],categories:[],arrangement:"columns",legend:[entry("Grün",cardColors[0]),entry("Blau",cardColors[1])]};
+}
+const hex=(c:unknown)=>typeof c==="string"&&/^#[a-f0-9]{6}$/i.test(c);
+const label=(s:unknown,n=180)=>typeof s==="string"&&s.length<=n;
+const unique=(parts:KeyEntry[]|Card[])=>Array.isArray(parts)&&parts.every(p=>p&&label(p.id,100)&&p.id&&hex(p.color))&&new Set(parts.map(p=>p.id)).size===parts.length;
+export function validLegend(parts:KeyEntry[]){
+  return unique(parts)&&parts.every(e=>label(e.name));
+}
+export function validWorkshop(b:Workshop|undefined){
+ if(!b||b.version!==1||!["balance","sort","key","living"].includes(b.mode)||!label(b.title)||!Array.isArray(b.sides)||b.sides.length!==2||!b.sides.every(s=>label(s))||
+ !validLegend(b.legend)||!validLegend(b.categories)||!unique(b.cards)||!["columns","rows","grid","placemat"].includes(b.arrangement))return false;
+ if(b.mode==="sort"? !b.categories.length||b.arrangement==="placemat"&&b.categories.length!==5:b.categories.length>0)return false;
+ const ids=new Set(b.categories.map(z=>z.id));
+ return (b.mode==="sort"||b.mode==="balance"||!b.cards.length)&&b.cards.every(c=>
+ label(c.text,10000)&&c.style&&typeof c.style==="object"&&!Array.isArray(c.style)&&validLabelFields(c.style)&&
+ (c.style.size===undefined||c.style.size<=60)&&
+ (c.style.font===undefined||fonts.some(f=>f===c.style.font))&&
+ (c.style.align===undefined||["left","center","right"].includes(c.style.align))&&
+ (c.category===undefined||ids.has(c.category))&&
+ (c.position===null||b.mode==="balance"&&Number.isFinite(c.position)&&Math.abs(c.position)<=1));
+}
+
+export type Box={x:number;y:number;w:number;h:number};
+export type Placement=Box & {card:Card;page:number;zone:string;lines:string[]};
+export type Zone=Box & {id:string;name:string;color:string};
+export const tray="tray";
+export function inclination(cards:Card[]){
+  // Kahan summation keeps cancellation stable even in large groups.
+  let t=0,correction=0;
+  for(const c of cards){
+    const value=(c.position??0)-correction,next=t+value;
+    correction=next-t-value;t=next;
+  }
+  return Math.tanh(t*.55);
+}
+export function balancePosition(x:number,center:number,radius:number) {
+ return Math.max(-1,Math.min(1,(x-center)/radius));
+}
+let canvas:CanvasRenderingContext2D|null;
+const widthCache=new Map<string,number>();
+function wrapCard(c:Card,w:number){
+ const {size=21,bold,italic,font=fonts[0]}=c.style;
+ const spec=(italic?"italic ":"")+(bold?"700 ":"400 ")+size+"px "+JSON.stringify(font);
+ if(typeof document!=="undefined")canvas??=document.createElement("canvas").getContext("2d");
+ if(canvas)canvas.font=spec;
+ const span=(s:string)=>{
+   const key=spec+"|"+s;
+   let width=widthCache.get(key);
+   if(width===undefined){
+     width=canvas?.measureText(s).width??Array.from(s).length*size*.6;
+     if(widthCache.size>4000)widthCache.clear();
+     widthCache.set(key,width);
+   }
+   return width;
+ };
+ const lines:string[]=[];
+ for(const text of c.text.split("\n")){
+   let cur="";
+   for(const chunk of text.split(/(\s+)/u)){
+     if(cur&&span(cur+chunk)>w-26){lines.push(cur.trimEnd());cur="";}
+     if(!cur&&!chunk.trim())continue;
+     if(span(chunk)>w-26){
+       for(const ch of Array.from(chunk)){
+         if(cur&&span(cur+ch)>w-26){lines.push(cur);cur="";}
+         cur+=ch;
+       }
+     }else cur+=chunk;
+   }
+   lines.push(cur.trimEnd());
+ }
+ return {lines};
+}
+// A long contribution can continue on another view, without changing its identity or weight.
+function* fragments(c:Card,width:number,available:number){
+ const {lines}=wrapCard(c,width);
+ const lh=(c.style.size??21)*1.23;
+ const n=Math.max(1,Math.floor((available-22)/lh));
+ for(let i=0;i<lines.length;i+=n){
+   const part=lines.slice(i,i+n);
+   yield {lines:part,ch:Math.min(available,Math.max(52,Math.ceil(part.length*lh)+22))};
+ }
+}
+export function workshopLayout(b:Workshop,w:number,h:number){
+ const main=w-258, center=main/2, radius=Math.max(1,center-126),baseline=h-142;
+ const slope=inclination(b.cards)*Math.min(86,h*.119)/(main/2);
+ const beam=(x:number)=>baseline+(x-center)*slope;
+ const zones:Zone[]=[{id:tray,name:"Ablage",color:"#718078",x:main+8,y:64,w:242,h:h-82}];
+ const places:Placement[]=[];
+ const pageCount=new Map<string,number>();
+ if(b.mode==="sort"){
+  const n=b.categories.length, cols=b.arrangement==="columns"?n:b.arrangement==="rows"?1:Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols);
+  const a=main-24,v=h-84;
+  b.categories.forEach((g,i)=>{
+    const col=i%cols,row=Math.floor(i/cols);
+    const [x,y,dx,dy]=b.arrangement==="placemat"?[[0,0,.33,1],[.33,0,.34,.3],[.67,0,.33,1],[.33,.7,.34,.3],[.33,.3,.34,.4]][i]:[col/cols,row/rows,1/cols,1/rows];
+    zones.push({...g,x:12+x*a,y:64+y*v,w:dx*a-6,h:dy*v-6});
+  });
+ }
+ // Page breaks are a view concern. Keep the chosen x, including duplicates.
+ const stack:Placement[]=[];
+ let page=0;
+ for(const card of b.cards){
+   if(b.mode!=="balance"||card.position===null)continue;
+   const mid=center+card.position*radius, cw=220, x=mid-cw/2;
+   const area=baseline-86-Math.abs(slope)*center;
+   for(const {lines,ch} of fragments(card,cw,area)){
+   const start=Math.min(beam(x),beam(x+cw))-12-ch;
+   let y=start;
+   for(const other of stack)if(x<other.x+other.w+8&&x+cw+8>other.x)y=Math.min(y,other.y-8-ch);
+   if(y<68&&stack.length){page++;stack.length=0;y=start;}
+   const box={x,y,w:cw,h:ch,card,lines,page,zone:"beam"};
+   places.push(box);stack.push(box);
+   }
+ }
+ pageCount.set("beam",page+1);
+ for(const zone of zones){
+   const list=b.cards.filter(c=>b.mode==="sort"?(c.category??tray)===zone.id:c.position===null);
+   const width=zone.w-16,cols=Math.max(1,Math.floor(width/228)),cw=(width-8*(cols-1))/cols;
+   const top=zone.y+52;
+   const floors=Array(cols).fill(top) as number[];
+   let page=0;
+   for(const card of list){
+     for(const {lines,ch} of fragments(card,cw,zone.h-62)){
+     const col=floors.indexOf(Math.min(...floors));
+     if(floors[col]+ch>zone.y+zone.h-6){page++;floors.fill(top);}
+     places.push({x:zone.x+8+col*(cw+8),y:floors[col],w:cw,h:ch,card,lines,page,zone:zone.id});
+     floors[col]+=ch+8;
+     }
+   }
+   pageCount.set(zone.id,page+1);
+ }
+ return {zones,places,pageCount,center,radius,beam,baseline,main,slope};
+}
+export function workshopSize(w:number,h:number,b:Workshop){
+ const k=Math.min(w/1220,h/670);
+ const width=w/k,height=h/k;
+ return {k,w:width,h:height,big:b.mode==="balance"||b.mode==="sort"};
+}
+export function dropCards(b:Workshop,ids:string[],x:number,y:number,layout:ReturnType<typeof workshopLayout>){
+ const zone=layout.zones.find(z=>x>=z.x&&x<=z.x+z.w&&y>=z.y&&y<=z.y+z.h);
+ if(!zone&&(b.mode!=="balance"||x>layout.main))return;
+ for(const c of b.cards){
+   if(!ids.includes(c.id))continue;
+   if(b.mode==="balance")c.position=zone?null:balancePosition(x,layout.center,layout.radius);
+   else if(zone?.id===tray)delete c.category;else c.category=zone?.id;
+ }
+}
+
+export function drawBoard(g:CanvasRenderingContext2D,b:Workshop,width:number,height:number){
+ const {w,h,k,big}=workshopSize(width,height,b);
+ g.save();g.fillStyle="#fafbf8";g.fillRect(0,0,width,height);
+ g.fillStyle="#23372f";
+ if(!big){g.font="bold 20px sans-serif";g.fillText(b.title,8,26,width-10);g.restore();return;}
+ g.scale(k,k);
+ const {zones,places,main,center,beam,baseline}=workshopLayout(b,w,h);
+ g.font="bold 28px sans-serif";g.textAlign="center";g.fillText(b.title,center,40,main);
+ if(b.mode==="balance"){
+ g.strokeStyle="#285641";g.lineWidth=10;g.beginPath();g.moveTo(20,beam(20));g.lineTo(main-20,beam(main-20));g.stroke();
+ g.beginPath();g.moveTo(center,baseline);g.lineTo(center-30,baseline+70);g.lineTo(center+30,baseline+70);g.fill();
+ b.sides.forEach((s,i)=>g.fillText(s,center*(i+.5),h-22,center-40));
+ }
+ g.lineWidth=2;g.font="bold 20px sans-serif";
+ for(const z of zones){g.strokeStyle=z.color;g.strokeRect(z.x,z.y,z.w,z.h);g.fillText(z.name,z.x+z.w/2,z.y+34,z.w-12);}
+ for(const {card,x,y,w:width,h:height,page,lines} of places){
+ if(page)continue;
+ g.fillStyle=card.color+"19";g.fillRect(x,y,width,height);
+ g.fillStyle=card.color;g.fillRect(x,y,6,height);
+ const {color,size=21,bold,italic,font=fonts[0],align="left"}=card.style;
+ g.fillStyle=color??"#23372f";g.font=(italic?"italic ":"")+(bold?"bold ":"")+size+"px "+JSON.stringify(font);
+ g.textAlign=align;
+ lines.forEach((s,i)=>{const t=10+size+i*size*1.23;if(t<=height)g.fillText(s,x+(align==="center"?width/2:align==="left"?14:width-8),y+t,width-24)});
+ }
+ g.restore();
+}

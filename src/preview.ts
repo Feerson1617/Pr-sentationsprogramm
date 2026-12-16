@@ -120,6 +120,7 @@ export async function cover(doc: Doc) {
       );
     else if(it.kind==="valueSquare"||it.kind==="valueLegend")
       await (await import("./value-preview")).drawValues(c,it,doc);
+    else if(it.workshop) (await import("./workshop")).drawBoard(c,it.workshop,it.w,it.h);
     else if (it.chart)
       await (
         await import("./chart-preview")

@@ -157,6 +157,7 @@ import { renderCrop } from "./camera/capture";
 import { adoptMaterial, type MaterialPage } from "./material-layout";
 import { escapeMaterialText } from "./mystery-import";
 import { growText } from "./text-layout";
+import {methodPages} from "./method-print";
 import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
 import { bindStatistics, preferredStatisticsColumns, statisticsColumn } from "./statistics";
@@ -1057,6 +1058,7 @@ export function App({ initial }: { initial: Workspace }) {
       }
       const handout=r.layout==="2"?2:r.layout==="4"?4:1;
       if(r.edition==="student")d=await sealExportImages(studentPDF(d));
+      ({doc:d,pages}=methodPages(d,pages));
       if(handout!==1)d={...d,name:d.name+" – Handout"};
       async function render(document: Doc, indices: number[]) {
         flushSync(() => setPrint({ doc: document, pages: indices }));
@@ -1715,6 +1717,7 @@ export function App({ initial }: { initial: Workspace }) {
       return {icon:ChartLine,label:"Diagramm",title:"Diagramm bearbeiten",run:run(()=>setPanel({id:obj.id}))};
     }
     if(obj.kind==="app"||obj.kind==="video")return {icon:Maximize2,label:"Maximieren",run:run(()=>setMaxApp(obj.id))};
+    if(obj.workshop&&["balance","sort"].includes(obj.workshop.mode))return {icon:Plus,label:"Karte",title:"Karte hinzufügen",run:run(()=>window.dispatchEvent(new CustomEvent("folio-add-card",{detail:obj.id})))};
     if(obj.valueSquare?.triangle)return {icon:SlidersHorizontal,label:"Raster",title:"Dreieck gestalten",run:run(()=>window.dispatchEvent(new CustomEvent("folio-triangle",{detail:obj.id})))};
     if(obj.valueSquare?.positions.length){
       const on=obj.valueSquare.positions.every(v=>v.hatch);
@@ -3223,7 +3226,7 @@ export function App({ initial }: { initial: Workspace }) {
                               : {
                                   shape: "Form",
                                   valueSquare: obj.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat",
-                                  valueLegend: "Legende",
+                                  workshop:"Methode",valueLegend: "Legende",
                                   ink: "Zeichnung",
                                   chart: "Diagramm",
                                   table: "Tabelle",

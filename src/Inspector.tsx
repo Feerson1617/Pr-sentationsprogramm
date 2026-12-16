@@ -1,9 +1,9 @@
 import { labelRef } from "./keyboard-format";
 import { labelStyle } from "./label-style";
 import { timerCaption } from "./timer-caption";
-import { PersonalColors } from "./personal-colors";
+import {Swatches} from "./Swatches";
 import { imageAccept } from "./file-import";
-import { useContext } from "react";
+
 import { formatCells } from "./table-edit";
 import { designDefaults, type Design } from "./design";
 import { connector, isLine, type Connector } from "./connectors";
@@ -31,15 +31,12 @@ import {
   Image as ImageIcon,
   Shapes,
   Timer,
-  Plus,
-  Check,
+
   List,
 } from "lucide-react";
 import { type Item, type Slide, fonts, type Shape } from "./model";
 import { IconButton } from "./ui";
 import { normalizeTimerName, timerNameLimit, timerColors } from "./timer-caption";
-const colors = ["#ffffff", "#f7f2e7", "#d6dcd3", "#597d64", "#30382f"];
-const colorNames = ["Weiß", "Elfenbein", "Graugrün", "Salbei", "Anthrazit"];
 export const shapeNames: Record<Shape, string> = {
   rect: "Rechteck",
   round: "Rundrechteck",
@@ -60,7 +57,7 @@ export const kindNames = {
   audio: "Audio",
   video: "Video",
   ink: "Zeichnung",
-  valueSquare:"Wertequadrat",valueLegend:"Wertequadrat-Legende",
+  workshop:"Methode",valueSquare:"Wertequadrat",valueLegend:"Wertequadrat-Legende",
 };
 export const kindIcons = {
   text: Type,
@@ -74,51 +71,8 @@ export const kindIcons = {
   audio: Music,
   video: Film,
   ink: Shapes,
-  valueSquare:ChartColumn,valueLegend:Table2,
+  workshop:Table2,valueSquare:ChartColumn,valueLegend:Table2,
 };
-function Swatches({
-  value,
-  set,
-  palette = colors,
-  labels,
-}: {
-  palette?: string[];
-  labels?: Readonly<Record<string,string>>;
-  value: string;
-  set: (v: string) => void;
-}) {
-  const personal = useContext(PersonalColors);
-  return (
-    <div className="swatches">
-      {[...new Set([...personal.slice(0, 3), ...palette])].map((c) => (
-        <button
-          key={c}
-          data-chosen-color={c}
-          title={labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c}
-          aria-label={"Farbe " + (labels?.[c] ?? colorNames[colors.indexOf(c)] ?? c)}
-          className={value === c ? "picked" : ""}
-          style={{
-            background: c,
-            color: colors.indexOf(c) > 2 ? "white" : "#343833",
-          }}
-          onClick={() => set(c)}
-        >
-          {value === c && <Check size={14} />}
-        </button>
-      ))}
-      <label title="Eigene Farbe">
-        <Plus />
-        <input
-          type="color"
-          list="folio-palette"
-          aria-label="Eigene Farbe"
-          value={value.startsWith("#") ? value : "#ffffff"}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
-    </div>
-  );
-}
 function NumberField({
   label,
   value,
@@ -764,7 +718,7 @@ export function Inspector({
                     <button onClick={editChart} disabled={it.locked}>
                       Diagrammdaten bearbeiten
                     </button>
-                  ) : it.kind==="valueSquare"||it.kind==="valueLegend"?(
+                  ) : it.workshop ? <p>Inhalte direkt auf der Folie bearbeiten. Am Griff oben rechts die Methode verschieben.</p> : it.kind==="valueSquare"||it.kind==="valueLegend"?(
                     <p>{it.valueSquare?.triangle?.assessment?"Pro Gruppe je einen Wert auf den drei Achsen antippen. Punkte zum Ändern ziehen.":it.valueSquare?.triangle?"Im Dreieck einen Schwerpunkt antippen oder verschieben. Die drei Anteile ergeben zusammen 100 %.":it.kind==="valueSquare"?"Achsenbeschriftungen und Gruppenpositionen direkt auf der Folie bearbeiten.":"Legendennamen direkt bearbeiten. Positionen und Farben bleiben mit der Methode verbunden."}</p>
                   ) : it.kind === "app" ? (
                     appControls

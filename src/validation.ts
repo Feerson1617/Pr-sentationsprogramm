@@ -8,6 +8,7 @@ import { validConnection, isLine, syncLines } from "./connectors";
 import { validTable } from "./table";
 import { fitContentFrame, validGeometry } from "./geometry";
 import DOMPurify from "dompurify";
+import {validWorkshop} from "./workshop";
 import {documentVersion} from "./model";
 import type { Doc, Workspace, Folder, Entry, Live } from "./model";
 import { validTimerName } from "./timer-caption";
@@ -187,6 +188,7 @@ export function readDoc(value: unknown): Doc {
       check(image(s.bgAsset), "Das Hintergrundbild fehlt.");
     for (const it of s.items) {
       unique(it.id);
+      check(it.kind==="workshop"?validWorkshop(it.workshop):it.workshop===undefined,"Ungültige Methodenkarten.");
       check(it.kind==="valueSquare"?validValueSquare(it.valueSquare):it.valueSquare===undefined,"Ungültiges Wertequadrat.");
       check(it.valueSource===undefined||(it.kind==="valueLegend"&&id(it.valueSource)&&it.valueSource!==it.id),"Ungültige Wertequadrat-Legende.");
       check(it.phasePlan===undefined||(it.kind==="app"&&it.app?.entry==="arbeitsphasen.html"&&validPhasePlan(it.phasePlan)),"Ungültige Vorbereitung der Arbeitsphasen.");
@@ -204,7 +206,7 @@ export function readDoc(value: unknown): Doc {
           "video",
           "chart",
           "table",
-          "valueSquare","valueLegend",
+          "workshop","valueSquare","valueLegend",
         ].includes(it.kind),
         "Unbekannter Elementtyp.",
       );
@@ -286,7 +288,7 @@ export function readDoc(value: unknown): Doc {
               it.pdfPage! >= 1,
             "Fehlende PDF-Seite.",
           );
-      } else if(it.kind==="valueSquare"||it.kind==="valueLegend"){
+      } else if(it.kind==="workshop"||it.kind==="valueSquare"||it.kind==="valueLegend"){
         check(it.font===undefined||text(it.font),"Ungültige Beschriftung des Wertequadrats.");
       } else if (it.kind === "chart") {
         check(validChart(it.chart), "Ungültige Diagrammdaten.");

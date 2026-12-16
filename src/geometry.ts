@@ -20,6 +20,7 @@ export function validGeometry(it: Box & { rotation: number }) {
   );
 }
 export function dimensionFloor(it: Item, axis: "w" | "h") {
+  if(it.workshop)return Math.min(it[axis],["key","living"].includes(it.workshop.mode)?axis==="w"?175:70:axis==="w"?440:245);
   if (it.kind === "chart")
     return axis === "w" ? chartMinWidth : chartMinHeight(it.chart, it.w);
   if (it.kind === "table" && it.table)

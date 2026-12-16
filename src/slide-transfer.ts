@@ -227,7 +227,7 @@ export function makeTemplate(
   return fresh;
 }
 const styleFields = {
-  valueSquare:["font","opacity"],valueLegend:["font","opacity"],
+  workshop:["opacity"],valueSquare:["font","opacity"],valueLegend:["font","opacity"],
   chart: ["font", "color", "opacity"],
   table: [
     "font",

@@ -6,6 +6,7 @@ import { ImageFrame } from "./ImageFrame";
 import { outsideSlide } from "./geometry";
 import { captionClipped } from "./text-fit";
 import { labelBox, lineLabelPlacement } from "./shape-label";
+import { CardBoard } from "./CardBoard";
 import { relationCard,canStartRelation } from "./board-generators";
 import {
   connector,
@@ -1106,6 +1107,8 @@ export function SlideSurface({
                         shapeEditing.finish();
                     }}
                   />
+                ) : it.workshop ? (
+                  <CardBoard key={doc.id+":"+slide.id+":"+it.id} it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?workshop=>edit.transform(new Map([[it.id,{workshop}]])):undefined}/>
                 ) : it.kind==="valueSquare"&&it.valueSquare?(
                   <ValueSquareWidget requested={axisRequest?.board===it.id?axisRequest:undefined} key={doc.id+":"+slide.id+":"+applications?.session+":"+it.id} it={it} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ):it.kind==="valueLegend"?(
@@ -1229,19 +1232,19 @@ export function SlideSurface({
                   <Link2 />
                 </button>
               )}
-              {(it.app || it.kind === "table" || it.kind==="valueSquare" || it.kind==="valueLegend" || (quickControls && it.kind === "camera")) &&
+              {(it.workshop || it.app || it.kind === "table" || it.kind==="valueSquare" || it.kind==="valueLegend" || (quickControls && it.kind === "camera")) &&
                 edit &&
                 (applications?.tools || quickControls) && (
                   <button
                     className="app-grip"
                     style={
-                      it.kind==="valueSquare"||it.kind==="valueLegend"
+                      it.workshop||it.kind==="valueSquare"||it.kind==="valueLegend"
                         ? {left:"auto",top:0,right:0}
                         : it.kind==="table" ? tableGrip(original,screenScale,doc.height,quickControls) : undefined
                     }
                     title={
                       "Auswählen oder verschieben · " +
-                      (it.app?.name ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?(it.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat"):it.kind==="valueLegend"?"Legende":"Tabelle"))
+                      (it.app?.name ?? it.workshop?.title ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?(it.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat"):it.kind==="valueLegend"?"Legende":"Tabelle"))
                     }
                     onPointerDown={(e) => down(e, it)}
                   >
@@ -1297,9 +1300,9 @@ export function SlideSurface({
           else if(bottom+gap+pad<=doc.height)quickTop=bottom+gap+"px";
           else if(box.x>=gap+pad)quickLeft=box.x-gap+"px";
           else if(box.y>=gap+pad)quickTop=box.y-gap+"px";
-          else if(it.app || it.kind==="camera" || it.kind==="valueSquare" || it.kind==="valueLegend"){
+          else if(it.workshop || it.app || it.kind==="camera" || it.kind==="valueSquare" || it.kind==="valueLegend"){
             quickTop=Math.max(pad,box.y+pad)+"px";
-            quickLeft=(it.kind==="valueSquare" || it.kind==="valueLegend" ? right-3*pad : box.x+4*pad)+"px";
+            quickLeft=(it.workshop || it.kind==="valueSquare" || it.kind==="valueLegend" ? right-3*pad : box.x+4*pad)+"px";
           }
           // A bound arrow ends inside its card's hit area. Keep the action
           // button beside the span, clear of both cards and the selection grips.
