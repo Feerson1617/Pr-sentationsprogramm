@@ -221,8 +221,16 @@ export function download(data: Blob, name: string) {
   const url = URL.createObjectURL(data);
   a.href = url;
   a.download = name;
+  // Follow the activating user gesture synchronously inside the SCO.
+  // Some browser hosts ignore a detached download anchor.
+  const trial = webTrial();
+  if (trial) {
+    a.hidden = true;
+    document.body.append(a);
+  }
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), webTrial()?60000:2000);
+  if (trial) setTimeout(() => a.remove(), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), trial ? 60000 : 2000);
 }
 export async function exportProject(d: Doc) {
   if (webTrial()) return download(webExport(d),d.name+".folio");

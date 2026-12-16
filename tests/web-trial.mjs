@@ -82,6 +82,10 @@ async function launch() {
   p = await ctx.newPage();
   p.setDefaultTimeout(7500);
   p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => {
+    if (m.type() === "error" || m.type() === "warning")
+      console.log("Browser", m.text().slice(0, 200));
+  });
   await p.goto(host + "/lms");
   frame = p.frameLocator("iframe");
   await frame.locator(".studio.editor").waitFor();
@@ -128,9 +132,44 @@ async function openFile(path) {
   }
 }
 async function write(n) {
-  const download = p.waitForEvent("download");
-  await frame.locator(".trial-save").tap();
-  const file = await download;
+  const save = frame.locator(".trial-save");
+  await save.evaluate((button) => {
+    window.exportEvents = [];
+    for (const name of ["pointerdown", "pointerup", "click"])
+      button.addEventListener(
+        name,
+        (e) =>
+          window.exportEvents.push([
+            e.type,
+            e.isTrusted,
+            navigator.userActivation?.isActive,
+          ]),
+        { once: true },
+      );
+    document.addEventListener(
+      "click",
+      (e) => {
+        if (e.target instanceof HTMLAnchorElement)
+          window.exportEvents.push([
+            "download",
+            e.target.download.endsWith(".folio"),
+            navigator.userActivation?.isActive,
+          ]);
+      },
+      { once: true },
+    );
+  });
+  const [file] = await Promise.all([
+    p.waitForEvent("download", { timeout: 20000 }),
+    save.tap(),
+  ]).catch(async (e) => {
+    console.error(
+      "Download fehlt",
+      n,
+      await save.evaluate(() => window.exportEvents),
+    );
+    throw e;
+  });
   assert.match(file.suggestedFilename(), /\.folio$/);
   const target = join(out, n + ".folio");
   await file.saveAs(target);
@@ -233,7 +272,7 @@ try {
   await keys.waitFor();
   await btn("a", keys).tap();
   await btn("b", keys).tap();
-  await btn("Rücktaste",keys).tap();
+  await btn("Rücktaste", keys).tap();
   await shot("Tastatur");
   await btn("Tastatur ausblenden", keys).tap();
   const entry = frame.locator(".method-popup");
