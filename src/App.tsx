@@ -170,6 +170,36 @@ import { studentPDF, imposeHandout } from "./pdf-editions";
 import { StatisticsDialog } from "./StatisticsDialog";
 import { bindStatistics, preferredStatisticsColumns, statisticsColumn } from "./statistics";
 import type { TableData } from "./table";
+// A browser may omit the synthesized click after a drag on the board.
+// Trigger one download inside the trusted touch release. Mouse and keyboard
+// activation continue to use the normal button click.
+function TrialSave({ save }: { save: () => void }) {
+  const touch = useRef<number | null>(null);
+  return (
+    <button
+      className="trial-save"
+      title="Nur in dieser Sitzung · Als Folio-Datei exportieren"
+      onPointerDown={(e) => {
+        if (e.isPrimary)
+          touch.current = e.pointerType === "touch" ? e.pointerId : null;
+      }}
+      onPointerCancel={() => { touch.current = null; }}
+      onPointerUp={(e) => {
+        if (touch.current !== e.pointerId) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX < r.right &&
+            e.clientY >= r.top && e.clientY < r.bottom) save();
+      }}
+      onClick={(e) => {
+        if (touch.current === null || e.detail === 0) save();
+        touch.current = null;
+      }}
+    >
+      Datei sichern
+    </button>
+  );
+}
+
 export function App({ initial }: { initial: Workspace }) {
   const st = useStudio(initial);
   const {
@@ -2716,7 +2746,7 @@ export function App({ initial }: { initial: Workspace }) {
             </button>
             <div className="header-end">
               {finderLibrary&&st.saved.includes("fehl")&&<button onClick={saveRescue}>Kopie sichern</button>}
-              {webTrial() ? <button className="trial-save" title="Nur in dieser Sitzung · Als Folio-Datei exportieren" onClick={()=>void exportProject(doc).catch(reportExport)}>Datei sichern</button> : st.saved.includes("fehl") ? (
+              {webTrial() ? <TrialSave save={()=>void exportProject(doc).catch(reportExport)}/> : st.saved.includes("fehl") ? (
                 <button
                   className="save-status error"
                   onClick={() => void st.flush()}

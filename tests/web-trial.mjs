@@ -53,7 +53,7 @@ await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const host = "http://127.0.0.1:" + server.address().port;
 const errors = [],
   requests = [];
-let b, p, frame;
+let b, p, frame, downloads;
 const btn = (name, where = frame) =>
   where.getByRole("button", { name, exact: true });
 const shot = async (n) => p.screenshot({ path: join(out, n + ".png") });
@@ -80,6 +80,8 @@ async function launch() {
     return route.abort();
   });
   p = await ctx.newPage();
+  downloads = 0;
+  p.on("download", () => downloads++);
   p.setDefaultTimeout(7500);
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
@@ -159,9 +161,14 @@ async function write(n) {
       { once: true },
     );
   });
+  const prior = downloads;
   const [file] = await Promise.all([
     p.waitForEvent("download", { timeout: 20000 }),
-    save.tap(),
+    n === "Nach-Fehler"
+      ? save.press("Enter")
+      : n === "Umfangreich"
+        ? save.click()
+        : save.tap(),
   ]).catch(async (e) => {
     console.error(
       "Download fehlt",
@@ -173,6 +180,8 @@ async function write(n) {
   assert.match(file.suggestedFilename(), /\.folio$/);
   const target = join(out, n + ".folio");
   await file.saveAs(target);
+  await p.waitForTimeout(300);
+  assert.equal(downloads, prior + 1, "Genau eine Datei pro Aktion");
   console.log("Export", n, hash(await readFile(target)));
   return target;
 }
