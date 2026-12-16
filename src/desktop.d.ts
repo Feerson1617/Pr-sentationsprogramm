@@ -49,14 +49,19 @@ declare global {
       open(lazy?: boolean): Promise<{
         workspace: Workspace & { issues: string[] };
         first: boolean;
+        tree?:boolean;
+        emergency?:boolean;
         path: string;
       }>;
       init(w: Workspace): Promise<Workspace & { issues: string[] }>;
       preserve(raw: unknown): Promise<void>;
       save(delta: Delta): Promise<void | { needLiveDoc: true }>;
       changed(): Promise<boolean>;
+      finder(type?:"folder"|"project",id?:string):Promise<void>;
+      emergency():Promise<string|null>;
       manage(
-        action: "open" | "backup" | "salvage" | "restore",
+        action: "open" | "backup" | "salvage" | "restore" | "transfer" | "create",
+        cloud?:boolean,
       ): Promise<
         | string
         | { token: string; workspace: Workspace & { issues: string[] } }

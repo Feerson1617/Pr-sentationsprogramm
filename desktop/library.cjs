@@ -58,7 +58,8 @@ const {
   reference,
   resolveReference,
 } = require("./revisions.cjs");
-const catalogVersion = 2;
+const finder = require("./finder-library.cjs");
+const catalogVersion = 3;
 const previewVersion = 13;
 const { summary } = require("./catalog.cjs");
 const filename = (type, id, label = "") => {
@@ -90,6 +91,7 @@ class LibraryStore {
     this.signature = "";
   }
   async scan(publications = new Map(), { polling = false } = {}) {
+    const layout = await finder.check(this) ? finder.directoryIndex(this) : null;
     const nextReceipts = new Map();
     const files = new Map(),
       receipts = new Map(),
@@ -123,7 +125,10 @@ class LibraryStore {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name),
           rel = relative(this.root, path);
-        if (entry.isSymbolicLink()) continue;
+        if (entry.isSymbolicLink()) {
+          if (layout) issues.push(rel + " · Verknüpfung wird nicht verfolgt");
+          continue;
+        }
         if (entry.name.endsWith(".icloud")) {
           issues.push(rel + " · noch nicht heruntergeladen");
           stamps.push(rel);
@@ -131,10 +136,15 @@ class LibraryStore {
         }
         if (entry.name.startsWith(".")) continue;
         if (entry.isDirectory()) {
+          if (layout) {
+            await layout.directory(path);
+            stamps.push(rel + "/");
+          }
           await walk(path);
           continue;
         }
         if (!entry.isFile()) continue;
+        if (layout && !/\.folio$/i.test(entry.name)) continue;
         const receipt = /^([a-f0-9]{64})\.retired$/.exec(entry.name);
         if (!receipt && !/\.folio$|\.folder\.json$/i.test(entry.name)) continue;
         try {
@@ -180,10 +190,11 @@ class LibraryStore {
           let f =
             this.cache.get(path) ?? (this.lazy && this.diskIndex.get(rel));
           if (!f || f.stamp !== stamp || f.path !== path) {
-            const raw = await fs.readFile(path, "utf8");
+            const {raw, fileHash} = await finder.publication(this, path);
             const key = hash(raw),
               published = publications.get(key);
-            f = { ...(published ?? unpack(raw)), raw, key, stamp, path };
+            f = { ...(published ?? unpack(raw)), raw, key, stamp, path, fileHash };
+            if (layout && (f.type !== "project" || f.removed)) throw Error("Keine eigenständige Präsentation.");
             if (f.type === "project" && !f.removed) {
               if (this.lazy) {
                 const preview = await this.verify("cover", f.value.doc);
@@ -194,7 +205,7 @@ class LibraryStore {
           if (this.lazy && f.value?.deferred) index.set(rel, f);
           files.set(f.key, f);
           cache.set(path, f);
-          inventory.set(rel, f.key);
+          inventory.set(rel, f.fileHash ?? f.key);
         } catch (e) {
           if (missing(e)) continue;
           if (e.code === "ECANCELED") throw e;
@@ -224,6 +235,14 @@ class LibraryStore {
         );
       }
       this.diskIndex = index;
+    }
+    if (layout) {
+      const current = layout.finish(cache, issues);
+      return {
+        ...current, issues, receipts, legacy, damaged, ancestry: new Map(), bindings:"[]",
+        inventory: [...inventory].sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0),
+        signature: hash(JSON.stringify([stamps.sort(),issues.slice().sort(),current.folders.map(f=>[f.id,f.parent,f.name]).sort()])),
+      };
     }
     const bindingFile = join(this.local, "Zweige", hash(this.root) + ".json");
     const localBindings = await optional(bindingFile);
@@ -418,7 +437,7 @@ class LibraryStore {
     };
   }
   async open({ protect = true } = {}) {
-    await fs.mkdir(this.root, { recursive: true });
+    if (!this.tree) await fs.mkdir(this.root, { recursive: true });
     const result = await this.scan();
     this.descriptorKeys = new Map();
     this.bases = result.bases;
@@ -433,6 +452,8 @@ class LibraryStore {
         if (f.localFallback) continue;
         const id = view.slice(f.type.length + 1);
         try {
+          if (this.tree && f.type==="project")
+            await finder.cacheResources(this,f.value.deferred?.revisions ?? require("./app-resources.cjs").appRefs(f.value.doc));
           const dir = join(
             this.local,
             "Sicherungen",
@@ -444,7 +465,7 @@ class LibraryStore {
               if (!missing(e)) throw e;
             }))
           ) {
-            const raw = f.raw ?? (await fs.readFile(f.path, "utf8"));
+            const raw = await finder.rawOf(this,f);
             if (hash(raw) !== f.key)
               throw Error("Projektdatei hat sich geändert.");
             await this.snapshot(f.type, id, f.key, raw);
@@ -495,6 +516,7 @@ class LibraryStore {
         ref.type.length + 1,
       );
     const active = localId(session.activeReference) ?? session.active;
+    this.activeId = active;
     this.recent = { ...session.recent };
     for (const [id, ref] of Object.entries(session.recentReferences ?? {})) {
       const next = localId(ref);
@@ -583,7 +605,7 @@ class LibraryStore {
         !this.descriptorKeys.get(id)?.has(expected))
     )
       throw Error("Projekt wurde geändert. Bitte Dateien neu einlesen.");
-    const raw = f.raw ?? (await fs.readFile(f.path, "utf8"));
+    const raw = await finder.rawOf(this,f);
     if (hash(raw) !== f.key)
       throw Error("Projektdatei wurde während des Öffnens geändert.");
     const value = unpack(raw).value,
@@ -603,6 +625,7 @@ class LibraryStore {
     if (compact?.key === f.key && compact.value?.deferred)
       return {
         ...compact.value,
+        folder: view?.folder ?? compact.value.folder,
         doc: {
           ...compact.value.doc,
           id,
@@ -671,6 +694,10 @@ class LibraryStore {
         !(await this.canReuseSession(this.liveDocKey)))
       return { needLiveDoc: true };
     await fs.access(this.root);
+    if(this.tree){
+      await finder.check(this);
+      changes=finder.order(changes);
+    }
     this.recent = { ...this.recent, ...recent };
     const publications = new Map();
     if (changes.length && !this.writer) {
@@ -718,11 +745,11 @@ class LibraryStore {
       );
       const raw = encode(
         type,
-        source?.id ?? id,
+        this.tree ? id : source?.id ?? id,
         value,
-        parent,
+        this.tree && value ? null : parent,
         id,
-        source && parentIdentity(source),
+        !this.tree && source ? parentIdentity(source) : null,
         {
           writer: this.writer,
           line:
@@ -732,7 +759,7 @@ class LibraryStore {
               ? source.line
               : hash(randomUUID()),
         },
-        folder && reference(folder),
+        !this.tree && folder ? reference(folder) : undefined,
       );
       const key = hash(raw),
         next = { ...unpack(raw), key, raw };
@@ -740,15 +767,19 @@ class LibraryStore {
         await this.verify("project", next.value.doc);
       if (base?.raw) await this.snapshot(type, id, base.key, base.raw);
       if (value) await this.snapshot(type, id, key, raw);
-      const name = filename(type, id, value?.doc?.name ?? value?.name);
-      await atomic(this.root, name, raw);
-      next.path = join(this.root, name);
+      if (this.tree) {
+        await finder.publish(this,change,value,base,next);
+      } else {
+        const name = filename(type, id, value?.doc?.name ?? value?.name);
+        await atomic(this.root, name, raw);
+        next.path = join(this.root, name);
+      }
       this.bases.set(token, next);
       if (priorDescriptor)
         this.descriptorKeys.set(id, new Set([priorDescriptor]));
       else this.descriptorKeys.delete(id);
       publications.set(key, next);
-      if (parent) {
+      if (parent && !this.tree) {
         const dir = join(this.root, "Revisionen");
         await atomic(dir, key + ".retired", JSON.stringify(edge(next)));
         // Keep the immediate predecessor. Compact only an older managed
@@ -845,7 +876,13 @@ class LibraryStore {
     // actually reloads them.
     const state = await this.scan(publications);
     this.views = new Map(state.entries.map((e) => [e.doc.id, e]));
-    if (this.lazy)
+    if (this.tree) {
+      for(const c of changes) if(c.type==="folder" && c.value){
+        const token="folder:"+c.id;
+        if(state.bases.has(token))this.bases.set(token,state.bases.get(token));
+      }
+    }
+    if (this.lazy || this.tree)
       for (const [view, f] of this.bases) {
         const current = state.bases.get(view);
         if (current?.key === f.key) this.bases.set(view, current);
@@ -999,10 +1036,15 @@ class LibraryStore {
         throw Error("Sicherung unvollständig · " + incomplete.join(" · "));
       if (salvage && !before.damaged.size && !appDamage.size)
         throw Error("Keine beschädigten Originale zur Bergung vorhanden.");
+      if(this.tree){
+        await atomic(stage,finder.marker,JSON.stringify({version:1,id:randomUUID()}));
+        for(const [key,f] of before.bases) if(f.type==="folder")
+          await atomic(join(stage,relative(this.root,f.path)),finder.folderInfo,JSON.stringify({version:1,id:key.slice(7)}));
+      }
       for (const [path, f] of this.cache) {
         const rel = relative(this.root, path);
         const data = await fs.readFile(path);
-        if (hash(data) !== f.key)
+        if (hash(data) !== (f.fileHash ?? f.key))
           throw Error("Quelldatei während der Sicherung geändert.");
         await atomic(join(stage, dirname(rel)), basename(path), data);
       }

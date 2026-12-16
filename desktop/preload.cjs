@@ -1,4 +1,16 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
+async function libraryCall(name, ...args) {
+  try {
+    return await ipcRenderer.invoke(name, ...args);
+  } catch (e) {
+    throw Error(
+      String(e.message).replace(
+        /^Error invoking remote method '[^']+': (Error: )?/,
+        "",
+      ),
+    );
+  }
+}
 contextBridge.exposeInMainWorld("folioDesktop", {
   ...(process.platform === "darwin"
     ? {
@@ -6,8 +18,10 @@ contextBridge.exposeInMainWorld("folioDesktop", {
           ipcRenderer.invoke("presentation-screen", mode),
         decodeHEIF: (bytes) => ipcRenderer.invoke("decode-heif", bytes),
         pasteImages: () => ipcRenderer.invoke("paste-images"),
-        recognizeText: (bytes,token) => ipcRenderer.invoke("recognize-text", bytes,token),
-        cancelRecognition: (token) => ipcRenderer.invoke("recognize-text-cancel",token),
+        recognizeText: (bytes, token) =>
+          ipcRenderer.invoke("recognize-text", bytes, token),
+        cancelRecognition: (token) =>
+          ipcRenderer.invoke("recognize-text-cancel", token),
         generateQR: (value) => ipcRenderer.invoke("generate-qr", value),
       }
     : {}),
@@ -59,14 +73,16 @@ contextBridge.exposeInMainWorld("folioDesktop", {
   savePDF: (name, bytes) => ipcRenderer.invoke("save-pdf", name, bytes),
   printLayers: () => ipcRenderer.invoke("print-layers"),
   renderPDF: () => ipcRenderer.invoke("render-pdf"),
-  open: (...args) => ipcRenderer.invoke("library-open", ...args),
+  open: (...args) => libraryCall("library-open", ...args),
   project: (id, key) => ipcRenderer.invoke("library-project", id, key),
   summary: (id) => ipcRenderer.invoke("library-summary", id),
   init: (...args) => ipcRenderer.invoke("library-init", ...args),
   preserve: (...args) => ipcRenderer.invoke("library-legacy", ...args),
-  save: (...args) => ipcRenderer.invoke("library-save", ...args),
-  changed: (...args) => ipcRenderer.invoke("library-changed", ...args),
-  manage: (...args) => ipcRenderer.invoke("library-manage", ...args),
+  save: (...args) => libraryCall("library-save", ...args),
+  changed: (...args) => libraryCall("library-changed", ...args),
+  finder: (type, id) => libraryCall("library-finder", type, id),
+  emergency: () => libraryCall("library-emergency"),
+  manage: (...args) => libraryCall("library-manage", ...args),
   restored: (token) => ipcRenderer.invoke("library-restored", token),
   protect: (ids) => ipcRenderer.invoke("library-protect", ids),
   collection: (action, p) =>

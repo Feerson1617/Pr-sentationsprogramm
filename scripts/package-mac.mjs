@@ -42,6 +42,7 @@ try {
     await readFile("node_modules/electron/package.json", "utf8"),
   );
   const imageHelper = join(stage, "folio-mac-image");
+  const helpers = [imageHelper];
   if (process.platform === "darwin") {
     execFileSync(
       "swiftc",
@@ -55,6 +56,9 @@ try {
       ],
       { stdio: "inherit" },
     );
+    const publication = join(stage, "folio-publication");
+    execFileSync("swiftc", ["-O", "-target", "arm64-apple-macos12.0", "desktop/mac-publication.swift", "-o", publication], {stdio:"inherit"});
+    helpers.push(publication);
   } else if (process.env.FOLIO_MAC_IMAGE_HELPER) {
     await cp(process.env.FOLIO_MAC_IMAGE_HELPER, imageHelper);
   } else {
@@ -71,8 +75,8 @@ try {
     icon: "artwork/Folio.icns",
     electronVersion: electron.version,
     electronZipDir: process.env.FOLIO_ELECTRON_ZIPS,
-    extraResource: [imageHelper],
-    ignore: /^\/folio-mac-image$/,
+    extraResource: helpers,
+    ignore: /^\/folio-(?:mac-image|publication)$/,
     extendInfo: {
       ...(sourceCommit ? { FolioSourceCommit: sourceCommit } : {}),
       FolioBuildVariant: variant,

@@ -48,7 +48,8 @@ async function boot() {
     root.render(
       <main className="boot-error">
         <h1>Folio konnte nicht starten</h1>
-        <p>{String(e)}</p>
+        <p>Der Speicherort ist nicht erreichbar oder konnte nicht gelesen werden. Bitte Laufwerk und Download prüfen.</p>
+        {window.folioDesktop?.emergency&&<button onClick={async()=>{try{if(await window.folioDesktop!.emergency())alert("Separate Kopie gespeichert.")}catch(err){alert(String(err))}}}>Lokale Notfallkopie sichern</button>}
         <button onClick={() => location.reload()}>Erneut versuchen</button>
         {window.folioDesktop?.manage && (
           <button

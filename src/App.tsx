@@ -131,7 +131,7 @@ import { SlideSurface } from "./SlideView";
 import { LiveSlidePicker } from "./LiveSlidePicker";
 import { useStudio } from "./useStudio";
 import { Inspector, shapeNames } from "./Inspector";
-import { startupIssues } from "./storage";
+import { startupIssues, finderLibrary } from "./storage";
 import { Library, type LibraryLocation } from "./Library";
 import {
   Modal,
@@ -495,6 +495,17 @@ export function App({ initial }: { initial: Workspace }) {
       applyValueAction(d,id,command);
     });}catch(e){report(e);}
   }
+  async function saveRescue(){
+    try{
+      const path=await window.folioDesktop?.emergency();
+      if(!path)return;
+      st.setNotice("");
+      if(await ask("Separate Kopie gespeichert","Dateien neu laden",[],
+        "Deine Arbeit liegt im gewählten Ordner. Neu laden übernimmt den Bibliotheksstand von der Festplatte und verwirft noch offene Änderungen im Fenster. Die Kopie kannst du danach importieren."))
+        st.reloadAfterCopy();
+    }catch(e){report(e)}
+  }
+  const [unavailable, setUnavailable] = useState(false);
   const [external, setExternal] = useState(false);
   useEffect(() => {
     if (startupIssues.length) report(startupIssues.splice(0).join("\n"));
@@ -504,9 +515,9 @@ export function App({ initial }: { initial: Workspace }) {
     async function check() {
       try {
         const changed = await api!.changed();
-        if (active) setExternal(changed);
+        if(active){setUnavailable(false);setExternal(changed)}
       } catch (e) {
-        if (active) report(e);
+        if(active){setExternal(true);setUnavailable(finderLibrary);if(!finderLibrary)report(e)}
       }
     }
     const timer = setInterval(check, 5000);
@@ -2668,10 +2679,15 @@ export function App({ initial }: { initial: Workspace }) {
               <button
                 className="sync-notice"
                 onClick={async () => {
+                  if(unavailable){
+                    try{setExternal(!!await window.folioDesktop?.changed());setUnavailable(false)}
+                    catch{report("Der Bibliotheksordner ist noch nicht erreichbar. Laufwerk oder Download prüfen.")}
+                    return;
+                  }
                   if (await st.flush()) window.location.reload();
                 }}
               >
-                Dateiänderungen laden
+                {unavailable?"Bibliothek offline · Erneut prüfen":"Dateiänderungen laden"}
               </button>
             )}
             <ChevronRight className="crumb-sep" />
@@ -2688,6 +2704,7 @@ export function App({ initial }: { initial: Workspace }) {
               {doc.name}
             </button>
             <div className="header-end">
+              {finderLibrary&&st.saved.includes("fehl")&&<button onClick={saveRescue}>Kopie sichern</button>}
               {st.saved.includes("fehl") ? (
                 <button
                   className="save-status error"
@@ -3841,6 +3858,7 @@ export function App({ initial }: { initial: Workspace }) {
           <Modal title="Hinweis" close={() => st.setNotice("")}>
             <p role="alert">{st.notice}</p>
             <footer>
+              {finderLibrary&&st.saved.includes("fehl")&&<button onClick={saveRescue}>Kopie sichern</button>}
               <button onClick={() => st.setNotice("")}>Schließen</button>
             </footer>
           </Modal>

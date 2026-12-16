@@ -7,6 +7,8 @@ export { cleanHTML, readDoc, cleanMedia } from "./validation";
 const store = createStore("folio-studio-v1", "workspace");
 let previous: Workspace | undefined;
 export let libraryPath = "";
+export let finderLibrary = false;
+export let hasEmergency = false;
 export const startupIssues: string[] = [];
 window.folioDesktop?.onVerify?.(async (kind, value) => {
   if (kind === "cover") {
@@ -86,6 +88,8 @@ export async function loadWorkspace(): Promise<Workspace> {
   const native = window.folioDesktop;
   const disk = await native?.open(true);
   libraryPath = disk?.path ?? "";
+  finderLibrary=!!disk?.tree;
+  hasEmergency=!!disk?.emergency;
   let w: Workspace;
   if (!disk || disk.first) {
     const raw = await get("current", store);
@@ -140,7 +144,8 @@ export async function loadWorkspace(): Promise<Workspace> {
       entries: [...w.entries, ...first.entries],
       folders: w.folders,
     };
-    await saveWorkspace(w);
+    // A disconnected or empty directory must not acquire an accidental placeholder.
+    if(!finderLibrary)await saveWorkspace(w);
   }
   const active = w.entries.find((e) => e.doc.id === w.active);
   if (active?.deferred) {

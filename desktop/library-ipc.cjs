@@ -8,6 +8,8 @@ const {
   encode,
   filename,
 } = require("./library.cjs");
+const finder = require("./finder-library.cjs");
+const location = require("./library-location.cjs");
 function attachLibrary({
   app,
   dialog,
@@ -31,28 +33,51 @@ function attachLibrary({
           throw Error(
             "Speicherplatz erschöpft. Platz freigeben und erneut speichern.",
           );
+        if (e.code && store?.tree)
+          throw Error(
+            "Bibliothek nicht verfügbar oder nicht beschreibbar. Speicherort und Zugriffsrechte prüfen.",
+          );
         throw e;
       });
     });
-  async function configure(path) {
-    if (testRoot) require("./test-profile.cjs").checkTestLibrary(testRoot, path);
-    await atomic(local, basename(config), JSON.stringify({ root: path }));
-    cfg = { root: path };
-    store = new LibraryStore(path, local, verify);
+  async function configure(path, prepared) {
+    if (testRoot)
+      require("./test-profile.cjs").checkTestLibrary(testRoot, path);
+    const next = prepared ?? new LibraryStore(path, local, verify);
+    const tree = await finder.check(next);
+    const settings = { root: path, ...(tree ? { tree } : {}) };
+    await atomic(local, basename(config), JSON.stringify(settings));
+    cfg = settings;
+    store = next;
   }
   serial("library-open", async (lazy = false) => {
     cfg = JSON.parse((await optional(config)) ?? "null");
-    if (testRoot) require("./test-profile.cjs").checkTestLibrary(testRoot, cfg?.root ?? testRoot);
+    if (testRoot)
+      require("./test-profile.cjs").checkTestLibrary(
+        testRoot,
+        cfg?.root ?? testRoot,
+      );
     const path =
-      testRoot ?? cfg?.root ??
+      testRoot ??
+      cfg?.root ??
       join(
         process.env.FOLIO_TEST_DOCUMENTS || app.getPath("documents"),
         "Folio-Materialbibliothek",
       );
-    if (cfg) await fs.access(path); // A disconnected volume must never become an empty library.
-    store = new LibraryStore(path, local, verify);
-    store.lazy = lazy === true;
-    return { workspace: await store.open(), first: !cfg, path };
+    const reader = new LibraryStore(path, local, verify);
+    reader.tree = cfg?.tree;
+    if (store?.root === reader.root) reader.emergency = store.emergency;
+    if (!store) store = reader;
+    if (cfg) await finder.check(reader);
+    reader.lazy = lazy === true;
+    const workspace = await reader.open();
+    store = reader;
+    const emergency = !!(await finder.stat(location.rescuePath(reader)));
+    if (emergency)
+      workspace.issues.push(
+        "Es liegt eine lokale Notfallkopie vor. In der Materialbibliothek unter Bibliotheksspeicherort als Kopie sichern.",
+      );
+    return { workspace, first: !cfg, path, tree: !!reader.tree, emergency };
   });
   serial("library-legacy", async (raw) => {
     const data = JSON.stringify(raw);
@@ -121,38 +146,125 @@ function attachLibrary({
       store.resourceStamps,
     ),
   );
-  serial("library-collection", (action, p) =>
-    require("./collection.cjs").command(store.root, action, p),
-  );
+  serial("library-collection", async (action, p) => {
+    if (store.tree) await finder.check(store);
+    return require("./collection.cjs").command(store.root, action, p);
+  });
   serial("library-project", (id, key) => store.project(id, key));
   serial("library-summary", (id) => store.summary(id));
-  serial("library-save", (delta) => store.save(delta));
+  serial("library-save", async (delta) => {
+    try {
+      const answer = await store.save(delta);
+      if (
+        !answer?.needLiveDoc &&
+        store.emergency &&
+        (delta.changes.length || delta.live?.doc)
+      ) {
+        const file = location.rescuePath(store);
+        if (
+          JSON.parse(await fs.readFile(file, "utf8")).checksum ===
+          store.emergency
+        )
+          await fs.unlink(file);
+        store.emergency = null;
+      }
+      return answer;
+    } catch (e) {
+      if (!store.tree) throw e;
+      let protectedCopy = false;
+      try {
+        protectedCopy = await location.protect(store, delta);
+      } catch {}
+      const message =
+        e.code || e.message.includes("/")
+          ? "Speicherort nicht verfügbar oder nicht beschreibbar."
+          : e.message;
+      throw Error(
+        message +
+          (protectedCopy
+            ? " Lokale Notfallkopie auf diesem Mac gespeichert. Mit „Kopie sichern“ separat ablegen."
+            : " Bitte das Fenster offen lassen und erneut speichern."),
+      );
+    }
+  });
   serial("library-changed", () => store.changed());
   serial("library-catalog", () => store.catalog());
   serial("library-versions", (id) => store.versions(id));
   serial("library-recover", (id, key) => store.recover(id, key));
-  const choose = async (title) => {
+  const choose = async (title, defaultPath) => {
     const r = await dialog.showOpenDialog(window(), {
       title,
+      ...(defaultPath ? { defaultPath } : {}),
       properties: ["openDirectory", "createDirectory"],
     });
     return r.canceled ? null : r.filePaths[0];
   };
-  serial("library-manage", async (action) => {
-    if (testRoot) throw Error("FolioTest verwendet eine feste, getrennte Testbibliothek. Importiere bei Bedarf Kopien einzelner Unterrichtsdateien.");
-    if (!["open", "backup", "salvage", "restore"].includes(action))
+  serial("library-emergency", async () => {
+    if (!store || !(await finder.stat(location.rescuePath(store))))
+      throw Error("Keine lokale Notfallkopie für diese Bibliothek.");
+    const dir = await choose("Separate Notfallkopie ablegen");
+    if (!dir) return null;
+    return location.recover(store, await fs.realpath(dir));
+  });
+  serial("library-finder", async (type, id) => {
+    await finder.check(store);
+    const shell = require("electron").shell;
+    if (!type) {
+      if (await shell.openPath(store.root))
+        throw Error("Bibliothek konnte nicht angezeigt werden.");
+      return;
+    }
+    const base = store.bases.get(type + ":" + id);
+    if (!["folder", "project"].includes(type) || !base?.path)
+      throw Error("Bitte zuerst speichern und die Dateien laden.");
+    await finder.inside(store, require("node:path").dirname(base.path));
+    if ((await fs.lstat(base.path)).isSymbolicLink())
+      throw Error("Verknüpfungen werden nicht geöffnet.");
+    shell.showItemInFolder(base.path);
+  });
+  serial("library-manage", async (action, cloud = false) => {
+    if (testRoot)
+      throw Error(
+        "FolioTest verwendet eine feste, getrennte Testbibliothek. Importiere bei Bedarf Kopien einzelner Unterrichtsdateien.",
+      );
+    if (
+      !["open", "create", "transfer", "backup", "salvage", "restore"].includes(
+        action,
+      )
+    )
       throw Error("Unbekannte Bibliotheksaktion.");
+    let start;
+    if (cloud === true) {
+      start = join(
+        app.getPath("home"),
+        "Library",
+        "Mobile Documents",
+        "com~apple~CloudDocs",
+      );
+      if (!(await finder.stat(start))?.isDirectory())
+        throw Error(
+          "iCloud Drive ist auf diesem Mac nicht verfügbar. Bitte im Finder prüfen.",
+        );
+    }
     const path = await choose(
       {
         open: "Bibliotheksordner wählen",
+        transfer: "Ziel für die vollständige Bibliothekskopie wählen",
+        create: "Ort für eine leere Bibliothek wählen",
         salvage: "Ziel für Material und beschädigte Originaldateien",
         backup: "Ziel für eine unabhängige Sicherung",
         restore: "Gesicherte Bibliothek auswählen",
       }[action],
+      start,
     );
     if (!path) return null;
     if (action === "backup" || action === "salvage")
       return store.copyTo(path, { salvage: action === "salvage" });
+    if (action !== "restore") {
+      const prepared = await location.prepare(store, path, action);
+      await configure(prepared.root, prepared);
+      return prepared.root;
+    }
     let next = path;
     const source = new LibraryStore(path, local, verify),
       inventory = await source.scan();
@@ -173,8 +285,6 @@ function attachLibrary({
       restoration = { token, path: next, signature: copy.signature };
       return { workspace, token };
     }
-    await configure(next);
-    return next;
   });
   return { current: () => store, verify };
 }

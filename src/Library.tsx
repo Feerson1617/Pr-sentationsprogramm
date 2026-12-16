@@ -29,7 +29,7 @@ import {
 import { FittedSlide } from "./SlideView";
 import { type Ask, Modal, IconButton } from "./ui";
 import { verifiedDoc, readWorkspace } from "./validation";
-import { exportProject, libraryPath, fullEntry } from "./storage";
+import { exportProject, libraryPath, finderLibrary, hasEmergency, fullEntry } from "./storage";
 export type LibraryLocation = {folder: string; search: string; view: "all" | "star" | "recent"};
 interface Props {
   pictures: ReactNode;
@@ -109,10 +109,16 @@ export function Library({
       ])
     )?.folder;
   }
-  async function manage(action: "open" | "backup" | "salvage" | "restore") {
+  const [cloud,setCloud]=useState(false);
+  async function reveal(type?:"folder"|"project",id?:string){
+    try{
+      if(await flush())await window.folioDesktop!.finder(type,id);
+    }catch(e){error(e)}
+  }
+  async function manage(action: "open" | "backup" | "salvage" | "restore" | "transfer" | "create") {
     try {
       if (!(await flush())) return;
-      const path = await window.folioDesktop!.manage(action);
+      const path = await window.folioDesktop!.manage(action,cloud&&["open","transfer","create"].includes(action));
       if (!path) return;
       if (typeof path === "object") {
         const issues: string[] = [];
@@ -216,6 +222,7 @@ export function Library({
   }
   async function folderAction(a: string) {
     if (!current) return;
+    if(a==="finder")return reveal("folder",current.id);
     if (a === "copy") {
       const n = await name("Ordner duplizieren", current.name + " – Kopie");
       if (n) {
@@ -424,9 +431,21 @@ export function Library({
             Bibliotheksordner und Sicherungen
             {external ? " · Änderungen verfügbar" : ""}
           </summary>
-          <small>{libraryPath}</small>
+          <section aria-label="Bibliotheksspeicherort" className="location-options">
+            <strong>Bibliotheksspeicherort</strong>
+            <button onClick={()=>reveal()}>Bibliothek im Finder öffnen</button>
+            <small>{libraryPath}</small>
+            <label><input type="checkbox" checked={cloud} onChange={e=>setCloud(e.target.checked)}/> Ordnerauswahl in iCloud Drive starten</label>
+            <div>
+              <button onClick={()=>manage("transfer")}>Bibliothek übernehmen</button>
+              <button onClick={() => manage("open")} title="Vorhandene Bibliothek öffnen">Ordner wechseln</button>
+              <button onClick={()=>manage("create")}>Neue leere Bibliothek</button>
+            </div>
+            <small>{!finderLibrary&&"Für echte Finder-Ordner den bisherigen Bestand mit „Bibliothek übernehmen“ kopieren. "}„Ordner wechseln“ öffnet eine vorhandene Bibliothek. Für Kopien und neue Bibliotheken einen leeren Ordner auswählen. Sonst legt Folio einen Unterordner an. Die bisherige Bibliothek bleibt erhalten.</small>
+            {cloud&&<small>Die Synchronisation übernimmt macOS. Vor dem Gerätewechsel speichern und auf den vollständigen Download warten. Nur auf einem Gerät gleichzeitig bearbeiten.</small>}
+            {hasEmergency&&<button onClick={async()=>{try{if(await window.folioDesktop!.emergency())error("Separate Kopie gespeichert.")}catch(e){error(e)}}}>Notfallkopie sichern</button>}
+          </section>
           <div>
-            <button onClick={() => manage("open")}>Ordner wechseln</button>
             <button onClick={() => manage("backup")}>Bibliothek sichern</button>
             <button onClick={() => manage("salvage")}>
               Beschädigte Originale bergen
@@ -504,6 +523,7 @@ export function Library({
                 onChange={(e) => void folderAction(e.target.value).catch(error)}
               >
                 <option value="">Ordner verwalten</option>
+                {finderLibrary&&<option value="finder">Im Finder anzeigen</option>}
                 <option value="copy">Duplizieren</option>
                 <option value="rename">Umbenennen</option>
                 <option value="move">Verschieben</option>
@@ -608,6 +628,7 @@ export function Library({
                 <button onClick={() => void action(e.doc, "copy").catch(error)}>
                   Duplizieren
                 </button>
+                {window.folioDesktop?.finder&&<button onClick={()=>reveal("project",e.doc.id)}>Im Finder anzeigen</button>}
                 <button onClick={() => void action(e.doc, "move").catch(error)}>
                   Verschieben
                 </button>

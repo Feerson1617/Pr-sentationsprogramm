@@ -7,6 +7,7 @@ function summary(f, preview) {
     container: f.container,
     legacy: f.legacy,
     stamp: f.stamp,
+    fileHash: f.fileHash,
     path: f.path,
     value: {
       ...metadata,

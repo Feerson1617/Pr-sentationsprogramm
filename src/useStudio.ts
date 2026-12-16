@@ -37,7 +37,7 @@ import {
   slide,
 } from "./model";
 import {
-  saveWorkspace,
+  finderLibrary, saveWorkspace,
   fullEntry,
   compactEntry,
   appAvailability,
@@ -80,8 +80,9 @@ export function useStudio(initial: Workspace) {
     it = stack.find((i) => selected.includes(i.id));
   const [notice, setNotice] = useState("");
   function report(e: unknown) {
-    setNotice(e instanceof Error ? e.message : String(e));
+    setNotice((e instanceof Error ? e.message : String(e)).replace(/^(?:Error: )?Error invoking remote method '[^']+': (?:Error: )?/,""));
   }
+  const failed = useRef<Workspace | null>(null);
   const writing = useRef<Promise<boolean> | null>(null);
   function flush(): Promise<boolean> {
     if (writing.current) return writing.current;
@@ -91,9 +92,11 @@ export function useStudio(initial: Workspace) {
       try {
         while (pending.current) {
           pending.current = false;
-          await saveWorkspace(latest.current);
+          const committed=latest.current;
+          try{await saveWorkspace(committed); failed.current=null}
+          catch(e){failed.current=committed;throw e}
         }
-        status("Lokal gespeichert");
+        status(finderLibrary?"In der Bibliothek gespeichert":"Lokal gespeichert");
         return true;
       } catch (e) {
         pending.current = true;
@@ -739,6 +742,14 @@ export function useStudio(initial: Workspace) {
     editText,
     saved,
     flush,
+    reloadAfterCopy:()=>{
+      if(failed.current!==latest.current || saving.current) {
+        report("Seit der Sicherung gab es weitere Änderungen. Bitte erneut sichern.");
+        return;
+      }
+      pending.current=false;
+      window.location.reload();
+    },
     notice,
     report,
     setNotice,
