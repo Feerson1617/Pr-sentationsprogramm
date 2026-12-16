@@ -31,7 +31,7 @@ for (const folder of [
 await writeFile(join(profile, "material.json"), JSON.stringify({ root }));
 const doc = blank("Gemeinsam abwägen");
 doc.slides[0].name = "Ergebnisse";
-if (mode === "Stapel") {
+if (mode === "Stapel" || mode === "Verlauf") {
   const b = workshop("balance");
   b.title = "Welche Gründe überzeugen uns?";
   b.cards = Array.from({ length: 50 }, (_, i) => ({
@@ -870,15 +870,39 @@ async function patterns() {
     const target = cards.filter({ hasText: texts[i] });
     await target.waitFor();
     if (!touch) await target.hover();
-    await p.evaluate(()=>{
-      if(!window.trace)for(const ev of ["pointerdown","pointermove","lostpointercapture","gotpointercapture","pointerup","pointercancel","blur"])
-       window.addEventListener(ev,e=>{if(e.type!=="pointermove"||e.buttons)window.trace.push([e.type,e.target.className,e.pointerId,Math.round(e.clientX),Math.round(e.clientY),e.buttons])},true);
-      window.trace=[];
+    await p.evaluate(() => {
+      if (!window.trace)
+        for (const ev of [
+          "pointerdown",
+          "pointermove",
+          "lostpointercapture",
+          "gotpointercapture",
+          "pointerup",
+          "pointercancel",
+          "blur",
+        ])
+          window.addEventListener(
+            ev,
+            (e) => {
+              if (e.type !== "pointermove" || e.buttons)
+                window.trace.push([
+                  e.type,
+                  e.target.className,
+                  e.pointerId,
+                  Math.round(e.clientX),
+                  Math.round(e.clientY),
+                  e.buttons,
+                ]);
+            },
+            true,
+          );
+      window.trace = [];
     });
     await drag(target, r.x + r.width * 0.5, r.y + r.height * 0.54, touch);
     const box = await cards.filter({ hasText: texts[i] }).boundingBox();
 
-    if(!(box.x >= r.x-1&&box.x+box.width<=r.x+r.width+1))console.log(JSON.stringify(await p.evaluate(()=>window.trace)));
+    if (!(box.x >= r.x - 1 && box.x + box.width <= r.x + r.width + 1))
+      console.log(JSON.stringify(await p.evaluate(() => window.trace)));
     assert.ok(
       box.x >= r.x - 1 &&
         box.y >= r.y - 1 &&
@@ -948,6 +972,71 @@ async function position() {
   await btn("Detailansicht").click();
   console.log(
     "PASS Positionslinie: acht Punkte, vier gleiche Positionen, Namenskarte, stufenloses Verschieben ohne Neigung",
+  );
+}
+async function loadResults() {
+  const group = p.locator(".method-koffer");
+  await group.locator("summary").click();
+  const button = btn("Zwischenstand festhalten", group);
+  const times = [],
+    samples = [];
+  const metrics = async (n) => {
+    const m = await app.evaluate(({ app }) =>
+      app
+        .getAppMetrics()
+        .map((m) => [m.type, m.memory.workingSetSize, m.cpu.percentCPUUsage]),
+    );
+    samples.push({
+      n,
+      ms: Math.round(performance.now() - startTime),
+      MiB: Math.round(m.reduce((s, v) => s + v[1], 0) / 1024),
+      cpu: Math.round(m.reduce((s, v) => s + v[2], 0) * 10) / 10,
+    });
+  };
+  const startTime = performance.now();
+  await metrics(0);
+  for (let i = 1; i <= 30; i++) {
+    const t = performance.now();
+    await button.click();
+    await p
+      .locator(".result-toast")
+      .filter({ hasText: "Zwischenstand " + i + " gesichert" })
+      .waitFor();
+    times.push(Math.round(performance.now() - t));
+    if (i % 5 === 0) await metrics(i);
+  }
+  const t = performance.now();
+  const doc = await read();
+  const saveMs = Math.round(performance.now() - t);
+  const list = doc.slides[0].states;
+  assert.equal(list.length, 30);
+  assert.equal(new Set(list.map((s) => s.id)).size, 30);
+  for (const state of list)
+    assert.equal(state.items[0].workshop.cards.length, 50);
+  await btn("Stände vergleichen", group).click();
+  const dialog = p.locator(".result-modal");
+  await dialog.waitFor();
+  for (const index of [0, 5, 20, 29, 1, 7, 18, 4, 0]) {
+    await dialog.getByLabel("Linker Stand").selectOption({ index });
+    assert.equal(await dialog.locator(".card-board").count(), 2);
+  }
+  await shot("Vergleich-Last");
+  await metrics("Vergleich");
+  await title("Schließen", dialog).click();
+  await app.close();
+  await start();
+  const reloaded = await read();
+  assert.deepEqual(reloaded.slides[0].states, list);
+  console.log(
+    JSON.stringify({
+      times,
+      samples,
+      saveMs,
+      bytes: Buffer.byteLength(JSON.stringify(doc)),
+    }),
+  );
+  console.log(
+    "PASS 30 Stände mit je 50 Karten, 9 Vergleiche, Prüfspeicherung und erneutes Öffnen",
   );
 }
 async function pdf() {
@@ -1031,6 +1120,7 @@ try {
     SWOT: patterns,
     Venn: patterns,
     Position: position,
+    Verlauf: loadResults,
     Überblick: overview,
     Lebendig: living,
     Linien: lines,

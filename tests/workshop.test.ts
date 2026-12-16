@@ -193,3 +193,21 @@ test("Positionslinie – Namen und freie Punkte, auch einseitig kein Gesamturtei
   assert.equal(layout.places[1].w, 52);
   assert.ok(layout.places[0].w > 52);
 });
+test("Schräge Wippe – dicht benachbarte, aber nicht identische Horizontalpositionen", () => {
+  const b = workshop("balance");
+  for (const n of [10, 20, 30, 50, 100, 250]) {
+    b.cards = Array.from({ length: n }, (_, i) => ({
+      ...newCard("Beitrag"),
+      position: i % 2 ? 0.91 : 0.79,
+    }));
+    const { points, offset, base } = positionMap(b);
+    for (const p of points) {
+      assert.ok(p.y + p.height / 2 < base + (offset * (p.x - 380)) / 350);
+      for (const q of points)
+        if (q !== p)
+          assert.ok(
+            Math.abs(p.x - q.x) >= p.width || Math.abs(p.y - q.y) >= p.height,
+          );
+    }
+  }
+});

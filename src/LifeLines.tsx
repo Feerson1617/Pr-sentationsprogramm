@@ -57,7 +57,13 @@ export function LifeLines({ it, save, shown, reveal }: Props) {
     return new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
   }
   function start(e: PointerEvent) {
-    if (e.button !== 0 || !e.isPrimary || !save || active === undefined) return;
+    if (
+      e.button !== 0 ||
+      !e.isPrimary ||
+      !save ||
+      (!total && active === undefined)
+    )
+      return;
     e.stopPropagation();
     e.preventDefault();
     const p = point(e),
@@ -70,6 +76,7 @@ export function LifeLines({ it, save, shown, reveal }: Props) {
       showAll(false);
       return;
     }
+    if (active === undefined) return;
     const near = selection.indices
       .map((k) => ({ k, v: c.data[row][k + 1] }))
       .filter((t) => t.v !== "")

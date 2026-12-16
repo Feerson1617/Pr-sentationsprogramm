@@ -743,13 +743,19 @@ export function positionMap(b: Workshop) {
     return { x, level, card };
   });
   const step = Math.min(36, 360 / Math.max(1, ...columns.values()));
+  // At high densities the slope across the width of one marker can
+  // exceed the gap to the next one. Limit just the marker offset, not the
+  // beam or the underlying position. Keep the lowermost marker above it.
+  const projected =
+    Math.sign(offset) * Math.min(Math.abs(offset), (0.1 * step * 350) / width);
+  const ceiling = base - Math.abs(offset - projected);
   return {
     base,
     offset,
     points: slots.map(({ card, x, level }) => ({
       card,
       x,
-      y: base + (offset * (x - 380)) / 350 - 10 - (level - 0.5) * step,
+      y: ceiling + (projected * (x - 380)) / 350 - 10 - (level - 0.5) * step,
       width,
       height: step * 0.88,
     })),

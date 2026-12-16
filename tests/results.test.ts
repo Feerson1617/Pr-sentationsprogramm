@@ -173,3 +173,17 @@ for (const method of methods)
       for (const e of o.connection?.ends ?? [])
         assert.ok(design.slides[0].items.some((i) => i.id === e.target));
   });
+
+import { hiddenDataSources } from "../src/cover";
+import { relationBoard } from "../src/board-generators";
+test("Wirkungsgefüge – kein vorauseilender Pfeil verrät ein abgedecktes Ziel", () => {
+  const d = blank(),
+    s = d.slides[0];
+  s.items = relationBoard(d);
+  const node = s.items[3];
+  node.cover = true;
+  const hidden = hiddenDataSources(d, s, new Set(), 0);
+  assert.ok(s.items.slice(0, 2).every((e) => hidden.has(e.id)));
+  assert.equal(hiddenDataSources(d, s, new Set([node.id]), 0).size, 0);
+  assert.equal(visibleResult(d, s).items.length, 2);
+});
