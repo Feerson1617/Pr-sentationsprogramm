@@ -113,7 +113,7 @@ export interface Doc {
 // Do not label new method data as a revision that older readers understand.
 export function documentVersion(doc:Doc):2|3 {
   return doc.version===3 || doc.slides.some(sl=>sl.items.some(it=>
-    !!it.workshop||!!it.living||it.connection?.ends.some(e=>!!e.mark)||it.connection?.route==="curve"||!!it.connection?.effect
+    !!it.table?.ratings||!!it.chart?.life||!!it.workshop||!!it.living||it.connection?.ends.some(e=>!!e.mark)||it.connection?.route==="curve"||!!it.connection?.effect
   )) ? 3 : 2;
 }
 export interface Clock {

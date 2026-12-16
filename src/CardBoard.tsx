@@ -6,15 +6,15 @@ import { Floating, type Anchor } from "./Floating";
 import type {Item} from "./model";
 import {fonts} from "./fonts";
 import {labelStyle} from "./label-style";
-import {CardTools,Legend,Pages} from "./MethodUI";
-import {workshopLayout,workshopSize,newCard,newId,dropCards,type Workshop,type Placement} from "./workshop";
+import {CardTools,Legend,Pages,SortTools} from "./MethodUI";
+import {batches,workshopLayout,workshopSize,newCard,newId,dropCards,type Workshop,type Placement} from "./workshop";
 
 type Props={it:Item;save?:(b:Workshop)=>void;printPage?:number};
 type Drag={pointer:number;start:DOMPoint;mid:number;box:Placement;ids:string[];moved:boolean;multi:boolean};
 function box(b:{x:number;y:number;w:number;h:number}){return {left:b.x,top:b.y,width:b.w,height:b.h}}
 export function CardBoard({it,save,printPage}:Props){
  const original=it.workshop!;
- printPage??=printViews.get(original);
+ const printed=printViews.get(original);printPage??=printed?.page;
  const [preview,setPreview]=useState<Workshop>();
  const b=preview??original;
  const [indices,pageTo]=useState<Record<string,number>>({});
@@ -22,7 +22,8 @@ export function CardBoard({it,save,printPage}:Props){
  const [popup,open]=useState<{kind:"card"|"key"|"sort";anchor:Anchor}>();
  const svg=useRef<SVGSVGElement>(null),drag=useRef<Drag|null>(null);
  const {w,h,k}=workshopSize(it.w,it.h,b);
- const layout=useMemo(()=>workshopLayout(b,w,h),[b,w,h]);
+ const [section,go]=useState(0),part=batches(b),batch=printed?.batch??Math.min(section,part.count-1);
+ const layout=useMemo(()=>workshopLayout(b,w,h,batch),[b,w,h,batch]);
  const {beam,main,center,pageCount,places,zones}=layout;
  const active=b.cards.filter(c=>selection.includes(c.id)), lead=active[0];
  function page(zone:string){
@@ -31,7 +32,10 @@ export function CardBoard({it,save,printPage}:Props){
   return printPage!==undefined?Math.min(printPage,(pageCount.get(zone)??1)-1):(target?target.page:Math.min(indices[zone]??0,(pageCount.get(zone)??1)-1));
  }
  function follow(next:Workshop,id:string){
-   const p=workshopLayout(next,w,h).places.find(v=>v.card.id===id);
+   const dest=next.cards.find(c=>c.id===id)?.category;
+   const target=dest?Math.max(0,Math.floor(next.categories.findIndex(z=>z.id===dest)/part.size)):batch;
+   go(target);
+   const p=workshopLayout(next,w,h,target).places.find(v=>v.card.id===id);
    if(p)pageTo(old=>({...old,[p.zone]:p.page}));
  }
  function add(anchor:Anchor){
@@ -72,7 +76,7 @@ export function CardBoard({it,save,printPage}:Props){
      return;
    }
    const next={...original,cards:original.cards.map(c=>d.ids.includes(c.id)?{...c}:c)};
-   dropCards(next,d.ids,d.mid+dx,v.y,layout);
+   dropCards(next,d.ids,b.mode==="sort"?v.x:d.mid+dx,v.y,layout);
    if(!finish){setPreview(next);return;}
    drag.current=null;setPreview(undefined);follow(next,id);
    if(next.cards.some((c,i)=>c.position!==original.cards[i].position||c.category!==original.cards[i].category))save(next);
@@ -98,13 +102,14 @@ export function CardBoard({it,save,printPage}:Props){
  </g>}
  </svg>
  <div className="workshop-title">{label(b.title,"Leitfrage",title=>save?.({...b,title}))}</div>
+ {!balance&&<div className="balance-pages">{save?<Pages page={batch} count={part.count} change={go} label="Felder"/>:null}</div>}
  {balance&&<>
  {b.sides.map((text,i)=><div className="balance-side" key={i} style={{left:i?center+60:18,width:center-78}}>{label(text,i?"Rechte Seite":"Linke Seite",v=>save?.({...b,sides:i?[b.sides[0],v]:[v,b.sides[1]]}))}</div>)}
  <div className="balance-pages">{pager("beam","Stapel")}</div>
  {!count&&save&&<span className="beam-hint" style={{width:main}}>Argumente aus der Ablage auf die Wippe ziehen</span>}
  </>}
  {zones.map(z=><div key={z.id} className="sort-zone" data-zone={z.id} style={{...box(z),borderColor:z.color,background:z.color+"0d"}}>
- <div className="zone-head"><strong>{z.name}</strong>{pager(z.id,z.name)}</div>
+ <div className="zone-head"><strong title={z.name} onPointerDown={e=>{if(!balance&&save)e.stopPropagation()}} onClick={e=>{if(!balance&&save&&z.id!=="tray")open({kind:"sort",anchor:{x:e.clientX,y:e.clientY}})}}>{z.name}</strong>{pager(z.id,z.name)}</div>
  </div>)}
  {places.filter(p=>p.page===page(p.zone)).map(p=>{
  const c=p.card;
@@ -123,6 +128,10 @@ export function CardBoard({it,save,printPage}:Props){
  </div>}
  {!save&&<div className="key-inline">{b.legend.map(e=><span key={e.id}><i style={{background:e.color}}/>{e.name}</span>)}</div>}
  {save&&popup&&<Floating anchor={popup.anchor} close={close} className="method-popup" label="Karten bearbeiten">
+ {popup.kind==="sort"&&<SortTools b={b} save={next=>{save(next);if(next.title!==b.title)go(0)}}/>}
+ {popup.kind==="card"&&!balance&&lead&&<select aria-label="Zuordnung" value={lead.category??""} onChange={e=>{
+ const next={...b,cards:b.cards.map(c=>selection.includes(c.id)?{...c,category:e.target.value||undefined}:c)};save(next);follow(next,lead.id);
+ }}><option value="">Ablage</option>{b.categories.map(z=><option key={z.id} value={z.id}>{z.name}</option>)}</select>}
  {popup.kind==="key"&&<Legend entries={b.legend} change={legend=>save({...b,legend})}/>}
  {popup.kind==="card"&&lead&&<CardTools card={lead} colors={b.legend.map(e=>e.color)} count={active.length} change={patch=>{
  const next={...b,cards:b.cards.map(c=>selection.includes(c.id)?{...c,...patch,style:{...c.style,...patch.style}}:c)};

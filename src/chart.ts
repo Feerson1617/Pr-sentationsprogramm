@@ -16,7 +16,9 @@ export interface Binding {
   header?: string;
   rows?: string[];
 }
+import {validLife} from "./life-lines";
 export interface Chart {
+  life?:{ticks:string[];widths:number[]};
   type: ChartType;
   data: string[][];
   source?: Binding;
@@ -182,7 +184,7 @@ export function validChart(c?: Chart) {
     typeof c.numeric !== "boolean" ||
     !Array.isArray(c.data) ||
     c.data.length < 1 ||
-    c.data.length > 65
+    c.data.length > (c.life?10001:65)
   )
     return false;
   const n = c.data[0]?.length;
@@ -222,6 +224,7 @@ export function validChart(c?: Chart) {
         !c.colors.every((v) => /^#[0-9a-f]{6}$/i.test(v))))
   )
     return false;
+  if(c.life!==undefined&&!validLife(c))return false;
   const b = c.source;
   return (
     b === undefined ||
@@ -459,7 +462,7 @@ export function unitOf(label: string) {
 }
 export function displayedSeries(c: Chart) {
   const names = c.data[0].slice(1),
-    units = names.map(unitOf),
+    units = names.map(s=>c.life?"":unitOf(s)),
     known = [...new Set(units.filter(Boolean))],
     mixed = known.length > 1,
     unit = units.includes(c.unitGroup ?? "__") ? c.unitGroup! : known[0];
@@ -469,7 +472,7 @@ export function displayedSeries(c: Chart) {
   const selected =
     c.visibleSeries && available.filter((k) => c.visibleSeries!.includes(k));
   // Older documents and changed units can leave a selection with no compatible member.
-  const indices = selected?.length ? selected : available.slice(0, 12);
+  const indices = c.life?selected??available:selected?.length ? selected : available.slice(0, 12);
   return {
     mixed,
     unit,
@@ -582,11 +585,11 @@ export function chartLayout(c: Chart, w: number, h = 0) {
     titleSize = c.labels?.title?.size??f,
     horizontal = c.labels?.[bar?"yLabel":"xLabel"]?.size??f,
     vertical = Math.min(w*.2,c.labels?.[bar?"xLabel":"yLabel"]?.size??f),
-    top = f * (c.title ? 2.45 : 1.15) + (c.title?Math.max(0,titleSize-f)*1.5:0) + status.length * statusLine,
+    top = (c.life?56:0)+f * (c.title ? 2.45 : 1.15) + (c.title?Math.max(0,titleSize-f)*1.5:0) + status.length * statusLine,
     foot = f * 2 + ((bar ? yLabel : xLabel)?f+Math.max(0,horizontal-f)*1.25:0) + legend.height,
     minHeight = Math.max(160, Math.ceil(top + foot + Math.max(52, 3 * f))),
     bottom = Math.max(h, minHeight) - foot,
-    left = bar
+    left = c.life?Math.min(w*.32,f*8):bar
       ? Math.min(
           w * 0.35,
           Math.max(

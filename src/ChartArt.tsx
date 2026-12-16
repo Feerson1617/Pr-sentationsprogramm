@@ -48,7 +48,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
     cw = pw / Math.max(1, n),
     rh = ph / Math.max(1, n);
   const axisX = axisScale(rows.flatMap((r) => numberValue(r[0]) ?? [])),
-    axisY = axisScale(
+    axisY = c.life?{at:(v:number)=>(v+1)/2,ticks:c.life.ticks.map((_,i)=>({value:i/2-1,at:i/4}))}:axisScale(
       [...rows.flatMap((r, i) =>
         skip.includes(i) ? [] : r.slice(1).flatMap((v) => numberValue(v) ?? []),
       ),...trends.flatMap(t=>t?[t.y1,t.y2]:[])],
@@ -64,6 +64,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
     n / Math.max(1, Math.floor((bar ? ph : pw) / (bar ? f * 1.4 : f * 4.4))),
   );
   const axisLabel = (v: number, vs: typeof axisX.ticks) => {
+    if(c.life)return short(c.life.ticks[Math.round(2*(v+1))],Math.max(3,Math.floor(left/(f*.47))-2));
     const label = formatNumber(v);
     return vs.some((q) => q.value !== v && formatNumber(q.value) === label)
       ? v.toLocaleString("de-DE", {
@@ -201,7 +202,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
         const path = points
           .map((p) => {
             if (!p) {
-              next = true;
+              if(!c.life) next = true;
               return "";
             }
             const cmd = next ? "M" : "L";
@@ -222,7 +223,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
                 d={path}
                 fill="none"
                 stroke={color}
-                strokeWidth={f * 0.17}
+                strokeWidth={c.life?.widths[selection.indices[k]]??f * 0.17}
                 strokeLinejoin="round"
                 strokeDasharray={
                   k >= 6 ? [f * (1 + (k % 3)), f * 0.35].join(" ") : undefined
@@ -241,7 +242,7 @@ export function ChartArt({ it, palette }: { it: Item; palette?: string[] }) {
                     data-row={i}
                     cx={p.x}
                     cy={p.y}
-                    r={Math.max(2, f * 0.22)}
+                    r={c.life?Math.max(8,c.life.widths[selection.indices[k]]*.8):Math.max(2, f * 0.22)}
                   >
                     {hint}
                   </circle>

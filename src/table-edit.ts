@@ -42,6 +42,8 @@ export function alterTracks(
   indices: number[],
   at = 0,
 ): TableData {
+  if(t.ratings&&op==="insert"&&at===0)at=1;
+  if(t.ratings&&op==="delete"&&indices.includes(0))return t;
   const tracks = t[axis],
     n = tracks.length,
     selected = [...new Set(indices)]
@@ -94,7 +96,7 @@ export function alterTracks(
   }
   out[axis] = parts.map((i) => tracks[i] ?? tracks[Math.max(0, at - 1)] ?? 1);
   const copy = (cell: TableCell, empty: boolean) =>
-    empty ? { ...cell, text: "" } : { ...cell };
+    empty ? { ...cell, rating:undefined,text: "" } : { ...cell };
   if (axis === "rows")
     out.cells = parts.map((i) =>
       t.cells[i < 0 ? Math.max(0, at - 1) : i].map((cell) => copy(cell, i < 0)),

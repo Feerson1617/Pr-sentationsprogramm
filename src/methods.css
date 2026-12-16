@@ -41,3 +41,18 @@
 .living-dock button{font-size:18px}
 .reference-aim{position:absolute;inset:0;cursor:crosshair;touch-action:none;z-index:200000;outline:3px solid #377652;outline-offset:-3px}
 .reference-aim button{position:absolute;top:8px;left:50%;transform:translateX(-50%);padding:10px 20px;font-size:20px;background:#224933;color:white;border:0;border-radius:20px}
+.life-lines,.life-lines>svg{position:absolute;inset:0;width:100%;height:100%}
+.life-plot{position:absolute;touch-action:none;cursor:crosshair}
+.life-tools{position:absolute;top:10px;left:8%;max-width:80%;font-size:19px}
+.life-tools select,.life-tools button{border:1px solid #bacbbf;background:white;color:#254836;padding:6px 12px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;min-height:44px;font:inherit}
+.life-tools select{max-width:215px;font-weight:bold}
+.life-event{position:absolute;min-height:32px;background:transparent;border:0}
+.life-event:hover{background:#35624715}
+.matrix-key,.matrix-vote{font:inherit;color:inherit;border:0;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px;width:100%;height:100%;padding:0}
+.matrix-key{font-size:.77em;font-weight:500;line-height:1.2}
+.matrix-key b{font-size:1.3em}
+.matrix-vote{font-size:1.3em;font-weight:bold}
+.matrix-vote span{font-size:.68em;color:var(--ink,#25372f);font-weight:normal;overflow-wrap:anywhere;max-width:100%}
+.matrix-note{position:absolute;right:4px;bottom:4px;background:#ffffffa8;border:0;color:#526959;border-radius:8px;display:grid;place-items:center;width:34px;height:34px;opacity:.65}
+.matrix-note:hover,.matrix-note:focus{opacity:1;background:#e1ece1}
+.method-popup .matrix-symbol{flex:0 0 52px;font-weight:bold;text-align:center}

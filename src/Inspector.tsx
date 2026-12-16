@@ -714,7 +714,7 @@ export function Inspector({
                       </label>
                       {appControls}
                     </>
-                  ) : it.kind === "chart" ? (
+                  ) : it.chart?.life ? <p>Ereignisse antippen und die Punkte direkt auf dem Diagramm setzen oder verschieben.</p> : it.kind === "chart" ? (
                     <button onClick={editChart} disabled={it.locked}>
                       Diagrammdaten bearbeiten
                     </button>

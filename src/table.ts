@@ -1,12 +1,15 @@
+import {entry,validLegend,type KeyEntry} from "./workshop";
 import { validLabelFields, type LabelStyle } from "./label-style";
 export type TableCell = LabelStyle & {
   text: string;
+  rating?:string;
   /** Optional display format. text remains the exact stored/edited value. */
   numberFormat?: "statistics";
   fill?: string;
   align?: "left" | "center" | "right";
 };
 export type TableData = {
+  ratings?:(KeyEntry & {symbol:string})[];
   rows: number[];
   cols: number[];
   cells: TableCell[][];
@@ -45,6 +48,7 @@ export function validTable(t: TableData | undefined) {
     w.every((n) => Number.isFinite(n) && n >= 0.1 && n <= 100);
   return (
     !!t &&
+    (t.ratings===undefined||validLegend(t.ratings)&&t.ratings.length>0&&t.ratings.every(e=>typeof e.symbol==="string"&&e.symbol.length<=8)) &&
     weights(t.rows) &&
     weights(t.cols) &&
     validIds(t.rowIds, t.rows.length) &&
@@ -58,6 +62,7 @@ export function validTable(t: TableData | undefined) {
         row.every(
           (c) =>
             !!c &&
+            (c.rating===undefined||!!t.ratings?.some(e=>e.id===c.rating))&&
             typeof c.text === "string" &&
             c.text.length <= cellTextLimit &&
             (c.numberFormat===undefined||c.numberFormat==="statistics") &&
@@ -238,8 +243,33 @@ export function pasteCells(
   }
   block.forEach((row, i) =>
     row.forEach((text, j) => {
-      out.cells[r + i][c + j].text = text;
+      out.cells[r + i][c + j].text = text;delete out.cells[r+i][c+j].rating;
     }),
   );
   return out;
+}
+
+export function decisionMatrix():TableData{
+ const t=makeTable(5,4);
+ t.cols[0]=1.25;t.rows[0]=1.5;
+ t.ratings=[{...entry("dafür","#27603c"),symbol:"+"},{...entry("offen","#83641e"),symbol:"○"},{...entry("dagegen","#a33143"),symbol:"−"}];
+ for(const [r,row] of t.cells.entries())for(const [c,cell] of row.entries()){
+   if(!r||!c)Object.assign(cell,{text:r?"Kriterium "+r:c?"Alternative "+c:"",bold:true,fill:"#eef3ee",align:"center"});
+ }
+ return t;
+}
+export function setRatings(t:TableData,values:KeyEntry[]){
+ const next=structuredClone(t);
+ next.ratings=values.map(v=>({...v,symbol:v.symbol??"?"}));
+ for(const row of next.cells)for(const cell of row)if(cell.rating&&!values.some(v=>v.id===cell.rating))delete cell.rating;
+ return next;
+}
+export function cycleRating(t:TableData,r:number,c:number){
+ const cell=t.cells[r]?.[c],values=t.ratings;
+ if(!cell||!r||!c||!values)return t;
+ const next=structuredClone(t),index=values.findIndex(v=>v.id===cell.rating)+1;
+ const pick=values[index];
+ if(pick)next.cells[r][c].rating=pick.id;
+ else delete next.cells[r][c].rating;
+ return next;
 }

@@ -1749,7 +1749,8 @@ export function App({ initial }: { initial: Workspace }) {
     if(isLine(obj))return {icon:Type,label:"Beschriften",title:"Pfeilbeschriftung bearbeiten",run:run(()=>{labelSeed.current=false;st.setEditing(obj.id);})};
     if(obj.kind==="image")return {icon:ImageIcon,label:"Ausschnitt",title:"Ausschnitt / Text erkennen",run:run(()=>void clipSelected())};
     if(obj.kind==="camera"&&stills.has(obj.id))return {icon:Camera,label:"Vergleichen",title:"Standbild vergleichen",run:run(()=>void compareCamera(obj.id))};
-    if(obj.kind==="table"&&obj.table&&!obj.statisticsSource)return {icon:Table2,label:"Auswerten",title:"Messwerte auswerten",run:run(()=>openStatistics(obj))};
+    if(obj.kind==="table"&&obj.table&&!obj.table.ratings&&!obj.statisticsSource)return {icon:Table2,label:"Auswerten",title:"Messwerte auswerten",run:run(()=>openStatistics(obj))};
+    if(obj.chart?.life)return {icon:ChartLine,label:"Linien",title:"Linien und Achsen",run:run(()=>window.dispatchEvent(new CustomEvent("folio-life",{detail:obj.id})))};
     if(obj.chart){
       if(liveMode&&!obj.chart.sourceMissing)return {icon:ChartLine,label:"Messwert",title:"Messwert hinzufügen",run:run(()=>openMeasurements(obj.id))};
       return {icon:ChartLine,label:"Diagramm",title:"Diagramm bearbeiten",run:run(()=>setPanel({id:obj.id}))};
@@ -3200,12 +3201,12 @@ export function App({ initial }: { initial: Workspace }) {
                     {selected.length===1&&it.kind==="camera"&&stills.has(it.id)&&<button onClick={()=>void compareCamera(it.id)}>Standbild im Materialvergleich zeigen</button>}
                     {selected.length===2&&compareImages.length===2&&
                       <button onClick={()=>void compareSelected()}>Bildvergleich öffnen</button>}
-                    {it.kind==="table"&&it.table&&!it.statisticsSource&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
+                    {it.kind==="table"&&it.table&&!it.table.ratings&&!it.statisticsSource&&!it.hidden&&(!liveMode||(!concealed(it,new Set(st.uncovered))&&shownAt(it,step)))&&
                       <button onClick={()=>openStatistics(it)}>Messwerte auswerten</button>}
                     {selected.length===1&&it.statisticsSource&&!it.locked&&<button onClick={()=>void detachStatistics(it.id)}>Auswertung entkoppeln (Momentaufnahme)</button>}
                     {liveMode&&selected.length===1&&it.kind==="timer"&&!it.wallClock&&!it.locked&&
                       <button onClick={()=>{setContext(null);setTimerSettingsId(it.id);}}>Timer einstellen</button>}
-                    {liveMode&&it.chart&&!it.locked&&
+                    {liveMode&&it.chart&&!it.chart.life&&!it.locked&&
                       <button onClick={()=>openMeasurements(it.id)}>Messwert hinzufügen</button>}
                     {!liveMode&&selected.length===1&&!it.locked&&supportsPreparedPhases(it.app)&&<button onClick={()=>{setContext(null);setPhaseSettingsId(it.id);}}>Arbeitsphasen vorbereiten</button>}
                     {liveMode&&selected.length===1&&!it.locked&&(it.kind==="app"||it.kind==="timer")&&<details>
@@ -3243,7 +3244,7 @@ export function App({ initial }: { initial: Workspace }) {
                     {liveMode&&st.stack.some(i=>selected.includes(i.id)&&i.cover)&&
                       <button disabled={st.stack.some(i=>selected.includes(i.id)&&i.locked)} onClick={()=>{st.patch({cover:false});setContext(null);}}>Abdeckung entfernen</button>}
                     {liveMode&&<button disabled={st.stack.some(i=>selected.includes(i.id)&&i.locked)} onClick={()=>{st.patch({cover:true});setContext(null);}}>Zu Beginn verdecken</button>}
-                    {it.chart && !it.locked && (
+                    {it.chart && !it.chart.life && !it.locked && (
                       <>
                         <button
                           onClick={() => {

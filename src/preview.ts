@@ -207,13 +207,14 @@ export async function cover(doc: Doc) {
       rows.forEach(({ start: y, width: h }, r) => {
         cols.forEach(({ start: x, width: w }, k) => {
           const cell = t.cells[r][k];
-          c.fillStyle = cell.fill ?? it.fill;
+          const vote=t.ratings?.find(e=>e.id===cell.rating);
+          c.fillStyle = vote?vote.color+"14":cell.fill ?? it.fill;
           c.fillRect(x, y, w, h);
           c.save();
           c.beginPath();
           c.rect(x, y, w, h);
           c.clip();
-          c.fillStyle = cell.color ?? it.color;
+          c.fillStyle = vote?.color??cell.color ?? it.color;
           c.font =
             (cell.italic?"italic ":"")+(cell.bold === undefined
               ? (it.weight ?? 400)
@@ -225,7 +226,7 @@ export async function cover(doc: Doc) {
             "px " +
             JSON.stringify(it.font);
           c.textAlign = cell.align ?? it.align ?? "left";
-          displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,k))
+          (t.ratings&&!r&&!k?t.ratings.map(e=>e.symbol+" "+e.name).join("\n"):(vote?vote.symbol+" ":"")+displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,k)))
             .split("\n")
             .forEach((line, n) =>
               c.fillText(

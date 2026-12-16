@@ -7,7 +7,7 @@ export type Card = {
   position:number|null;
   category?:string;
 };
-export type KeyEntry={id:string;name:string;color:string};
+export type KeyEntry={id:string;name:string;color:string;symbol?:string};
 export type Workshop={
   version:1; mode:"balance"|"sort"|"living"|"key";
   title:string; sides:[string,string]; cards:Card[]; legend:KeyEntry[];
@@ -18,8 +18,9 @@ export const entry=(name:string,color:string):KeyEntry=>({id:newId(),name,color}
 export const cardColors=["#397658","#3769ac","#b27728","#964659","#7154a5","#29838b"];
 export function newCard(text=""):Card{return {id:newId(),text,color:cardColors[0],style:{},position:null};}
 export function workshop(mode:Workshop["mode"]):Workshop{
-  return {version:1,mode,title:mode==="balance"?"Leitfrage":mode==="living"?"Aussagen":mode==="key"?"Legende":"Sortierboard",
+  const data:Workshop={version:1,mode,title:mode==="balance"?"Leitfrage":mode==="living"?"Aussagen":mode==="key"?"Legende":"Sortierboard",
     sides:["Pro","Contra"],cards:[],categories:[],arrangement:"columns",legend:[entry("Grün",cardColors[0]),entry("Blau",cardColors[1])]};
+  return mode==="sort"?template(data,"Meinung, Tatsache und Bewertung"):data;
 }
 const hex=(c:unknown)=>typeof c==="string"&&/^#[a-f0-9]{6}$/i.test(c);
 const label=(s:unknown,n=180)=>typeof s==="string"&&s.length<=n;
@@ -31,7 +32,7 @@ export function validWorkshop(b:Workshop|undefined){
  if(!b||b.version!==1||!["balance","sort","key","living"].includes(b.mode)||!label(b.title)||!Array.isArray(b.sides)||b.sides.length!==2||!b.sides.every(s=>label(s))||
  !validLegend(b.legend)||!validLegend(b.categories)||!unique(b.cards)||!["columns","rows","grid","placemat"].includes(b.arrangement))return false;
  if(b.mode==="sort"? !b.categories.length||b.arrangement==="placemat"&&b.categories.length!==5:b.categories.length>0)return false;
- const ids=new Set(b.categories.map(z=>z.id));
+ const ids=new Set(b.categories.map(z=>z.id));if(ids.has("tray")||ids.has("beam"))return false;
  return (b.mode==="sort"||b.mode==="balance"||!b.cards.length)&&b.cards.every(c=>
  label(c.text,10000)&&c.style&&typeof c.style==="object"&&!Array.isArray(c.style)&&validLabelFields(c.style)&&
  (c.style.size===undefined||c.style.size<=60)&&
@@ -101,7 +102,7 @@ function* fragments(c:Card,width:number,available:number){
    yield {lines:part,ch:Math.min(available,Math.max(52,Math.ceil(part.length*lh)+22))};
  }
 }
-export function workshopLayout(b:Workshop,w:number,h:number){
+export function workshopLayout(b:Workshop,w:number,h:number,batch=0){
  const main=w-258, center=main/2, radius=Math.max(1,center-126),baseline=h-142;
  const slope=inclination(b.cards)*Math.min(86,h*.119)/(main/2);
  const beam=(x:number)=>baseline+(x-center)*slope;
@@ -109,9 +110,10 @@ export function workshopLayout(b:Workshop,w:number,h:number){
  const places:Placement[]=[];
  const pageCount=new Map<string,number>();
  if(b.mode==="sort"){
-  const n=b.categories.length, cols=b.arrangement==="columns"?n:b.arrangement==="rows"?1:Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols);
+  const {size}=batches(b),set=b.categories.slice(batch*size,(batch+1)*size);
+  const n=set.length, cols=b.arrangement==="columns"?n:b.arrangement==="rows"?1:Math.ceil(Math.sqrt(n)),rows=Math.ceil(n/cols);
   const a=main-24,v=h-84;
-  b.categories.forEach((g,i)=>{
+  set.forEach((g,i)=>{
     const col=i%cols,row=Math.floor(i/cols);
     const [x,y,dx,dy]=b.arrangement==="placemat"?[[0,0,.33,1],[.33,0,.34,.3],[.67,0,.33,1],[.33,.7,.34,.3],[.33,.3,.34,.4]][i]:[col/cols,row/rows,1/cols,1/rows];
     zones.push({...g,x:12+x*a,y:64+y*v,w:dx*a-6,h:dy*v-6});
@@ -142,6 +144,7 @@ export function workshopLayout(b:Workshop,w:number,h:number){
    let page=0;
    for(const card of list){
      for(const {lines,ch} of fragments(card,cw,zone.h-62)){
+     if(places.at(-1)?.card===card){page++;floors.fill(top);}
      const col=floors.indexOf(Math.min(...floors));
      if(floors[col]+ch>zone.y+zone.h-6){page++;floors.fill(top);}
      places.push({x:zone.x+8+col*(cw+8),y:floors[col],w:cw,h:ch,card,lines,page,zone:zone.id});
@@ -192,4 +195,29 @@ export function drawBoard(g:CanvasRenderingContext2D,b:Workshop,width:number,hei
  lines.forEach((s,i)=>{const t=10+size+i*size*1.23;if(t<=height)g.fillText(s,x+(align==="center"?width/2:align==="left"?14:width-8),y+t,width-24)});
  }
  g.restore();
+}
+
+export const templates={
+ "Meinung, Tatsache und Bewertung":["Meinung","Tatsache","Bewertung"],
+ "Ursachen und Folgen":["Ursachen","Folgen"],
+ "Chancen und Risiken":["Chancen","Risiken"],
+ "Nachhaltigkeit":["Ökologie","Ökonomie","Soziales"],
+ "Gemeinsamkeiten und Unterschiede":["Gemeinsamkeiten","Unterschiede"],
+ "Reflexion des eigenen Vorgehens":["Unser Vorgehen","Was half uns?","Nächster Versuch"],
+ "Vorstellungen und Erkenntnisse":["Vorherige Vorstellungen","Neue Erkenntnisse"],
+ "Placemat":["1","2","3","4","Gemeinsames Ergebnis"],
+ "Außenseiter":["Gehört zusammen","Passt nicht dazu","Begründung"]
+};
+export function categories(b:Workshop,groups:KeyEntry[],arrangement=b.arrangement):Workshop{
+ const ids=new Set(groups.map(g=>g.id));
+ return {...b,categories:groups,arrangement:arrangement==="placemat"&&groups.length!==5?"grid":arrangement,
+ cards:b.cards.map(c=>c.category&&!ids.has(c.category)?{...c,category:undefined}:c)};
+}
+export function template(b:Workshop,title:keyof typeof templates):Workshop{
+ const names=templates[title];
+ return categories({...b,title}, names.map((s,i)=>entry(s,cardColors[i%cardColors.length])),title==="Placemat"?"placemat":"columns");
+}
+export function batches(b:Workshop){
+ const size={columns:4,rows:3,grid:9,placemat:5}[b.arrangement];
+ return {size,count:Math.max(1,Math.ceil(b.categories.length/size))};
 }

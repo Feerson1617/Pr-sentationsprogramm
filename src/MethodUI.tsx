@@ -12,15 +12,16 @@ export function Color({value,change,label}:{value:string;change:(v:string)=>void
   <input type="color" list="folio-palette" value={value} aria-label={label} onChange={e=>change(e.target.value)}/>
  </label>
 }
-export function Legend({entries,change}:{entries:KeyEntry[];change?:(values:KeyEntry[])=>void}){
+export function Legend({entries,change,min=0,add="Legendenfarbe"}:{min?:number;add?:string;entries:KeyEntry[];change?:(values:KeyEntry[])=>void}){
  function patch(id:string,patch:Partial<KeyEntry>){change?.(entries.map(e=>e.id===id?{...e,...patch}:e));}
  return <div className="method-key">
  {entries.map((e,i)=><div key={e.id}>
  {change?<><Color label={"Legendenfarbe "+(i+1)} value={e.color} change={color=>patch(e.id,{color})}/>
+ {add==="Bewertung"&&<input className="matrix-symbol" aria-label={"Zeichen "+(i+1)} value={e.symbol} maxLength={8} onChange={ev=>patch(e.id,{symbol:ev.target.value})}/>}
  <input aria-label={"Legendentext "+(i+1)} maxLength={180} value={e.name} onChange={ev=>patch(e.id,{name:ev.target.value})}/>
- <button title="Legendeneintrag löschen" onClick={()=>change(entries.filter(v=>v.id!==e.id))}><Trash2 size={17}/></button></>:<><i style={{background:e.color}}/>{e.name}</>}
+ <button title={add+" löschen"} disabled={entries.length<=min} onClick={()=>change(entries.filter(v=>v.id!==e.id))}><Trash2 size={17}/></button></>:<><i style={{background:e.color}}/>{e.name}</>}
  </div>)}
- {change&&<button onClick={()=>change([...entries,entry("Neue Farbe",cardColors[entries.length%cardColors.length])])}><Plus size={18}/> Legendenfarbe</button>}
+ {change&&<button onClick={()=>change([...entries,entry(add==="Kategorie"?"Neue Kategorie":add==="Bewertung"?"Bewertung":"Neue Farbe",cardColors[entries.length%cardColors.length])])}><Plus size={18}/> {add}</button>}
  </div>
 }
 
@@ -53,4 +54,18 @@ export function Pages({page,count,change,label}:{page:number;count:number;change
  <span>{page+1}/{count}</span>
  <button title={label+" weiter"} disabled={page+1>=count} onClick={()=>change(page+1)}><ArrowRight size={18}/></button>
  </div>;
+}
+
+import {templates,template,categories,type Workshop} from "./workshop";
+export function SortTools({b,save}:{b:Workshop;save:(b:Workshop)=>void}){
+ return <>
+ <select aria-label="Sortiervorlage" value="" onChange={e=>save(template(b,e.target.value as keyof typeof templates))}>
+ <option value="" disabled>Vorlage wählen · Karten in Ablage</option>
+ {Object.keys(templates).map(s=><option key={s}>{s}</option>)}
+ </select>
+ <select aria-label="Anordnung" value={b.arrangement} onChange={e=>save({...b,arrangement:e.target.value as Workshop["arrangement"]})}>
+ <option value="columns">Spalten</option><option value="rows">Zeilen</option><option value="grid">Raster</option>{b.categories.length===5&&<option value="placemat">Placemat</option>}
+ </select>
+ <Legend entries={b.categories} change={list=>save(categories(b,list))} add="Kategorie" min={1}/>
+ </>
 }

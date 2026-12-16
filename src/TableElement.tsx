@@ -1,6 +1,8 @@
 import { labelRef } from "./keyboard-format";
 import { labelStyle } from "./label-style";
-import { ChartColumnIncreasing, Plus } from "lucide-react";
+import {MatrixKey} from "./MatrixKey";
+import {cycleRating} from "./table";
+import { Pencil, ChartColumnIncreasing, Plus } from "lucide-react";
 import { presentationKey } from "./board";
 import {displayedTableCell,statisticsColumn} from "./statistics";
 import { clippedCells } from "./text-fit";
@@ -241,6 +243,7 @@ export function TableElement({
       >
         {t.cells.map((row, r) =>
           row.map((cell, c) => {
+            const rating=t.ratings?.find(v=>v.id===cell.rating);
             const key = keyFor(r, c),
               display = displayedTableCell(cell,!!it.statisticsSource&&statisticsColumn(r,c)),
               active = writable && current && inRange(current, r, c);
@@ -256,7 +259,7 @@ export function TableElement({
                 }
                 className={active ? "table-cell current" : "table-cell"}
                 style={{
-                  background: cell.fill ?? it.fill,
+                  background: rating?rating.color+"14":cell.fill ?? it.fill,
                   textAlign: cell.align ?? it.align,
                   ...labelStyle(cell),
                 }}
@@ -339,7 +342,7 @@ export function TableElement({
                     const next = structuredClone(original);
                     next.cells.forEach((row, ri) =>
                       row.forEach((v, ci) => {
-                        if (inRange(sel, ri, ci)) v.text = "";
+                        if (inRange(sel, ri, ci)) {v.text = "";delete v.rating;}
                       }),
                     );
                     controls.save(it.id, next);
@@ -420,7 +423,13 @@ export function TableElement({
                     }}
                   />
                 ) : (
-                  display
+                  t.ratings&&r===0&&c===0?<MatrixKey t={t} save={writable?next=>controls!.save(it.id,next):undefined}/>:
+                  t.ratings&&r&&c?<>{writable?<><button tabIndex={-1} className="matrix-vote" aria-label={"Bewertung "+r+" "+c} style={{color:rating?.color}} onDoubleClick={e=>e.stopPropagation()} onClick={e=>{
+                    if(e.ctrlKey||e.shiftKey||e.metaKey)return;
+                    e.stopPropagation();controls!.save(it.id,cycleRating(t,r,c));
+                  }}>{rating?.symbol}<span>{display}</span></button>
+                  <button tabIndex={-1} className="matrix-note" title={"Begründung "+r+" "+c} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();start(r,c,cell.text)}}><Pencil/></button></>:
+                  <div className="matrix-vote" style={{color:rating?.color}}>{rating?.symbol}<span>{display}</span></div>}</>:display
                 )}
               </div>
             );
@@ -436,7 +445,7 @@ export function TableElement({
           ↗
         </span>
       )}
-      {writable && selected && controls.diagram && (
+      {writable && !t.ratings && selected && controls.diagram && (
         <button
           className="table-chart"
           style={

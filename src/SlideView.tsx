@@ -19,6 +19,7 @@ import {
   vertices,effectPosition,
   arrowTip,
 } from "./connectors";
+import {LifeLines} from "./LifeLines";
 import { ChartArt } from "./ChartArt";
 import { TableElement, type TableControls } from "./TableElement";
 import { LocalPlayback } from "./LocalPlayback";
@@ -1081,7 +1082,7 @@ export function SlideSurface({
                 down(e, it);
               }}
               onDoubleClick={(e) => {
-                if (it.chart && !it.locked && !boardInput)
+                if (it.chart && !it.chart.life && !it.locked && !boardInput)
                   onChartEdit?.(
                     it.id,
                     document
@@ -1131,6 +1132,8 @@ export function SlideSurface({
                   <ValueSquareWidget requested={axisRequest?.board===it.id?axisRequest:undefined} key={doc.id+":"+slide.id+":"+applications?.session+":"+it.id} it={it} controls={visible(it)&&!boardInput?valueControls:undefined}/>
                 ):it.kind==="valueLegend"?(
                   <ValueLegendWidget requestAxis={it.valueSource && items.some(obj=>obj.id===it.valueSource&&visible(obj)) ? requestAxis : undefined} key={doc.id+":"+slide.id+":"+it.id} it={it} board={valueSource(doc,it)} controls={visible(it)&&!boardInput?valueControls:undefined}/>
+                ) : it.chart?.life?(
+                  <LifeLines it={it} save={edit&&!boardInput&&!it.locked&&visible(it)?chart=>edit.transform(new Map([[it.id,{chart}]])):undefined}/>
                 ) : it.kind === "chart" ? (
                   <ChartArt it={it} palette={doc.design?.palette} />
                 ) : it.kind === "table" ? (
@@ -1250,19 +1253,19 @@ export function SlideSurface({
                   <Link2 />
                 </button>
               )}
-              {(it.workshop || it.app || it.kind === "table" || it.kind==="valueSquare" || it.kind==="valueLegend" || (quickControls && it.kind === "camera")) &&
+              {(it.chart?.life || it.workshop || it.app || it.kind === "table" || it.kind==="valueSquare" || it.kind==="valueLegend" || (quickControls && it.kind === "camera")) &&
                 edit &&
                 (applications?.tools || quickControls) && (
                   <button
                     className="app-grip"
                     style={
-                      it.workshop||it.kind==="valueSquare"||it.kind==="valueLegend"
+                      it.chart?.life||it.workshop||it.kind==="valueSquare"||it.kind==="valueLegend"
                         ? {left:"auto",top:0,right:0}
                         : it.kind==="table" ? tableGrip(original,screenScale,doc.height,quickControls) : undefined
                     }
                     title={
                       "Auswählen oder verschieben · " +
-                      (it.app?.name ?? it.workshop?.title ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?(it.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat"):it.kind==="valueLegend"?"Legende":"Tabelle"))
+                      (it.app?.name ?? it.workshop?.title ?? (it.chart?.life?"Lebenslinien":undefined) ?? (it.kind === "camera" ? "Dokumentenkamera" : it.kind==="valueSquare"?(it.valueSquare?.triangle?"Nachhaltigkeitsdreieck":"Wertequadrat"):it.kind==="valueLegend"?"Legende":"Tabelle"))
                     }
                     onPointerDown={(e) => down(e, it)}
                   >
