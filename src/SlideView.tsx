@@ -488,7 +488,7 @@ export function SlideSurface({
   if(!edit)addPrintTargets(draftItems,byId);
   const drawn = new Map(draftItems.map((it) => [it.id, resolveLine(it, byId)]));
 
-  const revealed = uncovered === undefined ? undefined : new Set(uncovered);
+  const revealed = React.useMemo(()=>uncovered === undefined ? undefined : new Set(uncovered),[uncovered]);
   const concealed = (it: Item) => isConcealed(it, revealed);
   const suppressedData = React.useMemo(() => uncovered === undefined ? new Set<string>() :
     hiddenDataSources(doc, slide, new Set(uncovered), step), [doc, slide, uncovered, step]);

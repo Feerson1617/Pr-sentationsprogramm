@@ -928,7 +928,8 @@ async function values(){
   const methods=p.locator('.method-koffer[data-insert-group="methods"]');
   if(!await methods.isVisible())await title("Seitenleiste einblenden").click();
   await methods.locator("summary").click();
-  assert.equal(await methods.locator(".method-choice").count(),8);
+  assert.deepEqual(await methods.locator(".method-choice").evaluateAll(buttons=>buttons.map(b=>b.closest("[data-method]").dataset.method)),
+    ["square","triangle","relations","balance","position","living","life","sort","matrix"]);
   assert.equal(await p.locator(".live-primary-tools button.tool").count(),6);
   await shot("Methodenkoffer-Editor");
   await methods.getByTitle("Wertequadrat einfügen",{exact:true}).click();

@@ -112,6 +112,7 @@ export function closedLines(owner:string,c:NonNullable<Item["chart"]>,shown?:Rea
 export function projectParts(it: Item, shown:ReadonlySet<string>,owner=it.id){
   if(it.workshop){
     const b=visibleBoard(owner,it.workshop,shown);
+    if(b.swot)b.swot.terms=b.swot.terms.map((v,i)=>b.categories[i].cover&&!b.categories[i].name?"":v);
     for(const z of b.categories)delete z.cover;
     for(const card of b.cards)delete card.cover;
     it.workshop=b;

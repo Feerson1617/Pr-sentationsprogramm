@@ -11,7 +11,8 @@ export async function exerciseValueSquare(page, shot=async()=>{}, tap=(x,y)=>pag
   assert.equal(await group.count(),1);
   assert.equal(await group.getAttribute("open"),null);
   await group.locator("summary").click();
-  assert.equal(await group.locator(".method-choice").count(),8);
+  assert.deepEqual(await group.locator(".method-choice").evaluateAll(buttons=>buttons.map(b=>b.closest("[data-method]").dataset.method)),
+    ["square","triangle","relations","balance","position","living","life","sort","matrix"]);
   await shot("Methodenkoffer-Live");
   await group.getByTitle("Wertequadrat einfügen",{exact:true}).click();
   await board.waitFor();

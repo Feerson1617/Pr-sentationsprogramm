@@ -296,9 +296,19 @@ export function SortTools({
         aria-label="Anordnung"
         value={b.arrangement}
         onChange={(e) =>
-          save({ ...b, arrangement: e.target.value as Workshop["arrangement"] })
+          save(
+            categories(
+              b,
+              b.categories,
+              e.target.value as Workshop["arrangement"],
+            ),
+          )
         }
       >
+        {b.swot && <option value="swot">SWOT · 2 × 2</option>}
+        {b.arrangement === "venn" && (
+          <option value="venn">Venn · Überschneidung</option>
+        )}
         <option value="columns">Spalten</option>
         <option value="rows">Zeilen</option>
         <option value="grid">Raster</option>
@@ -306,6 +316,54 @@ export function SortTools({
           <option value="placemat">Placemat</option>
         )}
       </select>
+      {b.swot && (
+        <>
+          <label className="method-strip">
+            <input
+              type="checkbox"
+              checked={b.swot.english}
+              onChange={(e) =>
+                save({ ...b, swot: { ...b.swot!, english: e.target.checked } })
+              }
+            />
+            Englische Begriffe
+          </label>
+          {b.swot.english &&
+            b.swot.terms.map((term, i) => (
+              <input
+                key={i}
+                aria-label={"Zusatz " + (i + 1)}
+                value={term}
+                maxLength={180}
+                onChange={(e) =>
+                  save({
+                    ...b,
+                    swot: {
+                      ...b.swot!,
+                      terms: b.swot!.terms.map((t, j) =>
+                        i === j ? e.target.value : t,
+                      ),
+                    },
+                  })
+                }
+              />
+            ))}
+        </>
+      )}
+      {b.arrangement === "venn" && (
+        <label className="method-strip">
+          Transparenz
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(100 * (1 - (b.alpha ?? 0.19)))}
+            onChange={(e) =>
+              save({ ...b, alpha: 1 - e.target.valueAsNumber / 100 })
+            }
+          />
+        </label>
+      )}
       <Legend
         entries={b.categories}
         change={(list) => save(categories(b, list))}

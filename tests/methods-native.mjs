@@ -827,6 +827,129 @@ async function eyes() {
     "PASS Karten, Kategorie, Lebenslinie und Schüler-PDF ohne Lösungen",
   );
 }
+async function patterns() {
+  const isVenn = mode === "Venn";
+  await insert("sort");
+  const board = paper().locator(".card-board"),
+    cards = board.locator(".work-card");
+  await title("Sortierboard einrichten", board).click();
+  const popup = p.locator(".method-popup");
+  await popup
+    .getByLabel("Sortiervorlage")
+    .selectOption(isVenn ? "Venn-Diagramm" : "SWOT-Analyse");
+  if (isVenn) {
+    for (const [i, t] of ["Stadt", "Gemeinsam", "Land"].entries())
+      await popup.getByLabel("Legendentext " + (i + 1)).fill(t);
+    await popup.getByLabel("Transparenz").fill("76");
+  } else {
+    await popup.getByLabel("Englische Begriffe").check();
+  }
+  await btn("Fertig", popup).click();
+  if (isVenn) {
+    assert.equal(await board.locator("[data-set]").count(), 2);
+    assert.equal(
+      await board.locator("[data-set]").first().getAttribute("fill-opacity"),
+      "0.24",
+    );
+  } else {
+    assert.equal(await board.locator(".swot-label input").count(), 4);
+    assert.match(await board.innerText(), /Opportunities/);
+    await board.getByLabel("Obere Zeile").fill("Intern");
+  }
+  const texts = isVenn
+    ? ["Dichtes Busnetz", "Orte der Begegnung", "Lange Wege"]
+    : [
+        "Engagiertes Team",
+        "Begrenzte Zeit",
+        "Förderprogramm",
+        "Steigende Kosten",
+      ];
+  async function assign(i, z, touch) {
+    const zone = board.locator(".sort-zone").nth(z + 1),
+      r = await zone.boundingBox();
+    const target = cards.filter({ hasText: texts[i] });
+    await target.waitFor();
+    if (!touch) await target.hover();
+    await p.evaluate(()=>{
+      if(!window.trace)for(const ev of ["pointerdown","pointermove","lostpointercapture","gotpointercapture","pointerup","pointercancel","blur"])
+       window.addEventListener(ev,e=>{if(e.type!=="pointermove"||e.buttons)window.trace.push([e.type,e.target.className,e.pointerId,Math.round(e.clientX),Math.round(e.clientY),e.buttons])},true);
+      window.trace=[];
+    });
+    await drag(target, r.x + r.width * 0.5, r.y + r.height * 0.54, touch);
+    const box = await cards.filter({ hasText: texts[i] }).boundingBox();
+
+    if(!(box.x >= r.x-1&&box.x+box.width<=r.x+r.width+1))console.log(JSON.stringify(await p.evaluate(()=>window.trace)));
+    assert.ok(
+      box.x >= r.x - 1 &&
+        box.y >= r.y - 1 &&
+        box.x + box.width <= r.x + r.width + 1 &&
+        box.y + box.height <= r.y + r.height + 1,
+    );
+  }
+  for (const [i, t] of texts.entries()) {
+    await add(t);
+    await assign(i, i, i === 1);
+  }
+  await checkCardText(board);
+  await shot(mode + "-Editor");
+  const saved = await read();
+  assert.equal(saved.version, 4);
+  const original = saved.slides[0].items[0].workshop;
+  assert.ok(
+    original.cards.every((c, i) => c.category === original.categories[i].id),
+  );
+  await live();
+  await assign(0, 1, true);
+  await assign(0, 0, false);
+  if (isVenn) {
+    const box = await cards.nth(1).boundingBox();
+    for (const shape of await board.locator("[data-set]").all()) {
+      const r = await shape.boundingBox();
+      assert.ok(box.x > r.x && box.x + box.width < r.x + r.width);
+    }
+  }
+  await shot(mode + "-Live");
+  console.log(
+    "PASS",
+    mode,
+    "alle Zielbereiche, Editor, direktes Neuzuordnen im Live-Modus, Maus und Touch",
+  );
+}
+async function position() {
+  await insert("position");
+  const board = paper().locator(".card-board");
+  await board.getByLabel("Leitfrage").fill("Wie sicher bist du dir?");
+  await board.getByLabel("Linke Seite").fill("Unsicher");
+  await board.getByLabel("Rechte Seite").fill("Sehr sicher");
+  await board.getByLabel("Mitte (optional)").fill("Unentschieden");
+  const bar = board.locator(".position-tap"),
+    dots = board.locator("[data-dot]");
+  const r = await bar.boundingBox();
+  for (const x of [0.1, 0.24, 0.55, 0.55, 0.55, 0.55, 0.7, 0.87])
+    await p.mouse.click(r.x + r.width * x, r.y + r.height * 0.54);
+  assert.equal(await dots.count(), 8);
+  await add("Team Grün");
+  const card = board.locator(".work-card").last();
+  await drag(card, r.x + r.width * 0.82, r.y, true);
+  assert.equal(
+    await board
+      .locator("[data-beam]")
+      .evaluate((e) => e.getAttribute("y1") === e.getAttribute("y2")),
+    true,
+  );
+  await shot("Position-Editor");
+  assert.equal((await read()).version, 4);
+  await live();
+  const dest = await bar.boundingBox();
+  await drag(dots.first(), dest.x + dest.width * 0.6, dest.y, true);
+  await shot("Position-Live");
+  await title("Gesamtübersicht", board).click();
+  assert.equal(await board.locator("[data-map-point]").count(), 9);
+  await btn("Detailansicht").click();
+  console.log(
+    "PASS Positionslinie: acht Punkte, vier gleiche Positionen, Namenskarte, stufenloses Verschieben ohne Neigung",
+  );
+}
 async function pdf() {
   const dest = join(dir, mode + ".pdf");
   const nav = p.locator(".live-navigation");
@@ -851,6 +974,18 @@ async function pdf() {
     encoding: "utf8",
   }).replace(/\s+/gu, "");
   const expected = {
+    SWOT: [
+      "Intern",
+      "Extern",
+      "Förderlich",
+      "Hinderlich",
+      "Strengths",
+      "Threats",
+      "EngagiertesTeam",
+      "Förderprogramm",
+    ],
+    Venn: ["DichtesBusnetz", "Gemeinsam", "Land", "Stadt", "LangeWege"],
+    Position: ["Unentschieden", "TeamGrün", "Sehrsicher"],
     Wippe: ["Lieferwege", "Schulstraße"],
     Stapel: Array.from({ length: 50 }, (_, i) => "Argument" + (i + 1)),
     Lebendig: ["Gelände", "Temperatur", "PDF-Profil"],
@@ -893,6 +1028,9 @@ try {
     Stände: states,
     Vorlagen: personal,
     Augen: eyes,
+    SWOT: patterns,
+    Venn: patterns,
+    Position: position,
     Überblick: overview,
     Lebendig: living,
     Linien: lines,

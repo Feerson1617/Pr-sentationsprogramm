@@ -1,10 +1,11 @@
-import { workshop, templates, type Workshop } from "./workshop";
+import { positionLine, workshop, templates, type Workshop } from "./workshop";
 import { livingDock } from "./living";
 import { lifeLines } from "./life-lines";
 import { decisionMatrix } from "./table";
 import {
   Table2,
   ChartLine,
+  MoveHorizontal,
   Columns3,
   Layers,
   Scale,
@@ -75,6 +76,15 @@ export const methods = [
     icon: Scale,
     create: (d: Doc) => sheet(d, "balance"),
     features: ["cards", "legend", "balance"],
+  },
+  {
+    id: "position",
+    name: "Positionslinie",
+    icon: MoveHorizontal,
+    create: (d: Doc) => [
+      { ...sheet(d, "balance")[0], workshop: positionLine() },
+    ],
+    features: ["cards", "legend"],
   },
   {
     id: "living",

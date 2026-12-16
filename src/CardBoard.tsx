@@ -20,6 +20,7 @@ import { CardTools, Legend, Pages, SortTools } from "./MethodUI";
 import {
   batches,
   workshopLayout,
+  vennShapes,
   workshopSize,
   newCard,
   newId,
@@ -287,12 +288,15 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
       <span>{value}</span>
     );
   }
+  const position = b.midpoint !== undefined;
+  const venn = b.arrangement === "venn" ? vennShapes(main, h) : null;
   const balance = b.mode === "balance";
   const count = view.cards.filter((c) => c.position !== null).length;
   return (
     <div
       className="card-board"
       data-workshop={b.mode}
+      data-layout={position ? "position" : b.arrangement}
       style={{ width: w, height: h, transform: "scale(" + k + ")" }}
       onDoubleClick={(e) => e.stopPropagation()}
       onPointerMove={(e) => move(e)}
@@ -313,6 +317,22 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
           height: h,
         }}
       >
+        {venn &&
+          [venn.left, venn.right].map((area, i) => (
+            <rect
+              key={i}
+              data-set={i}
+              x={area.x}
+              y={area.y}
+              width={area.w}
+              height={area.h}
+              rx={area.rx}
+              fill={view.categories[i * 2].color}
+              stroke={view.categories[i * 2].color}
+              fillOpacity={b.alpha ?? 0.19}
+              strokeWidth={4}
+            />
+          ))}
         {balance && (
           <g>
             <path
@@ -320,18 +340,35 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
               stroke="#abc1b4"
               strokeDasharray="4 9"
             />
-            <path
-              d={"M " + center + " " + layout.baseline + " l -32 73 h64 Z"}
-              fill="#c6d9cd"
-              stroke="#48735e"
-              strokeWidth="3"
-              strokeLinejoin="round"
-            />
+            {!position && (
+              <path
+                d={"M " + center + " " + layout.baseline + " l -32 73 h64 Z"}
+                fill="#c6d9cd"
+                stroke="#48735e"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+            )}
+            {position &&
+              [-1, 0, 1].map((n) => (
+                <path
+                  key={n}
+                  d={
+                    "M " +
+                    (center + n * layout.radius) +
+                    " " +
+                    (layout.baseline - 11) +
+                    " v22"
+                  }
+                  stroke="#285641"
+                  strokeWidth={5}
+                />
+              ))}
             <line
               data-beam=""
-              x1="20"
+              x1={position ? center - layout.radius : 20}
               y1={beam(20)}
-              x2={main - 20}
+              x2={position ? center + layout.radius : main - 20}
               y2={beam(main - 20)}
               stroke="#285641"
               strokeWidth="10"
@@ -376,21 +413,99 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
             <div
               className="balance-side"
               key={i}
-              style={{ left: i ? center + 60 : 18, width: center - 78 }}
+              style={
+                position
+                  ? { left: i ? (2 * main) / 3 : 5, width: main / 3 - 10 }
+                  : { left: i ? center + 60 : 18, width: center - 78 }
+              }
             >
               {label(text, i ? "Rechte Seite" : "Linke Seite", (v) =>
                 save?.({ ...b, sides: i ? [b.sides[0], v] : [v, b.sides[1]] }),
               )}
             </div>
           ))}
+          {position && (
+            <div
+              className="balance-side"
+              style={{ left: main / 3, width: main / 3 }}
+            >
+              {label(b.midpoint!, "Mitte (optional)", (midpoint) =>
+                save?.({ ...b, midpoint }),
+              )}
+            </div>
+          )}
           <div className="balance-pages">{pager("beam", "Stapel")}</div>
           {!count && save && (
             <span className="beam-hint" style={{ width: main }}>
-              Argumente aus der Ablage auf die Wippe ziehen
+              {position
+                ? "Linie antippen oder Namenskarte aus der Ablage ziehen"
+                : "Argumente aus der Ablage auf die Wippe ziehen"}
             </span>
           )}
         </>
       )}
+      {position && save && (
+        <button
+          className="position-tap"
+          title="Punkt auf der Linie setzen"
+          style={{
+            left: layout.center - layout.radius - 22,
+            top: layout.baseline - 14,
+            width: 2 * layout.radius + 44,
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(
+              svg.current!.getScreenCTM()!.inverse(),
+            );
+            const c = {
+              ...newCard(),
+              ...b.preset,
+              position: e.detail
+                ? Math.max(-1, Math.min(1, (pt.x - center) / layout.radius))
+                : 0,
+            };
+            const next = { ...b, cards: [...b.cards, c] };
+            save(next);
+            follow(next, c.id);
+          }}
+        />
+      )}
+      {b.swot &&
+        b.swot.axes.map((name, i) => {
+          const z = zones[i < 2 ? i * 2 + 1 : i - 1];
+          const width = i < 2 ? 103 : z.w;
+          return (
+            <div
+              key={i}
+              className="swot-label"
+              style={{
+                width,
+                left: i < 2 ? 3 : z.x,
+                top: i < 2 ? z.y + z.h / 2 - 23 : z.y - 48,
+                fontSize: i < 2 ? 21 : 23,
+              }}
+            >
+              {label(
+                name,
+                [
+                  "Obere Zeile",
+                  "Untere Zeile",
+                  "Linke Spalte",
+                  "Rechte Spalte",
+                ][i],
+                (text) =>
+                  save?.({
+                    ...b,
+                    swot: {
+                      ...b.swot!,
+                      axes: b.swot!.axes.map((a, j) => (j === i ? text : a)),
+                    },
+                  }),
+              )}
+            </div>
+          );
+        })}
       {zones.map((z) => (
         <div
           key={z.id}
@@ -399,7 +514,14 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
           style={{
             ...box(z),
             borderColor: z.color,
-            background: z.color + "0d",
+            background: z.color + (b.swot && z.id !== "tray" ? "22" : "0d"),
+            ...(venn && z.id !== "tray"
+              ? {
+                  background: "transparent",
+                  borderColor: "transparent",
+                  color: z.color,
+                }
+              : {}),
           }}
         >
           {!shown && save && b.categories.find((g) => g.id === z.id)?.cover && (
@@ -442,6 +564,7 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
               data-card={c.id}
               data-position={c.position ?? "free"}
               className="work-card"
+              data-dot={(position && !c.text.trim()) || undefined}
               data-active={
                 selection.includes(c.id) ||
                 drag.current?.ids.includes(c.id) ||
@@ -450,6 +573,7 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
               onPointerDown={(e) => down(e, p)}
               style={{
                 ...box(p),
+                ...{ "--dot-color": c.color },
                 ...labelStyle(c.style),
                 fontSize: c.style.size ?? 21,
                 textAlign: c.style.align,
@@ -461,7 +585,7 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
             >
               {!shown && save && c.cover && <EyeOff className="part-mark" />}
               {p.lines.join("\n") ||
-                (save ? (balance ? "Argument" : "Aussage") : "")}
+                (save && !position ? (balance ? "Argument" : "Aussage") : "")}
             </div>
           );
         })}
@@ -514,7 +638,7 @@ export function CardBoard({ it, save, printPage, shown, reveal }: Props) {
             onClick={(e) => add(e.currentTarget)}
           >
             <Plus />
-            {balance ? "Argument" : "Karte"}
+            {position ? "Name" : balance ? "Argument" : "Karte"}
           </button>
         </div>
       )}

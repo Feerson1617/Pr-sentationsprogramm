@@ -666,3 +666,45 @@ dialog.result-modal.wide {
 .template-insert button {
   min-height: 40px;
 }
+.swot-label {
+  position: absolute;
+  height: 46px;
+  line-height: 46px;
+  font-size: 23px;
+  text-align: center;
+  font-weight: 650;
+}
+.card-board .swot-label input {
+  height: 44px;
+}
+.card-board .position-tap {
+  position: absolute;
+  background: transparent !important;
+  cursor: crosshair;
+  border: 0;
+  height: 64px;
+}
+.work-card[data-dot] {
+  border-radius: 50%;
+  border: 5px solid white !important;
+  display: grid;
+  place-items: center;
+}
+.work-card[data-dot]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--dot-color, #397658);
+}
+.card-board[data-layout="venn"] .zone-head strong {
+  background: #fffc;
+  border-radius: 16px;
+  padding: 5px 12px;
+}
+.method-popup .method-strip input[type="checkbox"] {
+  flex: 0 0 22px;
+}
+.card-board:has(.workshop-actions button:nth-child(6)) .workshop-title {
+  right: 60%;
+}

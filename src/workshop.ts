@@ -27,7 +27,11 @@ export type Workshop = {
   preset?: Pick<Card, "color" | "style">;
   legend: KeyEntry[];
   categories: KeyEntry[];
-  arrangement: "columns" | "rows" | "grid" | "placemat";
+  arrangement: "columns" | "rows" | "grid" | "placemat" | "swot" | "venn";
+  swot?: { axes: string[]; terms: string[]; english: boolean };
+  alpha?: number;
+  // Presence identifies a horizontal position scale, even without a label.
+  midpoint?: string;
 };
 export const newId = () => crypto.randomUUID();
 export const entry = (name: string, color: string): KeyEntry => ({
@@ -96,7 +100,9 @@ export function validWorkshop(b: Workshop | undefined) {
     !validLegend(b.legend) ||
     !validLegend(b.categories) ||
     !unique(b.cards) ||
-    !["columns", "rows", "grid", "placemat"].includes(b.arrangement)
+    !["columns", "rows", "grid", "placemat", "swot", "venn"].includes(
+      b.arrangement,
+    )
   )
     return false;
   if (
@@ -106,6 +112,31 @@ export function validWorkshop(b: Workshop | undefined) {
       : b.categories.length > 0
   )
     return false;
+  if (b.midpoint !== undefined && (b.mode !== "balance" || !label(b.midpoint)))
+    return false;
+  if (
+    b.alpha !== undefined &&
+    (!Number.isFinite(b.alpha) || b.alpha < 0 || b.alpha > 1)
+  )
+    return false;
+  if (
+    b.arrangement === "venn" &&
+    (b.mode !== "sort" || b.categories.length !== 3)
+  )
+    return false;
+  if (b.arrangement === "swot") {
+    const meta = b.swot;
+    if (
+      b.mode !== "sort" ||
+      b.categories.length !== 4 ||
+      !meta ||
+      typeof meta.english !== "boolean" ||
+      ![meta.axes, meta.terms].every(
+        (a) => Array.isArray(a) && a.length === 4 && a.every((v) => label(v)),
+      )
+    )
+      return false;
+  } else if (b.swot !== undefined) return false;
   if (
     b.preset !== undefined &&
     (!b.preset ||
@@ -244,7 +275,10 @@ export function workshopLayout(b: Workshop, w: number, h: number, batch = 0) {
     center = main / 2,
     radius = Math.max(1, center - 126),
     baseline = h - 142;
-  const slope = (inclination(b.cards) * Math.min(86, h * 0.119)) / (main / 2);
+  const slope =
+    b.midpoint !== undefined
+      ? 0
+      : (inclination(b.cards) * Math.min(86, h * 0.119)) / (main / 2);
   const beam = (x: number) => baseline + (x - center) * slope;
   const zones: Zone[] = [
     {
@@ -285,6 +319,33 @@ export function workshopLayout(b: Workshop, w: number, h: number, batch = 0) {
               [0.33, 0.3, 0.34, 0.4],
             ][i]
           : [col / cols, row / rows, 1 / cols, 1 / rows];
+      if (b.arrangement === "swot") {
+        const width = (a - 101) / 2,
+          height = (v - 51) / 2;
+        zones.push({
+          ...g,
+          name: zoneName(b, i),
+          x: 109 + col * width,
+          y: 108 + row * height,
+          w: width - 6,
+          h: height - 6,
+        });
+        return;
+      }
+      if (b.arrangement === "venn") {
+        const { left, right, overlap } = vennShapes(main, h);
+        const edge =
+          i === 0 ? left.x : i === 1 ? right.x : overlap.x + overlap.w;
+        const span = i === 1 ? overlap.w : right.x - left.x;
+        zones.push({
+          ...g,
+          x: edge + 6,
+          w: span - 12,
+          y: left.y + 32,
+          h: left.h - 64,
+        });
+        return;
+      }
       zones.push({
         ...g,
         x: 12 + x * a,
@@ -300,7 +361,7 @@ export function workshopLayout(b: Workshop, w: number, h: number, batch = 0) {
   for (const card of b.cards) {
     if (b.mode !== "balance" || card.position === null) continue;
     const mid = center + card.position * radius,
-      cw = 220,
+      cw = b.midpoint !== undefined && !card.text.trim() ? 52 : 220,
       x = mid - cw / 2;
     const area = baseline - 86 - Math.abs(slope) * center;
     for (const { lines, ch } of fragments(card, cw, area)) {
@@ -462,27 +523,66 @@ export function drawBoard(
     g.strokeStyle = "#285641";
     g.lineWidth = 10;
     g.beginPath();
-    g.moveTo(20, beam(20));
-    g.lineTo(main - 20, beam(main - 20));
+    const start = b.midpoint === undefined ? 20 : 126;
+    g.moveTo(start, beam(start));
+    g.lineTo(main - start, beam(main - start));
     g.stroke();
-    g.beginPath();
-    g.moveTo(center, baseline);
-    g.lineTo(center - 30, baseline + 70);
-    g.lineTo(center + 30, baseline + 70);
-    g.fill();
+    if (b.midpoint !== undefined)
+      g.fillText(b.midpoint, center, h - 22, center * 0.54);
+    else {
+      g.beginPath();
+      g.moveTo(center, baseline);
+      g.lineTo(center - 30, baseline + 70);
+      g.lineTo(center + 30, baseline + 70);
+      g.fill();
+    }
     b.sides.forEach((s, i) =>
-      g.fillText(s, center * (i + 0.5), h - 22, center - 40),
+      g.fillText(
+        s,
+        center * (b.midpoint !== undefined ? i * 1.32 + 0.34 : i + 0.5),
+        h - 22,
+        center * (b.midpoint !== undefined ? 0.61 : 1) - 40,
+      ),
     );
   }
   g.lineWidth = 2;
   g.font = "bold 20px sans-serif";
-  for (const z of zones) {
+  if (b.arrangement === "venn") {
+    const { left, right } = vennShapes(main, h);
+    [left, right].forEach((shape, i) => {
+      g.fillStyle = g.strokeStyle = b.categories[i * 2].color;
+      g.beginPath();
+      g.roundRect(shape.x, shape.y, shape.w, shape.h, shape.rx);
+      g.globalAlpha = b.alpha ?? 0.19;
+      g.fill();
+      g.globalAlpha = 1;
+      g.stroke();
+    });
+  }
+  for (const [i, z] of zones.entries()) {
+    if (i && b.arrangement === "swot") {
+      g.fillStyle = z.color + "22";
+      g.fillRect(z.x, z.y, z.w, z.h);
+      g.fillStyle = "#23372f";
+      if (i <= 2) g.fillText(b.swot!.axes[i + 1], z.x + z.w / 2, z.y - 13, z.w);
+      if (i % 2) {
+        g.fillText(b.swot!.axes[(i - 1) / 2], 54, z.y + z.h / 2, 98);
+      }
+    }
+    g.fillStyle = "#23372f";
     g.strokeStyle = z.color;
-    g.strokeRect(z.x, z.y, z.w, z.h);
+    if (!i || b.arrangement !== "venn") g.strokeRect(z.x, z.y, z.w, z.h);
     g.fillText(z.name, z.x + z.w / 2, z.y + 34, z.w - 12);
   }
   for (const { card, x, y, w: width, h: height, page, lines } of places) {
     if (page) continue;
+    if (b.midpoint !== undefined && !card.text.trim()) {
+      g.beginPath();
+      g.arc(x + width / 2, y + height / 2, 20, 0, Math.PI * 2);
+      g.fillStyle = card.color;
+      g.fill();
+      continue;
+    }
     g.fillStyle = card.color + "19";
     g.fillRect(x, y, width, height);
     g.fillStyle = card.color;
@@ -522,7 +622,27 @@ export function drawBoard(
   g.restore();
 }
 
+export function positionLine(): Workshop {
+  return { ...workshop("balance"), sides: ["Links", "Rechts"], midpoint: "" };
+}
+export function zoneName(b: Workshop, index: number) {
+  const name = b.categories[index].name;
+  return b.arrangement === "swot" && b.swot?.english && name
+    ? name + " · " + b.swot.terms[index]
+    : name;
+}
+export function vennShapes(main: number, h: number) {
+  const span = (main - 32) / 3;
+  const left = { x: 16, y: 70, w: 2 * span, h: h - 108, rx: 70 };
+  return {
+    left,
+    right: { ...left, x: 16 + span },
+    overlap: { ...left, x: 16 + span, w: span },
+  };
+}
 export const templates = {
+  "SWOT-Analyse": ["Stärken", "Schwächen", "Chancen", "Risiken"],
+  "Venn-Diagramm": ["Nur links", "Gemeinsam", "Nur rechts"],
   "Meinung, Tatsache und Bewertung": ["Meinung", "Tatsache", "Bewertung"],
   "Ursachen und Folgen": ["Ursachen", "Folgen"],
   "Chancen und Risiken": ["Chancen", "Risiken"],
@@ -546,9 +666,16 @@ export function categories(
   arrangement = b.arrangement,
 ): Workshop {
   const ids = new Set(groups.map((g) => g.id));
+  if (
+    (arrangement === "swot" && groups.length !== 4) ||
+    (arrangement === "venn" && groups.length !== 3)
+  )
+    arrangement = "grid";
   return {
     ...b,
     categories: groups,
+    swot: arrangement === "swot" ? b.swot : undefined,
+    alpha: arrangement === "venn" ? b.alpha : undefined,
     arrangement:
       arrangement === "placemat" && groups.length !== 5 ? "grid" : arrangement,
     cards: b.cards.map((c) =>
@@ -558,6 +685,28 @@ export function categories(
 }
 export function template(b: Workshop, title: keyof typeof templates): Workshop {
   const names = templates[title];
+  if (title === "SWOT-Analyse")
+    return categories(
+      {
+        ...b,
+        title,
+        swot: {
+          axes: ["Intern", "Extern", "Förderlich", "Hinderlich"],
+          terms: ["Strengths", "Weaknesses", "Opportunities", "Threats"],
+          english: false,
+        },
+      },
+      names.map((s, i) =>
+        entry(s, ["#278354", "#bc4645", "#3468b1", "#ae7719"][i]),
+      ),
+      "swot",
+    );
+  if (title === "Venn-Diagramm")
+    return categories(
+      { ...b, title, alpha: 0.19 },
+      names.map((s, i) => entry(s, ["#2776b2", "#696597", "#bd8125"][i])),
+      "venn",
+    );
   return categories(
     { ...b, title },
     names.map((s, i) => entry(s, cardColors[i % cardColors.length])),
@@ -565,14 +714,16 @@ export function template(b: Workshop, title: keyof typeof templates): Workshop {
   );
 }
 export function batches(b: Workshop) {
-  const size = { columns: 4, rows: 3, grid: 9, placemat: 5 }[b.arrangement];
+  const size = { columns: 4, rows: 3, grid: 9, placemat: 5, swot: 4, venn: 3 }[
+    b.arrangement
+  ];
   return { size, count: Math.max(1, Math.ceil(b.categories.length / size)) };
 }
 
 // A compact projection of the same horizontal coordinates. Place labels in
 // non-intersecting rows. Only the vertical separation varies with density.
 export function positionMap(b: Workshop) {
-  const offset = inclination(b.cards) * 43,
+  const offset = b.midpoint !== undefined ? 0 : inclination(b.cards) * 43,
     base = 445;
   const columns = new Map<number, number>();
   const assigned = b.cards.filter((c) => c.position !== null);

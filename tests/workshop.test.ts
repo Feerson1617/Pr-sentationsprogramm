@@ -124,3 +124,72 @@ for (const n of [10, 20, 30, 50])
     }
     assert.deepEqual(b, saved);
   });
+
+import {
+  template,
+  vennShapes,
+  positionLine,
+  categories,
+  entry,
+} from "../src/workshop";
+for (const name of ["Venn-Diagramm", "SWOT-Analyse"] as const)
+  test(
+    name + " – 120 Karten, stabile Bereiche, PDF und freie Anordnung",
+    () => {
+      const b = template(workshop("sort"), name);
+      const d = blank();
+      d.slides[0].items.push(item("workshop", { workshop: b }));
+      assert.equal(documentVersion(d), 4);
+      b.cards = Array.from({ length: 120 }, (_, i) => ({
+        ...newCard("Beitrag " + i + "\nmit einer längeren Begründung"),
+        category: b.categories[i % b.categories.length].id,
+      }));
+      const view = check(b);
+      assert.ok(validWorkshop(b));
+      assert.ok(methodPages(d, [0]).pages.length > 1);
+      assert.ok(
+        validWorkshop(
+          categories(b, [...b.categories, entry("Frei", "#aabbcc")]),
+        ),
+      );
+      if (b.swot) {
+        assert.deepEqual(b.swot.axes, [
+          "Intern",
+          "Extern",
+          "Förderlich",
+          "Hinderlich",
+        ]);
+        b.swot.english = true;
+        assert.ok(
+          workshopLayout(b, 1220, 670).zones[3].name.includes("Opportunities"),
+        );
+        b.swot.axes.pop();
+        assert.ok(!validWorkshop(b));
+      } else {
+        const { left, right } = vennShapes(view.main, 670);
+        for (const p of view.places) {
+          const i = b.categories.findIndex((z) => z.id === p.card.category);
+          assert.equal(p.x > right.x, i !== 0);
+          assert.equal(p.x + p.w < left.x + left.w, i !== 2);
+        }
+        b.alpha = 2;
+        assert.ok(!validWorkshop(b));
+      }
+    },
+  );
+test("Positionslinie – Namen und freie Punkte, auch einseitig kein Gesamturteil", () => {
+  const b = positionLine();
+  b.midpoint = "Offen";
+  b.cards = Array.from({ length: 50 }, (_, i) => ({
+    ...newCard(i % 4 ? "" : "Name"),
+    position: 0.91 + i * 0.001,
+  }));
+  const layout = check(b);
+  assert.equal(layout.slope, 0);
+  assert.ok(validWorkshop(b));
+  const d = blank();
+  d.slides[0].items.push(item("workshop", { workshop: b }));
+  assert.equal(documentVersion(d), 4);
+  assert.equal(layout.places[1].w, 52);
+  assert.ok(layout.places[0].w > 52);
+});

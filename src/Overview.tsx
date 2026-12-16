@@ -53,7 +53,7 @@ export function Overview({
       onClick={(e) => edit(c, e.currentTarget)}
     >
       <b>{i + 1}</b>
-      {c.text || "Karte"}
+      {c.text || (board.midpoint !== undefined ? "Punkt" : "Karte")}
     </button>
   );
   return (
@@ -124,12 +124,18 @@ function BalanceMap({
             stroke="#b3c3b9"
             strokeDasharray="5 6"
           />
+          {board.midpoint === undefined && (
+            <path
+              d={"M 352 " + (base + 41) + " L 380 " + base + " l 28 41 Z"}
+              fill="#adc6b9"
+            />
+          )}
           <path
-            d={"M 352 " + (base + 41) + " L 380 " + base + " l 28 41 Z"}
-            fill="#adc6b9"
-          />
-          <path
-            d={"M30 " + (base - offset) + " L730 " + (base + offset)}
+            d={
+              board.midpoint !== undefined
+                ? "M95 " + base + " H665"
+                : "M30 " + (base - offset) + " L730 " + (base + offset)
+            }
             stroke="#254b3b"
             strokeWidth="7"
             strokeLinecap="round"
@@ -181,7 +187,10 @@ function BalanceMap({
           ))}
         </svg>
         <div className="map-sides">
-          {board.sides.map((s, i) => (
+          {(board.midpoint !== undefined
+            ? [board.sides[0], board.midpoint, board.sides[1]]
+            : board.sides
+          ).map((s, i) => (
             <span key={i}>{s}</span>
           ))}
         </div>
