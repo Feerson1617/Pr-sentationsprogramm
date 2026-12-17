@@ -82,6 +82,7 @@ jobs:
           node --import tsx tests/finder-native.mjs
           node --import tsx tests/table-hit.mjs
           node --import tsx --import ./tests/ci-window.mjs tests/board-cloud-native.mjs
+          node --import tsx --import ./tests/ci-window.mjs tests/board-release-native.mjs
           node --import tsx --import ./tests/ci-window.mjs tests/unterricht-gesten.mjs "$FOLIO_APP" "$RUNNER_TEMP/Gesten"
       - name: Zwischenablage nur auf dem isolierten Testrechner
         if: success() || (failure() && env.FOLIO_APP != '')
