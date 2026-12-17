@@ -518,3 +518,104 @@ test("Finder übernimmt nur zugestellte reguläre Dateien, prüft die Fassung un
     assert.equal(await fs.readFile(f,"utf8"),data);
   }finally{await fs.rm(dir,{recursive:true,force:true})}
 });
+
+const cloudRoot = (home: string) =>
+  join(home, "Library", "Mobile Documents", "com~apple~CloudDocs");
+
+test("iCloud-Schalter kopiert den Gesamtbestand, merkt sich das Ziel und erhält beide Vorgänger", async (t) => {
+  const { home, call, select, launch, root, local } = await fixture(t);
+  select(""); // no picker
+  const drive = cloudRoot(home);
+  await fs.mkdir(drive, { recursive: true });
+  const first = project("Versuch", "f"),
+    sample = project("Vorlage");
+  sample.doc.template = { category: "Methoden", method: "full" };
+  await call(
+    "save",
+    payload(folder("f", "Biologie"), change(first), change(sample)),
+  );
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  await command(root, "add", {
+    src: png,
+    thumb: png,
+    w: 1,
+    h: 1,
+    name: "Probe",
+  });
+  await command(root, "color", { color: "#123456" });
+  const before = (await new LibraryStore(root, local).scan()).inventory;
+  const target = join(drive, "Folio");
+  assert.equal((await call("open")).icloud, false);
+  assert.deepEqual(
+    await Promise.all([call("manage", "icloud"), call("manage", "icloud")]),
+    [target, target],
+  );
+  assert.deepEqual(await fs.readdir(drive), ["Folio"]);
+  launch();
+  const next = await call("open");
+  assert.equal(next.icloud, true);
+  assert.equal(next.path, target);
+  assert.equal(next.workspace.entries.length, 2);
+  assert.ok(next.workspace.entries.every((e: any) => e.favorite));
+  assert.ok(
+    next.workspace.entries.some((e: any) => e.doc.template?.method === "full"),
+  );
+  assert.equal(next.workspace.folders[0].name, "Biologie");
+  const collection = await command(target, "list");
+  assert.deepEqual(collection.colors, ["#123456"]);
+  assert.equal(
+    await command(target, "source", { id: collection.images[0].id }),
+    png,
+  );
+  const added = project("Nach dem Wechsel");
+  await call("save", payload(change(added)));
+  await fs.access(join(target, "Nach dem Wechsel.folio"));
+  assert.deepEqual(
+    (await new LibraryStore(root, local).scan()).inventory,
+    before,
+  );
+  await fs.mkdir(join(home, "Folio-Materialbibliothek"));
+  const off = await call("manage", "local");
+  assert.equal(off, join(home, "Folio-Materialbibliothek 2"));
+  launch();
+  assert.equal((await call("open")).icloud, false);
+  await fs.access(join(off, "Nach dem Wechsel.folio"));
+  await fs.access(join(target, "Nach dem Wechsel.folio"));
+  assert.deepEqual(await command(off, "list"), collection);
+  assert.equal(await call("manage", "icloud"), join(drive, "Folio 2"));
+  await fs.access(join(target, "Nach dem Wechsel.folio"));
+});
+
+test("iCloud abwesend, umgeleitet oder Quelldatei beschädigt – kein Wechsel und keine leere Ersatzbibliothek", async (t) => {
+  const { home, call, config, target, root } = await fixture(t);
+  const drive = cloudRoot(home);
+  const before = await fs.readFile(config);
+  await assert.rejects(call("manage", "icloud"), /iCloud Drive/);
+  await assert.rejects(fs.stat(drive));
+  await fs.mkdir(join(home, "Library", "Mobile Documents"), {
+    recursive: true,
+  });
+  await fs.symlink(target, drive);
+  await assert.rejects(call("manage", "icloud"), /iCloud Drive/);
+  await fs.unlink(drive);
+  await fs.mkdir(drive);
+  await fs.writeFile(join(root, "Defekt.folio"), "{");
+  await assert.rejects(call("manage", "icloud"));
+  assert.deepEqual(await fs.readdir(drive), []);
+  assert.deepEqual(await fs.readFile(config), before);
+});
+
+test("iCloud-Schalter schützt gleichnamige Platzhalter und fremde Ordner", async (t) => {
+  const { home, call } = await fixture(t);
+  const drive = cloudRoot(home);
+  await fs.mkdir(join(drive, "FOLIO"), { recursive: true });
+  await fs.writeFile(join(drive, ".Folio 2.icloud"), "Platzhalter");
+  await call("save", payload(change(project("Material"))));
+  assert.equal(await call("manage", "icloud"), join(drive, "Folio 3"));
+  assert.deepEqual(await fs.readdir(join(drive, "FOLIO")), []);
+  assert.equal(
+    await fs.readFile(join(drive, ".Folio 2.icloud"), "utf8"),
+    "Platzhalter",
+  );
+});

@@ -8,6 +8,7 @@ const store = createStore("folio-studio-v1", "workspace");
 let previous: Workspace | undefined;
 export let libraryPath = "";
 export let finderLibrary = false;
+export let icloudLibrary = false;
 export let hasEmergency = false;
 export const startupIssues: string[] = [];
 window.folioDesktop?.onVerify?.(async (kind, value) => {
@@ -89,6 +90,7 @@ export async function loadWorkspace(): Promise<Workspace> {
   const disk = await native?.open(true);
   libraryPath = disk?.path ?? "";
   finderLibrary=!!disk?.tree;
+  icloudLibrary=!!disk?.icloud;
   hasEmergency=!!disk?.emergency;
   let w: Workspace;
   if (!disk || disk.first) {

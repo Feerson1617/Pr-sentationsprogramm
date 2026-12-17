@@ -774,7 +774,7 @@ export function SlideSurface({
     if (snap) {
       const box = bounds(parts);
       for (const axis of ["x", "y"] as const) {
-        if (travel[axis] <= 6) continue;
+        if (travel[axis] <= 6 || delta[axis] === 0) continue;
         const dim = axis === "x" ? "w" : "h",
           across = axis === "x" ? "y" : "x",
           span = axis === "x" ? "h" : "w",
@@ -853,7 +853,7 @@ export function SlideSurface({
     }
   }
   function finish(e: React.PointerEvent) {
-    if (unfocused.current && ownsPointer(e.pointerId)) return cancel();
+    if (unfocused.current && !document.hasFocus() && ownsPointer(e.pointerId)) return cancel();
     if (rect && marquee && edit) {
       if (marquee.pointer !== e.pointerId) return;
       board.current?.removeAttribute("data-geometry-gesture");
@@ -874,8 +874,16 @@ export function SlideSurface({
     const last=projected.current;
     // Releasing Alt, changing zoom or refreshing the view at rest must never
     // cause a second snap. A genuinely different release point still counts.
-    const changes=last && Math.hypot(last.x-e.clientX,last.y-e.clientY)<0.5
-      ?last.changes:projection(e)?.changes;
+    const gesture = drag.current;
+    // Some boards report the down coordinates again on lift. Only ignore
+    // this isolated jump from a clear drag, never a tracked return trip.
+    const echoedStart = last && gesture && !gesture.grip &&
+      Math.hypot(e.clientX-gesture.start.x, e.clientY-gesture.start.y) <= 1 &&
+      Math.hypot(last.x-gesture.start.x, last.y-gesture.start.y) >= 12 &&
+      Math.abs(last.x-gesture.start.x) >= gesture.travel.x - 3 &&
+      Math.abs(last.y-gesture.start.y) >= gesture.travel.y - 3;
+    const changes = last && (echoedStart || Math.hypot(last.x-e.clientX,last.y-e.clientY)<0.5)
+      ? last.changes : projection(e)?.changes;
     const parts=drag.current?.parts??turning.current?.parts??(endpoint.current?[endpoint.current.item]:[]);
     if(changes && parts.some(it=>{
       const patch=changes.get(it.id);

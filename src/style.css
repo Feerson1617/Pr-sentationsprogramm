@@ -1474,8 +1474,14 @@ fieldset {
   border-radius:0.55rem;
 }
 .location-options strong {margin-right:0.8rem}
-.location-options label {display:flex;align-items:center;gap:0.35rem;margin:0.4rem 0}
-.location-options input {width:1rem;height:1rem}
+.location-options .library-cloud {
+  display:flex;align-items:center;gap:.6rem;min-height:44px;
+  max-width:100%;text-align:left;white-space:normal;font-weight:600;
+}
+.library-cloud span {flex:none;width:38px;padding:3px;background:#62706a;border-radius:20px}
+.library-cloud span::before {content:"";display:block;width:16px;height:16px;border-radius:50%;background:white}
+.library-cloud[aria-checked=true] span {background:#20603f}
+.library-cloud[aria-checked=true] span::before {margin-left:auto}
 .location-options small {font-size:0.82rem;line-height:1.35}
 .storage-options summary {
   cursor: pointer;

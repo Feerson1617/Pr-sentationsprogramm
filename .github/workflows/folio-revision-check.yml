@@ -1,7 +1,7 @@
 name: Folio Revision – Prüfung ohne Veröffentlichung
 on:
   push:
-    branches: [revision/folio-konsolidierung-chatgpt, revision/folio-feinschliff-chatgpt, revision/folio-unterrichtswerkzeuge-chatgpt, revision/folio-methodenkoffer-chatgpt, codex/folio-unterrichtsabnahme-1512, codex/folio-methodenkoffer-1612, codex/folio-didaktik-1612, codex/folio-1-0-rc-1612, codex/folio-web-1612]
+    branches: [revision/folio-konsolidierung-chatgpt, revision/folio-feinschliff-chatgpt, revision/folio-unterrichtswerkzeuge-chatgpt, revision/folio-methodenkoffer-chatgpt, codex/folio-unterrichtsabnahme-1512, codex/folio-methodenkoffer-1612, codex/folio-didaktik-1612, codex/folio-1-0-rc-1612, codex/folio-icloud-board-1712, codex/folio-web-1612]
 permissions:
   contents: read
 concurrency:
@@ -30,17 +30,17 @@ jobs:
           npm test
           node --test tests/teaching-widgets.test.mjs tests/scorm-bundle.test.mjs tests/updater-safety.test.mjs
       - name: Wertequadrat im echten Chromium-Renderer
-        if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612' || github.ref == 'refs/heads/codex/folio-web-1612' || github.ref == 'refs/heads/codex/folio-didaktik-1612' || github.ref == 'refs/heads/codex/folio-methodenkoffer-1612' || github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt' || github.ref == 'refs/heads/revision/folio-methodenkoffer-chatgpt' || github.ref == 'refs/heads/codex/folio-unterrichtsabnahme-1512'
+        if: github.ref == 'refs/heads/codex/folio-icloud-board-1712' || github.ref == 'refs/heads/codex/folio-1-0-rc-1612' || github.ref == 'refs/heads/codex/folio-web-1612' || github.ref == 'refs/heads/codex/folio-didaktik-1612' || github.ref == 'refs/heads/codex/folio-methodenkoffer-1612' || github.ref == 'refs/heads/revision/folio-unterrichtswerkzeuge-chatgpt' || github.ref == 'refs/heads/revision/folio-methodenkoffer-chatgpt' || github.ref == 'refs/heads/codex/folio-unterrichtsabnahme-1512'
         run: CHROMIUM_PATH="$(command -v google-chrome)" node --import tsx tests/wertequadrat-browser.mjs
       - name: Synthetische Übertragung im lokalen Browserpaar
-        if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
+        if: github.ref == 'refs/heads/codex/folio-icloud-board-1712' || github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq libqrencode4
           CHROMIUM_PATH="$(command -v google-chrome)" npm run test:mobilkamera
   mac:
-    if: github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
+    if: github.ref == 'refs/heads/codex/folio-icloud-board-1712' || github.ref == 'refs/heads/codex/folio-1-0-rc-1612'
     runs-on: macos-15
     timeout-minutes: 30
     env:
@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           node --import tsx tests/finder-native.mjs
           node --import tsx tests/table-hit.mjs
+          node --import tsx --import ./tests/ci-window.mjs tests/board-cloud-native.mjs
           node --import tsx --import ./tests/ci-window.mjs tests/unterricht-gesten.mjs "$FOLIO_APP" "$RUNNER_TEMP/Gesten"
       - name: Zwischenablage nur auf dem isolierten Testrechner
         if: success() || (failure() && env.FOLIO_APP != '')
