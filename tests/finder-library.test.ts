@@ -619,3 +619,26 @@ test("iCloud-Schalter schützt gleichnamige Platzhalter und fremde Ordner", asyn
     "Platzhalter",
   );
 });
+
+test("iCloud-Wechsel nach gesicherter Notfallkopie erlaubt, lokale Rettungsdatei bleibt erhalten", async (t) => {
+  const { home, call, local, target, create, select } = await fixture(t);
+  await create();
+  const entry = project("Tafel");
+  await call("save", payload(change(entry)));
+  const offline = join(home, "Offline");
+  await fs.rename(target, offline);
+  entry.doc.slides[0].name = "Nachtrag";
+  await assert.rejects(call("save", payload(change(entry))), /Notfallkopie/);
+  await fs.rename(offline, target);
+  await fs.mkdir(cloudRoot(home), { recursive: true });
+  await assert.rejects(call("manage", "icloud"), /Notfallkopie/);
+  const rescue = join(home, "Notfall");
+  await fs.mkdir(rescue);
+  select(rescue);
+  const recovered = await call("emergency");
+  assert.ok(recovered);
+  const path = await call("manage", "icloud");
+  assert.equal(path, join(cloudRoot(home), "Folio"));
+  assert.ok((await fs.readdir(join(local, "Notfall"))).length);
+  assert.match(await fs.readFile(recovered, "utf8"), /Nachtrag/);
+});

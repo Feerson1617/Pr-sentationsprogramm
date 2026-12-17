@@ -33,6 +33,7 @@ function attachLibrary({
   let store,
     cfg,
     restoration,
+    rescued,
     queue = Promise.resolve();
   const serial = (name, fn) =>
     handle(name, (...args) => {
@@ -219,7 +220,9 @@ function attachLibrary({
       throw Error("Keine lokale Notfallkopie für diese Bibliothek.");
     const dir = await choose("Separate Notfallkopie ablegen");
     if (!dir) return null;
-    return location.recover(store, await fs.realpath(dir));
+    const { name, checksum } = await location.recover(store, await fs.realpath(dir));
+    rescued = { root: store.root, checksum };
+    return name;
   });
   serial("library-finder", async (type, id) => {
     await finder.check(store);
@@ -245,8 +248,14 @@ function attachLibrary({
     if (action === "icloud" || action === "local") {
       const enable = action === "icloud";
       if (inCloud(store.root) === enable) return store.root;
-      if (await finder.stat(location.rescuePath(store)))
-        throw Error("Bitte zuerst die lokale Notfallkopie sichern und den Bibliotheksstand prüfen.");
+      // Exporting an emergency copy deliberately retains the original.
+      // Permit switching only after the current revision has been secured.
+      const rescue = location.rescuePath(store);
+      if (await finder.stat(rescue)) {
+        const { raw, checksum } = JSON.parse(await fs.readFile(rescue, "utf8"));
+        if (rescued?.root !== store.root || rescued.checksum !== checksum || hash(raw) !== checksum)
+          throw Error("Bitte zuerst die lokale Notfallkopie sichern und den Bibliotheksstand prüfen.");
+      }
       const destination = enable ? await requireCloud() : app.getPath("home");
       const prepared = await location.prepare(
         store, destination, "transfer", enable ? "Folio" : "Folio-Materialbibliothek",

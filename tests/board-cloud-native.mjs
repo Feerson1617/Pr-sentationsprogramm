@@ -207,6 +207,17 @@ try {
       );
       console.log(mode, "Tastatur Abstand unten", bottom);
       assert.ok(bottom >= 0 && bottom <= 8);
+      if (await p.evaluate(() => innerWidth >= 1280)) {
+        const box = await card.boundingBox(),
+          keyboard = await keys.boundingBox();
+        const mid = box.x + box.width / 2;
+        assert.ok(
+          mid < keyboard.x ||
+            mid > keyboard.x + keyboard.width ||
+            box.y + box.height < keyboard.y,
+          "Formmitte bleibt beim Tippen sichtbar",
+        );
+      }
       if (!i) {
         const grip = await keys
           .getByTitle("Tastatur verschieben")

@@ -240,6 +240,6 @@ async function recover(store, dir) {
     );
     paths.push(name);
   }
-  return paths[0];
+  return { name: paths[0], checksum };
 }
 module.exports = { prepare, protect, recover, rescuePath };

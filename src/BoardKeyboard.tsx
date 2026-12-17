@@ -84,10 +84,14 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       // the centre of a widget free without going below 44 px per key.
       const bounds = field.getBoundingClientRect();
       const center = bounds.left + bounds.width / 2;
-      const available = Math.floor(Math.max(center, innerWidth - center) - 28);
       const minKeysWidth = 12 * 44 + 11 * 4 + 16;
-      el.style.maxWidth = open && guest && available >= minKeysWidth
-        ? available + "px" : "";
+      const lowField = open && !formDialog && !guest &&
+        bounds.bottom > innerHeight - el.offsetHeight - 6;
+      const available = guest
+        ? Math.floor(Math.max(center, innerWidth - center) - 28)
+        : Math.floor(Math.max(bounds.left, innerWidth - bounds.right) - 12);
+      el.style.maxWidth = lowField || (open && guest && available >= minKeysWidth)
+        ? Math.max(minKeysWidth, available) + "px" : "";
       const w = el.offsetWidth,
         h = el.offsetHeight;
       if (formDialog) {
@@ -103,7 +107,9 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       // never send the keyboard to the top or move the slide itself.
       const y = innerHeight - h - 6;
       let x = (innerWidth - w) / 2;
-      if (open && (guest || bounds.bottom > y)) {
+      if (lowField) {
+        x = center <= innerWidth / 2 ? innerWidth - w - 4 : 4;
+      } else if (open && guest) {
         const right = innerWidth - w - 4;
         if (right >= center + 24) x = Math.min(right, bounds.right + 8);
         else if (4 + w <= center - 24) x = Math.max(4, bounds.left - w - 8);
