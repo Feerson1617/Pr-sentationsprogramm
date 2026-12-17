@@ -1,5 +1,5 @@
 const fs = require("node:fs/promises");
-const { join, basename } = require("node:path");
+const { join, basename, sep } = require("node:path");
 const {
   LibraryStore,
   atomic,
@@ -21,9 +21,19 @@ function attachLibrary({
 }) {
   const local = app.getPath("userData"),
     config = join(local, "material.json");
+  const cloudRoot = () =>
+    join(app.getPath("home"), "Library", "Mobile Documents", "com~apple~CloudDocs");
+  const inCloud = (path) => path === cloudRoot() || path.startsWith(cloudRoot() + sep);
+  async function requireCloud() {
+    const dir = cloudRoot();
+    if (!(await finder.stat(dir))?.isDirectory() || (await fs.realpath(dir)) !== dir)
+      throw Error("iCloud Drive ist auf diesem Mac nicht verfügbar. Bitte im Finder prüfen.");
+    return dir;
+  }
   let store,
     cfg,
     restoration,
+    rescued,
     queue = Promise.resolve();
   const serial = (name, fn) =>
     handle(name, (...args) => {
@@ -79,7 +89,7 @@ function attachLibrary({
       workspace.issues.push(
         "Es liegt eine lokale Notfallkopie vor. In der Materialbibliothek unter Bibliotheksspeicherort als Kopie sichern.",
       );
-    return { workspace, first: !cfg, path, tree: !!reader.tree, emergency };
+    return { workspace, first: !cfg, path, tree: !!reader.tree, icloud: inCloud(path), emergency };
   });
   serial("library-legacy", async (raw) => {
     const data = JSON.stringify(raw);
@@ -210,7 +220,9 @@ function attachLibrary({
       throw Error("Keine lokale Notfallkopie für diese Bibliothek.");
     const dir = await choose("Separate Notfallkopie ablegen");
     if (!dir) return null;
-    return location.recover(store, await fs.realpath(dir));
+    const { name, checksum } = await location.recover(store, await fs.realpath(dir));
+    rescued = { root: store.root, checksum };
+    return name;
   });
   serial("library-finder", async (type, id) => {
     await finder.check(store);
@@ -233,25 +245,31 @@ function attachLibrary({
       throw Error(
         "FolioTest verwendet eine feste, getrennte Testbibliothek. Importiere bei Bedarf Kopien einzelner Unterrichtsdateien.",
       );
+    if (action === "icloud" || action === "local") {
+      const enable = action === "icloud";
+      if (inCloud(store.root) === enable) return store.root;
+      // Exporting an emergency copy deliberately retains the original.
+      // Permit switching only after the current revision has been secured.
+      const rescue = location.rescuePath(store);
+      if (await finder.stat(rescue)) {
+        const { raw, checksum } = JSON.parse(await fs.readFile(rescue, "utf8"));
+        if (rescued?.root !== store.root || rescued.checksum !== checksum || hash(raw) !== checksum)
+          throw Error("Bitte zuerst die lokale Notfallkopie sichern und den Bibliotheksstand prüfen.");
+      }
+      const destination = enable ? await requireCloud() : app.getPath("home");
+      const prepared = await location.prepare(
+        store, destination, "transfer", enable ? "Folio" : "Folio-Materialbibliothek",
+      );
+      await configure(prepared.root, prepared);
+      return prepared.root;
+    }
     if (
       !["open", "create", "transfer", "backup", "salvage", "restore"].includes(
         action,
       )
     )
       throw Error("Unbekannte Bibliotheksaktion.");
-    let start;
-    if (cloud === true) {
-      start = join(
-        app.getPath("home"),
-        "Library",
-        "Mobile Documents",
-        "com~apple~CloudDocs",
-      );
-      if (!(await finder.stat(start))?.isDirectory())
-        throw Error(
-          "iCloud Drive ist auf diesem Mac nicht verfügbar. Bitte im Finder prüfen.",
-        );
-    }
+    const start = cloud === true ? await requireCloud() : undefined;
     const path = await choose(
       {
         open: "Bibliotheksordner wählen",

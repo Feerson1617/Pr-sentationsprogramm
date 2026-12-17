@@ -30,7 +30,7 @@ import {
 import { FittedSlide } from "./SlideView";
 import { type Ask, Modal, IconButton } from "./ui";
 import { verifiedDoc, readWorkspace } from "./validation";
-import { exportProject, libraryPath, finderLibrary, hasEmergency, fullEntry } from "./storage";
+import { exportProject, libraryPath, finderLibrary, icloudLibrary, hasEmergency, fullEntry } from "./storage";
 export type LibraryLocation = {folder: string; search: string; view: "all" | "star" | "recent"};
 interface Props {
   takeSlides: (from:Doc,ids:string[]) => void;
@@ -113,16 +113,18 @@ export function Library({
       ])
     )?.folder;
   }
-  const [cloud,setCloud]=useState(false);
+  const [copying, setCopying] = useState(false);
   async function reveal(type?:"folder"|"project",id?:string){
     try{
       if(await flush())await window.folioDesktop!.finder(type,id);
     }catch(e){error(e)}
   }
-  async function manage(action: "open" | "backup" | "salvage" | "restore" | "transfer" | "create") {
+  async function manage(action: "open" | "backup" | "salvage" | "restore" | "transfer" | "create" | "icloud" | "local", startInCloud = false) {
+    if (copying) return;
+    if (action === "icloud" || action === "local") setCopying(true);
     try {
       if (!(await flush())) return;
-      const path = await window.folioDesktop!.manage(action,cloud&&["open","transfer","create"].includes(action));
+      const path = await window.folioDesktop!.manage(action, startInCloud);
       if (!path) return;
       if (typeof path === "object") {
         const issues: string[] = [];
@@ -149,6 +151,8 @@ export function Library({
       else locationReload();
     } catch (e) {
       error(e);
+    } finally {
+      setCopying(false);
     }
   }
   const locationReload = () => window.location.reload();
@@ -343,6 +347,9 @@ export function Library({
         ? b.touched - a.touched
         : a.doc.name.localeCompare(b.doc.name),
     );
+  if (copying) return <Modal title="Materialbibliothek" close={() => {}}>
+    <p role="status">Die gesamte Bibliothek wird kopiert und geprüft. Bitte Folio geöffnet lassen.</p>
+  </Modal>;
   if (source) return <Modal title="Folien übernehmen" close={()=>setSource(undefined)} wide>
     <div className="library-tools">
       <button onClick={()=>setSource(undefined)}>Zurück</button>
@@ -458,21 +465,29 @@ export function Library({
       {window.folioDesktop?.manage && (
         <details className="storage-options">
           <summary>
-            Bibliotheksordner und Sicherungen
+            Bibliotheksordner und Sicherungen · {icloudLibrary ? "iCloud Drive aktiv" : "iCloud Drive einrichten"}
             {external ? " · Änderungen verfügbar" : ""}
           </summary>
           <section aria-label="Bibliotheksspeicherort" className="location-options">
+            <button type="button" className="library-cloud" role="switch" aria-checked={icloudLibrary}
+              onClick={() => manage(icloudLibrary ? "local" : "icloud")}>
+              <span aria-hidden="true" />
+              Gesamte Folio-Bibliothek automatisch in iCloud speichern
+            </button>
+            <small>{icloudLibrary
+              ? "Aktiv. Beim Ausschalten übernimmt Folio den aktuellen Stand in einen neuen lokalen Ordner. Die iCloud-Kopie bleibt erhalten."
+              : "Beim Einschalten kopiert Folio alle Materialien nach iCloud Drive in einen neuen Ordner „Folio“ und speichert dort weiter. Der bisherige Ordner bleibt erhalten."}</small>
+            <small>macOS synchronisiert die Dateien. Immer nur auf einem Gerät bearbeiten und vor dem Wechsel die Synchronisierung abwarten.</small>
             <strong>Bibliotheksspeicherort</strong>
             <button onClick={()=>reveal()}>Bibliothek im Finder öffnen</button>
             <small>{libraryPath}</small>
-            <label><input type="checkbox" checked={cloud} onChange={e=>setCloud(e.target.checked)}/> Ordnerauswahl in iCloud Drive starten</label>
             <div>
               <button onClick={()=>manage("transfer")}>Bibliothek übernehmen</button>
               <button onClick={() => manage("open")} title="Vorhandene Bibliothek öffnen">Ordner wechseln</button>
               <button onClick={()=>manage("create")}>Neue leere Bibliothek</button>
+              <button onClick={()=>manage("open", true)}>Vorhandene iCloud-Bibliothek öffnen</button>
             </div>
-            <small>{!finderLibrary&&"Für echte Finder-Ordner den bisherigen Bestand mit „Bibliothek übernehmen“ kopieren. "}„Ordner wechseln“ öffnet eine vorhandene Bibliothek. Für Kopien und neue Bibliotheken einen leeren Ordner auswählen. Sonst legt Folio einen Unterordner an. Die bisherige Bibliothek bleibt erhalten.</small>
-            {cloud&&<small>Die Synchronisation übernimmt macOS. Vor dem Gerätewechsel speichern und auf den vollständigen Download warten. Nur auf einem Gerät gleichzeitig bearbeiten.</small>}
+            <small>„Bibliothek übernehmen“ kopiert den Bestand in einen selbst gewählten Ordner. „Ordner wechseln“ öffnet eine vorhandene Bibliothek.</small>
             {hasEmergency&&<button onClick={async()=>{try{if(await window.folioDesktop!.emergency())error("Separate Kopie gespeichert.")}catch(e){error(e)}}}>Notfallkopie sichern</button>}
           </section>
           <div>

@@ -52,6 +52,7 @@ declare global {
         workspace: Workspace & { issues: string[] };
         first: boolean;
         tree?:boolean;
+        icloud?:boolean;
         emergency?:boolean;
         path: string;
       }>;
@@ -62,7 +63,7 @@ declare global {
       finder(type?:"folder"|"project",id?:string):Promise<void>;
       emergency():Promise<string|null>;
       manage(
-        action: "open" | "backup" | "salvage" | "restore" | "transfer" | "create",
+        action: "open" | "backup" | "salvage" | "restore" | "transfer" | "create" | "icloud" | "local",
         cloud?:boolean,
       ): Promise<
         | string

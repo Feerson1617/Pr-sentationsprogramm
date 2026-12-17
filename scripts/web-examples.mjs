@@ -96,3 +96,73 @@ try {
 } finally {
   await rm(tmp, { recursive: true, force: true });
 }
+
+// A small, media-free reference for comparing the same gestures on a Mac
+// and in the LMS. Stable item ids let the test verify the exported geometry.
+const geometry = blank("Formen auf der Tafel");
+const page = geometry.slides[0];
+page.name = "Verschieben und skalieren";
+page.items = [
+  item("text", {
+    x: 84,
+    y: 58,
+    w: 1120,
+    h: 64,
+    size: 40,
+    weight: 700,
+    html: "Wie verändert sich die Anordnung?",
+  }),
+  item("text", {
+    x: 84,
+    y: 128,
+    w: 1100,
+    h: 68,
+    size: 25,
+    html: "Verschiebe die gelbe Karte. Vergrößere dann die grüne Gruppe an einer Ecke.",
+  }),
+  item("shape", {
+    id: "karte",
+    shape: "round",
+    x: 160,
+    y: 270,
+    w: 290,
+    h: 148,
+    fill: "#f6d780",
+    html: "Einzelkarte",
+  }),
+  item("shape", {
+    id: "oben",
+    group: "paar",
+    shape: "round",
+    x: 678,
+    y: 256,
+    w: 300,
+    h: 120,
+    fill: "#acd9c3",
+    html: "Gruppe A",
+    rotation: -7,
+  }),
+  item("shape", {
+    id: "unten",
+    group: "paar",
+    shape: "round",
+    x: 762,
+    y: 417,
+    w: 300,
+    h: 120,
+    fill: "#cce8d9",
+    html: "Gruppe B",
+  }),
+  item("shape", {
+    id: "antwort",
+    shape: "round",
+    x: 94,
+    y: 566,
+    w: 442,
+    h: 96,
+    fill: "#d6e5f7",
+    html: "Hier doppelt tippen",
+    size: 24,
+  }),
+];
+await writeFile(join(dest, "03-Tafel.folio"), JSON.stringify(geometry));

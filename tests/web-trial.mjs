@@ -235,6 +235,148 @@ async function addCard() {
     .first()
     .waitFor();
 }
+async function exitLive(choice, name) {
+  await frame.getByTitle("Live-Präsentation beenden", { exact: true }).tap();
+  const exit = frame.getByRole("dialog", {
+    name: "Live-Präsentation beenden",
+    exact: true,
+  });
+  await btn(choice, exit).tap();
+  if (name) {
+    const modal = frame.getByRole("dialog", {
+      name: "Unterrichtsfassung speichern",
+      exact: true,
+    });
+    await modal.getByLabel("Name der Unterrichtsfassung").fill(name);
+    await btn("Speichern", modal).tap();
+  }
+  await frame.locator(".studio.editor .trial-save").waitFor();
+}
+async function liveCard(text, withApp = false) {
+  await btn("Live präsentieren").tap();
+  if (withApp) await btn("Trotzdem präsentieren").tap();
+  await frame.locator(".studio.live .add-work-card").tap();
+  const menu = frame.locator(".method-popup");
+  await menu.getByLabel("Kartentext").fill(text);
+  const keys = frame.locator("[data-board-keyboard].expanded");
+  await btn("Tastatur ausblenden", keys).tap();
+  await btn("Fertig", menu).tap();
+  await frame.locator(".paper .work-card").filter({ hasText: text }).waitFor();
+}
+async function checkGeometry() {
+  await choose(join(samples, "03-Tafel.folio"));
+  const paper = frame.locator(".paper");
+  const card = (id) => paper.locator('[data-item="' + id + '"]');
+  await card("karte").waitFor();
+  const geometry = () =>
+    paper
+      .locator("[data-item]")
+      .evaluateAll((els) =>
+        els.map((el) =>
+          [el.style.left, el.style.top, el.style.width, el.style.height].map(
+            parseFloat,
+          ),
+        ),
+      );
+  for (const live of [false, true]) {
+    const mode = live ? "Live" : "Editor";
+    if (live) {
+      await btn("Live präsentieren").tap();
+      await frame.locator(".studio.live").waitFor();
+      await p.waitForTimeout(500);
+    }
+    await card("antwort").dblclick();
+    const keys = frame.locator("[data-board-keyboard].expanded");
+    if (!live) await btn("Tastatur einblenden").tap();
+    await keys.waitFor();
+    await p.waitForTimeout(150);
+    const gap = await keys.evaluate(
+      (el) => innerHeight - el.getBoundingClientRect().bottom,
+    );
+    assert.ok(gap >= 0 && gap <= 8, mode + " Tastatur am unteren Rand: " + gap);
+    await shot("Tafel-" + mode + "-Tastatur");
+    await btn("Tastatur ausblenden", keys).tap();
+    await paper.click({ position: { x: 28, y: 32 } });
+    for (const resize of [false, true]) {
+      const subject = card(resize ? "oben" : "karte");
+      const handle = resize ? paper.locator('[data-grip="se"]') : subject;
+      if (resize) await subject.click();
+      const before = await geometry();
+      const box = await handle.boundingBox();
+      const x = Math.round(box.x + box.width / 2),
+        y = Math.round(box.y + box.height / 2);
+      await handle.evaluate((el) =>
+        el.addEventListener(
+          "pointerdown",
+          (e) => (el.dataset.id = String(e.pointerId)),
+          { once: true },
+        ),
+      );
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      for (const d of [16, 54, 38])
+        await p.mouse.move(x + d, y + d * 0.6, { steps: 4 });
+      await p.waitForTimeout(100);
+      const preview = await geometry();
+      assert.deepEqual(
+        preview.flatMap((v, i) =>
+          v.some((a, k) => a !== before[i][k]) ? [i] : [],
+        ),
+        resize ? [3, 4] : [2],
+      );
+      if (resize)
+        assert.ok(preview[3][2] > before[3][2] && preview[4][2] > before[4][2]);
+      else assert.ok(preview[2][0] > before[2][0]);
+      // One erroneous lift at the point where the movement started. The real
+      // mouse-up must also leave the same preview intact and not recommit it.
+      await handle.evaluate(
+        (el, { x, y }) => {
+          const pointerId = Number(el.dataset.id);
+          if (!el.hasPointerCapture(pointerId))
+            throw Error("Keine aktive Geste");
+          el.dispatchEvent(
+            new PointerEvent("pointerup", {
+              clientX: x,
+              clientY: y,
+              pointerId,
+              pointerType: "mouse",
+              isPrimary: true,
+              bubbles: true,
+            }),
+          );
+        },
+        { x, y },
+      );
+      await p.mouse.up();
+      await p.waitForTimeout(320);
+      assert.deepEqual(await geometry(), preview, mode + " Loslassen");
+    }
+    await shot("Tafel-" + mode);
+    const expected = await geometry();
+    if (live) await exitLive("Änderungen übernehmen");
+    const result = JSON.parse(
+      await readFile(await write("Tafel-" + mode), "utf8"),
+    );
+    const items = result.slides[0].items;
+    assert.equal(items.length, expected.length);
+    items.forEach((v, i) =>
+      [v.x, v.y, v.w, v.h].forEach((a, k) =>
+        assert.ok(
+          Math.abs(a - expected[i][k]) < 0.02,
+          mode + " Export " + v.id,
+        ),
+      ),
+    );
+    assert.equal(items[3].group, items[4].group);
+    assert.equal(items[3].rotation, -7);
+    console.log(
+      "PASS",
+      mode,
+      "Form und Gruppe, Griff, fehlerhafte Endkoordinate, Export und Tastaturabstand",
+      gap,
+    );
+  }
+}
 async function nativeRead(path, n) {
   const pool = join(work, "pool" + n);
   const doc = await resources.importPortable(
@@ -259,6 +401,7 @@ try {
     pack = join(samples, "02-Schulweg-Medien.folio");
   const source = await nativeRead(pack, 1);
   await launch();
+  await checkGeometry();
   await openFile(plain);
   const doc = JSON.parse(await readFile(plain, "utf8"));
   await addCard();
@@ -279,6 +422,10 @@ try {
   await frame.locator(".paper .add-work-card").tap();
   const keys = frame.locator("[data-board-keyboard].expanded");
   await keys.waitFor();
+  const gap = await keys.evaluate(
+    (el) => innerHeight - el.getBoundingClientRect().bottom,
+  );
+  assert.ok(gap >= 0 && gap <= 8, "Tastatur am unteren Rand: " + gap);
   await btn("a", keys).tap();
   await btn("b", keys).tap();
   await btn("Rücktaste", keys).tap();
@@ -291,6 +438,31 @@ try {
   await frame.getByTitle("Nächste Folie", { exact: true }).tap();
   await frame.locator(".paper img").first().waitFor();
   await shot("Bild");
+  await exitLive("Änderungen übernehmen");
+  const applied = await write("Live-Übernahme");
+  const adopted = JSON.parse(await readFile(applied, "utf8"));
+  assert.equal(adopted.id, changed.id);
+  assert.deepEqual(adopted.media, changed.media);
+  assert.deepEqual(adopted.slides[0].states, changed.slides[0].states);
+  const cards = adopted.slides[0].items[0].workshop.cards;
+  assert.equal(cards.length, 4);
+  assert.equal(cards.at(-1).text, "a");
+  assert.equal(
+    cards[2].position,
+    changed.slides[0].items[0].workshop.cards[2].position,
+  );
+  assert.deepEqual(JSON.parse(await readFile(plain, "utf8")), doc);
+  await quit();
+  await launch();
+  await openFile(applied);
+  assert.equal(await frame.locator(".paper .work-card").count(), 4);
+  await liveCard("Nur zur Probe");
+  await exitLive("Änderungen verwerfen");
+  const discarded = await write("Live-Verworfen");
+  assert.deepEqual(JSON.parse(await readFile(discarded, "utf8")), adopted);
+  console.log(
+    "PASS Live-Übernahme, Tastatur unten, Browserneustart und Verwerfen",
+  );
   await quit();
   await launch();
   await openFile(save1);
@@ -310,6 +482,32 @@ try {
   assert.equal(round.slides[0].items[0].workshop.cards.length, 3);
   assert.equal(resources.appRefs(round).length, 3);
   assert.deepEqual(resources.appRefs(round), resources.appRefs(source));
+  await liveCard("Sicherer Übergang", true);
+  const name = "Ergebnis der Schulwegstunde";
+  await exitLive("Als Unterrichtsfassung speichern", name);
+  await shot("Unterrichtsfassung");
+  const result = await write("Live-Paket");
+  const lesson = await nativeRead(result, 4);
+  assert.notEqual(lesson.id, round.id);
+  assert.equal(lesson.name, name);
+  assert.equal(
+    lesson.slides[0].items[0].workshop.cards.at(-1).text,
+    "Sicherer Übergang",
+  );
+  assert.deepEqual(lesson.slides[0].states, source.slides[0].states);
+  assert.deepEqual(lesson.media, source.media);
+  assert.deepEqual(resources.appRefs(lesson), resources.appRefs(source));
+  await quit();
+  await launch();
+  await openFile(result);
+  assert.equal(await frame.locator(".paper .work-card").count(), 4);
+  assert.equal(
+    hash(await readFile(await write("Live-Paket-neu"))),
+    hash(await readFile(result)),
+  );
+  console.log(
+    "PASS Unterrichtsfassung mit Medien, neue ID, Neustart und nativer Leser",
+  );
   await quit();
   await launch();
   await openFile(first);
@@ -416,7 +614,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, []);
   console.log(
-    "PASS vier Browserstarts, lokale LMS-Hülle, jeweils Initialize und Finish, keine LMS-Daten oder Fremdabrufe",
+    "PASS sechs Browserstarts, lokale LMS-Hülle, jeweils Initialize und Finish, keine LMS-Daten oder Fremdabrufe",
   );
 } catch (e) {
   if (p && !p.isClosed()) {

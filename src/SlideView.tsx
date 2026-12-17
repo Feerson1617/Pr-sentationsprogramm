@@ -479,7 +479,7 @@ export function SlideSurface({
   useEffect(()=>{relationDrag.current=null;setRelationPreview(null);},[slide.id,boardInput?.tool,!!edit]);
   // React may batch a continuous move behind a discrete pointer-up. Retain the
   // actual projection, including its snap decision, independently of paint.
-  const projected = useRef<{x:number;y:number;changes:Changes}|null>(null);
+  const projected = useRef<Changes | null>(null);
   const [preview, setPreview] = useState<Changes>(new Map());
   const [guides, setGuides] = useState<Guides>({});
   const endpoint = useRef<{ item: Item; n: 0 | 1; pointer: number; start: {x:number;y:number} } | null>(
@@ -774,7 +774,7 @@ export function SlideSurface({
     if (snap) {
       const box = bounds(parts);
       for (const axis of ["x", "y"] as const) {
-        if (travel[axis] <= 6) continue;
+        if (travel[axis] <= 6 || delta[axis] === 0) continue;
         const dim = axis === "x" ? "w" : "h",
           across = axis === "x" ? "y" : "x",
           span = axis === "x" ? "h" : "w",
@@ -847,13 +847,13 @@ export function SlideSurface({
     }
     const next = projection(e);
     if (next) {
-      projected.current = {x:e.clientX,y:e.clientY,changes:next.changes};
+      projected.current = next.changes;
       setPreview(next.changes);
       setGuides(next.guides);
     }
   }
   function finish(e: React.PointerEvent) {
-    if (unfocused.current && ownsPointer(e.pointerId)) return cancel();
+    if (unfocused.current && !document.hasFocus() && ownsPointer(e.pointerId)) return cancel();
     if (rect && marquee && edit) {
       if (marquee.pointer !== e.pointerId) return;
       board.current?.removeAttribute("data-geometry-gesture");
@@ -871,11 +871,11 @@ export function SlideSurface({
     }
 
     if (!ownsPointer(e.pointerId) || marquee) return;
-    const last=projected.current;
-    // Releasing Alt, changing zoom or refreshing the view at rest must never
-    // cause a second snap. A genuinely different release point still counts.
-    const changes=last && Math.hypot(last.x-e.clientX,last.y-e.clientY)<0.5
-      ?last.changes:projection(e)?.changes;
+    // Only motion with the primary button held can establish a change.
+    // A board may report unrelated coordinates on lift, even in a later
+    // mouse down/up pair after a touch. Commit the exact last projection
+    // once, including group geometry, crop and snap. No motion means a tap.
+    const changes = projected.current;
     const parts=drag.current?.parts??turning.current?.parts??(endpoint.current?[endpoint.current.item]:[]);
     if(changes && parts.some(it=>{
       const patch=changes.get(it.id);
@@ -969,8 +969,14 @@ export function SlideSurface({
         }
       }}
       onPointerMove={motion}
-      onPointerUp={finish}
-      onPointerCancel={(e) => {
+      onPointerUpCapture={(e) => {
+        touchMenu.onPointerUpCapture(e);
+        // Finalize before an inner control can consume the release. The
+        // subsequent implicit lostpointercapture must find no open gesture.
+        if (ownsPointer(e.pointerId)) finish(e);
+      }}
+      onPointerCancelCapture={(e) => {
+        touchMenu.onPointerCancelCapture(e);
         if (ownsPointer(e.pointerId)) cancel();
       }}
       onLostPointerCapture={(e) => {

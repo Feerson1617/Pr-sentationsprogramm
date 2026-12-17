@@ -12,7 +12,7 @@ const entries = async (path) =>
   (await fs.readdir(path)).filter((n) => n !== ".DS_Store");
 const nested = (a, b) => a === b || a.startsWith(b + sep);
 
-async function prepare(store, selected, action) {
+async function prepare(store, selected, action, childName) {
   const dir = await fs.realpath(selected);
   const local = await fs.realpath(store.local);
   if (nested(dir, local))
@@ -70,10 +70,11 @@ async function prepare(store, selected, action) {
         "Der Stand ist nicht vollständig oder wurde geändert. Sitzung beenden, Dateien laden und erneut prüfen.",
       );
   }
-  // Never merge with an existing directory. Reserve a new child in a nonempty destination.
+  // Automatic destinations are provider/home roots, never library folders.
+  // Reserve a new child even if the parent is empty, without merging.
   let target = dir;
-  if ((await entries(dir)).length) {
-    target = await finder.available(dir, "Folio");
+  if (childName || (await entries(dir)).length) {
+    target = await finder.available(dir, childName ?? "Folio");
     await fs.mkdir(target);
   }
   const next = new LibraryStore(target, store.local, store.verify);
@@ -239,6 +240,6 @@ async function recover(store, dir) {
     );
     paths.push(name);
   }
-  return paths[0];
+  return { name: paths[0], checksum };
 }
 module.exports = { prepare, protect, recover, rescuePath };

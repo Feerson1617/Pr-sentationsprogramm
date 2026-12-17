@@ -85,10 +85,14 @@ export function BoardKeyboard({ live }: { live: boolean }) {
       // the centre of a widget free without going below 44 px per key.
       const bounds = field.getBoundingClientRect();
       const center = bounds.left + bounds.width / 2;
-      const available = Math.floor(Math.max(center, innerWidth - center) - 28);
       const minKeysWidth = 12 * 44 + 11 * 4 + 16;
-      el.style.maxWidth = open && guest && available >= minKeysWidth
-        ? available + "px" : "";
+      const lowField = open && !formDialog && !guest &&
+        bounds.bottom > innerHeight - el.offsetHeight - 6;
+      const available = guest
+        ? Math.floor(Math.max(center, innerWidth - center) - 28)
+        : Math.floor(Math.max(bounds.left, innerWidth - bounds.right) - 12);
+      el.style.maxWidth = lowField || (open && guest && available >= minKeysWidth)
+        ? Math.max(minKeysWidth, available) + "px" : "";
       const w = el.offsetWidth,
         h = el.offsetHeight;
       if (formDialog) {
@@ -99,66 +103,23 @@ export function BoardKeyboard({ live }: { live: boolean }) {
           field.scrollIntoView({ block: "nearest", inline: "nearest" });
         } else formDialog.style.removeProperty("--board-keys");
       }
-      const r = field.getBoundingClientRect();
-      let top = r.top,
-        bottom = r.bottom;
-      if (guest) {
-        top = r.top + guest.top * r.height;
-        bottom = r.top + guest.bottom * r.height;
-      }
-      const selection = getSelection();
-      if (
-        field.isContentEditable &&
-        selection?.rangeCount &&
-        field.contains(selection.anchorNode)
-      ) {
-        const caret = selection.getRangeAt(0).getBoundingClientRect();
-        if (caret.height) {
-          top = caret.top;
-          bottom = caret.bottom;
-        }
-      }
-      let x = open
-        ? (innerWidth - w) / 2
-        : r.right + w + 8 < innerWidth
-          ? r.right + 5
-          : r.left - w - 5;
-      if (open && guest) {
-        // Keep the widget's central controls within reach when there is
-        // room to put the keys on one side. Never move the widget itself.
+      // Always start within reach at the bottom of a raised board. Leave
+      // lower fields visible to one side when there is room. Typing must
+      // never send the keyboard to the top or move the slide itself.
+      const y = innerHeight - h - 6;
+      let x = (innerWidth - w) / 2;
+      if (lowField) {
+        x = center <= innerWidth / 2 ? innerWidth - w - 4 : 4;
+      } else if (open && guest) {
         const right = innerWidth - w - 4;
-        if (right >= center + 24) x = Math.min(right, r.right + 8);
-        else if (4 + w <= center - 24) x = Math.max(4, r.left - w - 8);
+        if (right >= center + 24) x = Math.min(right, bounds.right + 8);
+        else if (4 + w <= center - 24) x = Math.max(4, bounds.left - w - 8);
       }
-      const y = open
-        ? formDialog ||
-          innerHeight - bottom >= h + 10 ||
-          innerHeight - bottom >= top
-          ? innerHeight - h - 6
-          : 6
-        : top;
       el.style.left = Math.max(4, Math.min(innerWidth - w - 4, x)) + "px";
-      el.style.top = Math.max(4, Math.min(innerHeight - h - 4, y)) + "px";
+      el.style.top = Math.max(4, y) + "px";
     }
-    // When a growing selection reaches the keys, move the keyboard only.
-    // Preserve a deliberate manual placement through subsequent keystrokes.
-    const follow = () => {
-      if (!open || moved || formDialog || !field.isContentEditable) return;
-      const selection = getSelection();
-      if (!selection?.rangeCount || !field.contains(selection.anchorNode))
-        return;
-      const cursor = selection.getRangeAt(0).getBoundingClientRect();
-      const bounds = el.getBoundingClientRect();
-      if (
-        cursor.height &&
-        cursor.bottom >= bounds.top &&
-        cursor.top <= bounds.bottom
-      )
-        place();
-    };
     const grip = el.querySelector('[title="Tastatur verschieben"]');
     grip?.addEventListener("pointerdown", manual);
-    document.addEventListener("selectionchange", follow);
     place();
     const observer = new ResizeObserver(() => {
       if (!moved || !field.isConnected) place();
@@ -170,7 +131,6 @@ export function BoardKeyboard({ live }: { live: boolean }) {
     return () => {
       observer.disconnect();
       grip?.removeEventListener("pointerdown", manual);
-      document.removeEventListener("selectionchange", follow);
       document.removeEventListener("folio-widget-focus", place);
       window.removeEventListener("resize", place);
     };

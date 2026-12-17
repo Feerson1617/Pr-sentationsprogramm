@@ -88,3 +88,41 @@ test("Medien nur im Zwischenstand überleben den Webexport, ältere Dateien kön
     data,
   );
 });
+
+test("Mac-Dokumente 1 bis 4 im Web ohne Bibliotheks- oder Sitzungsdaten erneut öffnen", async () => {
+  for (const version of [1, 2, 3, 4] as const) {
+    const doc = blank("Daten und Gruppen");
+    doc.version = version;
+    const table = item("table", { group: "paar" });
+    const shape = item("shape", { group: "paar", rotation: 17, cover: true });
+    doc.slides[0].items = [table, shape, item("camera")];
+    const raw = {
+      ...doc,
+      revision: { id: "a".repeat(64) },
+      library: { folder: "intern", favorite: true },
+      live: { index: 1 },
+    };
+    const first = await readWebFile(
+      new File([JSON.stringify(raw)], "Mac.folio"),
+    );
+    assert.equal(first.version, version === 1 ? 2 : version);
+    for (const key of ["revision", "library", "live"])
+      assert.equal(Object.hasOwn(first, key), false);
+    assert.deepEqual(
+      first.slides[0].items.map((i) => i.group),
+      ["paar", "paar", undefined],
+    );
+    assert.equal(first.slides[0].items[1].rotation, 17);
+    assert.equal(first.slides[0].items[1].cover, true);
+    const second = await readWebFile(
+      new File([webExport(first)], "Rückweg.folio"),
+    );
+    assert.deepEqual(second, first);
+  }
+  await assert.rejects(
+    readWebFile(
+      new File([JSON.stringify({ ...blank(), version: 5 })], "Neu.folio"),
+    ),
+    /beschädigt/,
+  );
+});
