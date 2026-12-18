@@ -195,7 +195,68 @@ try {
           once: true,
         }),
       );
-    await input("up", fault === "Start" ? 0 : 1);
+    if (fault === "Abbruch" || fault === "Ohne Loslassen") {
+      await handle.evaluate((holder, cancel) => {
+        const pointerId = Number(holder.dataset.lastPointer);
+        const signal = (type, id = pointerId) =>
+          holder.dispatchEvent(
+            new PointerEvent(type, {
+              pointerType: "mouse",
+              pointerId: id,
+              buttons: 0,
+              bubbles: true,
+            }),
+          );
+        signal("lostpointercapture");
+        signal("pointerup", pointerId + 10);
+        if (cancel) signal("pointercancel");
+      }, fault === "Abbruch");
+      await p.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => resolve(true)),
+            ),
+          ),
+      );
+      await p.evaluate(() => cancelAnimationFrame(window.releaseFrame));
+      assert.equal(await p.locator("[data-geometry-gesture]").count(), 0);
+      await input("up", 1);
+      await wait();
+      assert.ok(same(await measure(), before));
+      assert.ok(same(await saved(), before));
+      console.log(mode, fault, "PASS");
+      return;
+    }
+    if (fault === "Außerhalb") {
+      await handle.evaluate((holder) => {
+        holder.releasePointerCapture(Number(holder.dataset.lastPointer));
+        // Even when the presentation fills the entire screen, the release
+        // must hit a different DOM subtree.
+        const outside = document.createElement("div");
+        outside.style.cssText =
+          "position:fixed;inset:0 auto auto 0;width:6px;height:6px;z-index:2147483647";
+        document.body.append(outside);
+        window.addEventListener(
+          "pointerup",
+          (e) => {
+            window.releasedOutside = e.target === outside;
+            outside.remove();
+          },
+          { once: true, capture: true },
+        );
+      });
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        pointerType: type,
+        button: "left",
+        buttons: 0,
+        x: 2,
+        y: 2,
+        clickCount: 1,
+      });
+      assert.equal(await p.evaluate(() => window.releasedOutside), true);
+    } else await input("up", fault === "Start" ? 0 : 1);
     await wait();
     const after = await measure();
     if (fault === "Absichtlicher Rückweg") {
@@ -284,6 +345,10 @@ try {
     await gesture(mode, "Mehrfach", null, "pen", "Rücksignal");
     await gesture(mode, "Einzeln", "w", "mouse", "Rücksignal");
     await gesture(mode, "Einzeln", null, "touch", "Absichtlicher Rückweg");
+    await gesture(mode, "Gruppe", "se", "mouse", "Außerhalb");
+    await gesture(mode, "Mehrfach", null, "mouse", "Außerhalb");
+    await gesture(mode, "Einzeln", "se", "mouse", "Abbruch");
+    await gesture(mode, "Einzeln", null, "mouse", "Ohne Loslassen");
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);

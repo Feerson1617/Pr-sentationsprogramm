@@ -636,10 +636,13 @@ export function SlideSurface({
   // A transient WebView blur is not a pointer cancellation. The owning
   // surface can keep capture through a focus change on macOS.
   const unfocused = useRef(false);
+  const pendingRelease = useRef<AbortController | null>(null);
   function resume() {
     unfocused.current = false;
   }
   function cancel() {
+    pendingRelease.current?.abort();
+    pendingRelease.current = null;
     resume();
     board.current?.removeAttribute("data-geometry-gesture");
     projected.current = null;
@@ -663,6 +666,7 @@ export function SlideSurface({
     window.addEventListener("focus", resume);
     document.addEventListener("visibilitychange", cancel);
     return () => {
+      pendingRelease.current?.abort();
       detach?.();
       resume();
       window.removeEventListener("blur", blur);
@@ -890,7 +894,7 @@ export function SlideSurface({
       setGuides(next.guides);
     }
   }
-  function finish(e: React.PointerEvent) {
+  function finish(e: Pick<PointerEvent, "pointerId" | "timeStamp">) {
     if (unfocused.current && !document.hasFocus() && ownsPointer(e.pointerId)) return cancel();
     if (rect && marquee && edit) {
       if (marquee.pointer !== e.pointerId) return;
@@ -939,6 +943,28 @@ export function SlideSurface({
       suppressed.current=performance.now()+30;
     }
     cancel();
+  }
+  function lostCapture(e: React.PointerEvent) {
+    const { pointerId, pointerType } = e;
+    if (!ownsPointer(pointerId)) return;
+    if (e.buttons !== 0 || !projected.current) return cancel();
+    // macOS can release capture immediately BEFORE delivering pointerup.
+    // Keep the preview for this dispatch, even if the up lands outside
+    // the slide. Only a matching release may commit the gesture.
+    if (pendingRelease.current) return;
+    const controller = new AbortController();
+    pendingRelease.current = controller;
+    const options = { capture: true, signal: controller.signal };
+    const settle = (event: PointerEvent) => {
+      if (event.pointerId !== pointerId || event.pointerType !== pointerType) return;
+      if (event.type === "pointerup" && event.button === 0) finish(event);
+      else cancel();
+    };
+    window.addEventListener("pointerup", settle, options);
+    window.addEventListener("pointercancel", settle, options);
+    window.addEventListener("pointerdown", settle, options);
+    const frame = requestAnimationFrame(cancel);
+    controller.signal.addEventListener("abort", () => cancelAnimationFrame(frame));
   }
   return (
     <div
@@ -1029,9 +1055,7 @@ export function SlideSurface({
         touchMenu.onPointerCancelCapture(e);
         if (ownsPointer(e.pointerId)) cancel();
       }}
-      onLostPointerCapture={(e) => {
-        if (ownsPointer(e.pointerId)) cancel();
-      }}
+      onLostPointerCapture={lostCapture}
     >
       {slide.bgAsset && (
         <img

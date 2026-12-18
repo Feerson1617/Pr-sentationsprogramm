@@ -60,7 +60,7 @@ const same = (a, b, eps = 0.02) =>
   a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < eps);
 const dist = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-async function check(mode, action, grip, type) {
+async function check(mode, action, grip, type, earlyLoss = false) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "folio-formen-")));
   const profile = join(home, "Profil"),
     root = join(home, "Material");
@@ -169,21 +169,41 @@ async function check(mode, action, grip, type) {
           x,
           y,
         });
-  async function pull(device, sign) {
-    const handle = grip ? p.locator('.paper [data-grip="' + grip + '"]') : el;
+  // After reopening a moved shape its centre can be under a neighbour.
+  async function visiblePoint(handle) {
     const contact = await handle.evaluate((node) => {
       const r = node.getBoundingClientRect();
-      for (const fraction of [0.5, 0.32, 0.68]) {
-        const x = Math.round(r.x + r.width * fraction),
-          y = Math.round(r.y + r.height / 2);
-        if (node.contains(document.elementFromPoint(x, y))) return { x, y };
+      for (const fy of [0.5, 0.25, 0.75]) {
+        for (const fx of [0.5, 0.32, 0.68, 0.16, 0.84]) {
+          const x = Math.round(r.x + r.width * fx),
+            y = Math.round(r.y + r.height * fy);
+          if (node.contains(document.elementFromPoint(x, y))) return { x, y };
+        }
       }
     });
-    assert.ok(contact, "Griff erreichbar");
-    const { x, y } = contact;
-    const dx = sign * 50,
-      dy = grip === "e" ? 0 : sign * 31;
+    assert.ok(contact, "Form oder Griff erreichbar");
+    return contact;
+  }
+  async function selectShape() {
+    const { x, y } = await visiblePoint(el);
+    await p.mouse.click(x, y);
+  }
+  async function pull(device, sign, releaseFirst = false) {
+    const handle = grip ? p.locator('.paper [data-grip="' + grip + '"]') : el;
+    const { x, y } = await visiblePoint(handle);
+    const dx = sign * (releaseFirst ? 60 : 50),
+      dy = grip === "e" ? 0 : sign * (releaseFirst ? 10 : 31);
     const from = await measure();
+    if (releaseFirst)
+      await handle.evaluate((holder) => {
+        holder.addEventListener(
+          "gotpointercapture",
+          (e) => {
+            window.heldPointer = e.pointerId;
+          },
+          { once: true },
+        );
+      });
     await input(device, "down", x, y);
     for (const u of [0.25, 0.5, 0.75, 1])
       await input(
@@ -217,7 +237,31 @@ async function check(mode, action, grip, type) {
       };
       sample();
     });
+    if (releaseFirst) {
+      // Releasing capture immediately before the native mouse-up makes
+      // Chromium deliver lostpointercapture with buttons=0 before pointerup.
+      await handle.evaluate((holder) => {
+        window.releaseOrder = [];
+        for (const name of ["lostpointercapture", "pointerup"])
+          document.addEventListener(
+            name,
+            (e) => window.releaseOrder.push([name, e.buttons]),
+            {
+              capture: true,
+              once: true,
+            },
+          );
+        if (!holder.hasPointerCapture(window.heldPointer))
+          throw Error("Der Griff hat den Zeiger nicht erfasst");
+        holder.releasePointerCapture(window.heldPointer);
+      });
+    }
     await input(device, "up", x + dx, y + dy);
+    if (releaseFirst)
+      assert.deepEqual(await p.evaluate(() => window.releaseOrder), [
+        ["lostpointercapture", 0],
+        ["pointerup", 0],
+      ]);
     return { from, preview, x, y, dx, dy };
   }
   async function finish(expected) {
@@ -257,15 +301,15 @@ async function check(mode, action, grip, type) {
       await nav.waitFor();
       await wait(650);
     }
-    await el.click();
+    await selectShape();
     await wait(400);
     await disk();
     await countSaves();
-    const first = await pull(type, 1);
+    const first = await pull(type, 1, earlyLoss);
     // Let autosave fire first. Sending the echo inside its debounce period
     // alone could mask a second write by folding both into the same save.
     await wait(310);
-    await echo(first);
+    if (!earlyLoss) await echo(first);
     await wait(520);
     const painted = await finish(first.preview);
     const stored = await disk(),
@@ -319,7 +363,7 @@ async function check(mode, action, grip, type) {
 
     // Repeat after restarting. A real, immediate second drag follows the
     // delayed mouse sequence, without a click or an artificial time barrier.
-    await el.click();
+    await selectShape();
     await wait(350);
     await disk();
     await countSaves();
@@ -378,6 +422,12 @@ async function check(mode, action, grip, type) {
   }
 }
 for (const mode of ["Editor", "Live"]) {
+  test(mode + " · Mausfreigabe vor Loslassen beim Skalieren", () =>
+    check(mode, "Eckgriff", "se", "mouse", true),
+  );
+  test(mode + " · Mausfreigabe vor Loslassen beim Verschieben", () =>
+    check(mode, "Verschieben", null, "mouse", true),
+  );
   test(mode + " · Rundung verschieben und erneut öffnen", () =>
     check(mode, "Verschieben", null, "touch"),
   );
