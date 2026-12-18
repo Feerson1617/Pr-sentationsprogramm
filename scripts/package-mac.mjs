@@ -77,10 +77,9 @@ try {
     electronZipDir: process.env.FOLIO_ELECTRON_ZIPS,
     extraResource: helpers,
     ignore: /^\/folio-(?:mac-image|publication)$/,
-    appVersion: pkg.version.split("-")[0],
-    buildVersion: pkg.version.replace("-rc.", "."),
+    appVersion: pkg.version,
+    buildVersion: pkg.version,
     extendInfo: {
-      FolioCandidateVersion: pkg.version,
       ...(variant === "release" ? {
         CFBundleDocumentTypes: [{
           CFBundleTypeName: "Folio-Präsentation", CFBundleTypeRole: "Editor",

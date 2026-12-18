@@ -1,6 +1,12 @@
 # Folio
 
-**Entwicklung 0.9.6 für Apple Silicon.** Verdeckte Texte und Formen beginnen im Vortrag als kleines Auge. Ein Tipp zeigt die Antwort. Eigene Unterrichtsbilder und Farben stehen über Präsentationen hinweg bereit. [Bedienung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md) · [Prüfung mit dem eigenen iPhone](docs/Kamera-Erprobung.md)
+**Folio 1.0.0 für macOS auf Apple Silicon.** [App und Prüfsumme herunterladen](https://github.com/Feerson1617/Pr-sentationsprogramm/releases/tag/v1.0.0)
+
+Die App ist lokal signiert (Ad-hoc-Signatur) und nicht von Apple notarisiert. Vor dem Austausch Folio beenden und die vorherige App sichern. Der Speicherort der Materialbibliothek bleibt erhalten. Der separate Web-Prototyp gehört nicht zum Mac-Paket.
+
+Für 1.0.x sind Fehlerkorrekturen vorgesehen, für 1.x.0 fachlich begründete Erweiterungen und für 2.0.0 grundlegende Weiterentwicklungen.
+
+Verdeckte Texte und Formen beginnen im Vortrag als kleines Auge. Ein Tipp zeigt die Antwort. Eigene Unterrichtsbilder und Farben stehen über Präsentationen hinweg bereit. [Bedienung](docs/Bedienung.md) · [Prüfbericht](docs/Pruefbericht.md) · [Prüfung mit dem eigenen iPhone](docs/Kamera-Erprobung.md)
 
 Im Editor fügt **⌘V** Bilder und Screenshots ein. In der Miniaturleiste erweitert **⌘-Klick** die Auswahl, **Umschalt-Klick** markiert einen Bereich. Über das Kontextmenü lassen sich die Folien gemeinsam verschieben, kopieren, duplizieren, exportieren oder löschen. Nach dem Kopieren kann die Zielpräsentation über die Materialbibliothek geöffnet werden. Unter Linux und Windows entspricht **Strg** der Befehlstaste. Für Gestaltungseigenschaften im Kontextmenü zuerst **Format aufnehmen** und beim Zielelement **Format anwenden** wählen.
 
