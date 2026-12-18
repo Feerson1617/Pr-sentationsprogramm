@@ -69,7 +69,7 @@ jobs:
             shasum -a 256 Folio-macOS-arm64.zip > Folio-macOS-arm64.zip.sha256
             ditto -x -k Folio-macOS-arm64.zip "$RUNNER_TEMP/verify"
             bundle="$RUNNER_TEMP/verify/Folio.app"
-            lipo -verify_arch arm64 "$bundle/Contents/MacOS/Folio"
+            test "$(lipo -archs "$bundle/Contents/MacOS/Folio")" = arm64
             plist="$bundle/Contents/Info.plist"
             test "$(plutil -extract CFBundleIdentifier raw "$plist")" = de.folio.unterricht
             test "$(plutil -extract FolioBuildVariant raw "$plist")" = release
