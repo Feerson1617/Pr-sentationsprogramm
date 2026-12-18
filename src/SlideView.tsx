@@ -948,9 +948,8 @@ export function SlideSurface({
     const { pointerId, pointerType } = e;
     if (!ownsPointer(pointerId)) return;
     if (e.buttons !== 0 || !projected.current) return cancel();
-    // macOS can release capture immediately BEFORE delivering pointerup.
-    // Keep the preview for this dispatch, even if the up lands outside
-    // the slide. Only a matching release may commit the gesture.
+    // Capture can end before pointerup, including outside the slide.
+    // Keep the last held position until the matching release or cancellation.
     if (pendingRelease.current) return;
     const controller = new AbortController();
     pendingRelease.current = controller;
@@ -964,7 +963,22 @@ export function SlideSurface({
     window.addEventListener("pointercancel", settle, options);
     window.addEventListener("pointerdown", settle, options);
     const frame = requestAnimationFrame(cancel);
-    controller.signal.addEventListener("abort", () => cancelAnimationFrame(frame));
+    let timeout: number | undefined;
+    if (pointerType === "mouse") {
+      // On macOS an unpressed move can release capture a paint or more
+      // before mouse-up. A hover must neither move the object nor commit it.
+      window.addEventListener("pointermove", (event) => {
+        if (event.pointerId !== pointerId || event.pointerType !== pointerType) return;
+        if (event.buttons !== 0) return cancel();
+        if (timeout !== undefined) return;
+        cancelAnimationFrame(frame);
+        timeout = window.setTimeout(cancel, 250);
+      }, options);
+    }
+    controller.signal.addEventListener("abort", () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    });
   }
   return (
     <div

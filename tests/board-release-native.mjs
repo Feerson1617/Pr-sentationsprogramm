@@ -195,22 +195,37 @@ try {
           once: true,
         }),
       );
-    if (fault === "Abbruch" || fault === "Ohne Loslassen") {
-      await handle.evaluate((holder, cancel) => {
-        const pointerId = Number(holder.dataset.lastPointer);
-        const signal = (type, id = pointerId) =>
-          holder.dispatchEvent(
-            new PointerEvent(type, {
-              pointerType: "mouse",
-              pointerId: id,
-              buttons: 0,
-              bubbles: true,
-            }),
-          );
-        signal("lostpointercapture");
-        signal("pointerup", pointerId + 10);
-        if (cancel) signal("pointercancel");
-      }, fault === "Abbruch");
+    const hover = fault.startsWith("Hover");
+    if (hover) {
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        pointerType: "mouse",
+        button: "none",
+        buttons: 0,
+        x: x + dx + 1,
+        y: y + dy,
+      });
+    }
+    if (fault.endsWith("Abbruch") || fault.endsWith("Ohne Loslassen")) {
+      await handle.evaluate(
+        (holder, { hover, cancel }) => {
+          const pointerId = Number(holder.dataset.lastPointer);
+          const signal = (type, id = pointerId) =>
+            holder.dispatchEvent(
+              new PointerEvent(type, {
+                pointerType: "mouse",
+                pointerId: id,
+                buttons: 0,
+                bubbles: true,
+              }),
+            );
+          if (!hover) signal("lostpointercapture");
+          signal("pointerup", pointerId + 10);
+          if (cancel) signal("pointercancel");
+        },
+        { hover, cancel: fault.endsWith("Abbruch") },
+      );
+      if (hover && fault.endsWith("Ohne Loslassen")) await wait(350);
       await p.evaluate(
         () =>
           new Promise((resolve) =>
@@ -349,6 +364,10 @@ try {
     await gesture(mode, "Mehrfach", null, "mouse", "Außerhalb");
     await gesture(mode, "Einzeln", "se", "mouse", "Abbruch");
     await gesture(mode, "Einzeln", null, "mouse", "Ohne Loslassen");
+    await gesture(mode, "Gruppe", "se", "mouse", "Hover vor Loslassen");
+    await gesture(mode, "Mehrfach", null, "mouse", "Hover vor Loslassen");
+    await gesture(mode, "Einzeln", "se", "mouse", "Hover Abbruch");
+    await gesture(mode, "Einzeln", null, "mouse", "Hover Ohne Loslassen");
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);

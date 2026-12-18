@@ -60,7 +60,7 @@ const same = (a, b, eps = 0.02) =>
   a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < eps);
 const dist = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
 
-async function check(mode, action, grip, type, earlyLoss = false) {
+async function check(mode, action, grip, type, release = "normal") {
   const home = await realpath(await mkdtemp(join(tmpdir(), "folio-formen-")));
   const profile = join(home, "Profil"),
     root = join(home, "Material");
@@ -188,7 +188,8 @@ async function check(mode, action, grip, type, earlyLoss = false) {
     const { x, y } = await visiblePoint(el);
     await p.mouse.click(x, y);
   }
-  async function pull(device, sign, releaseFirst = false) {
+  async function pull(device, sign, sequence = "normal") {
+    const releaseFirst = sequence !== "normal";
     const handle = grip ? p.locator('.paper [data-grip="' + grip + '"]') : el;
     const { x, y } = await visiblePoint(handle);
     const dx = sign * (releaseFirst ? 60 : 50),
@@ -238,11 +239,11 @@ async function check(mode, action, grip, type, earlyLoss = false) {
       sample();
     });
     if (releaseFirst) {
-      // Releasing capture immediately before the native mouse-up makes
-      // Chromium deliver lostpointercapture with buttons=0 before pointerup.
-      await handle.evaluate((holder) => {
+      await handle.evaluate((holder, sequence) => {
         window.releaseOrder = [];
-        for (const name of ["lostpointercapture", "pointerup"])
+        const events = ["lostpointercapture", "pointerup"];
+        if (sequence === "hover") events.push("pointermove");
+        for (const name of events)
           document.addEventListener(
             name,
             (e) => window.releaseOrder.push([name, e.buttons]),
@@ -253,13 +254,35 @@ async function check(mode, action, grip, type, earlyLoss = false) {
           );
         if (!holder.hasPointerCapture(window.heldPointer))
           throw Error("Der Griff hat den Zeiger nicht erfasst");
-        holder.releasePointerCapture(window.heldPointer);
+        if (sequence === "early")
+          holder.releasePointerCapture(window.heldPointer);
+      }, sequence);
+    }
+    if (sequence === "hover") {
+      // Chromium itself releases capture on a move with no button held.
+      // The separate mouse-up can arrive after the next paint.
+      await cdp.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        pointerType: "mouse",
+        button: "none",
+        buttons: 0,
+        x: x + dx + 0.25,
+        y: y + dy,
       });
+      await p.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => resolve(true)),
+            ),
+          ),
+      );
     }
     await input(device, "up", x + dx, y + dy);
     if (releaseFirst)
       assert.deepEqual(await p.evaluate(() => window.releaseOrder), [
         ["lostpointercapture", 0],
+        ...(sequence === "hover" ? [["pointermove", 0]] : []),
         ["pointerup", 0],
       ]);
     return { from, preview, x, y, dx, dy };
@@ -305,11 +328,13 @@ async function check(mode, action, grip, type, earlyLoss = false) {
     await wait(400);
     await disk();
     await countSaves();
-    const first = await pull(type, 1, earlyLoss);
+    if (!live && release === "hover")
+      await p.locator(".inspector.has-selection .object-properties").waitFor();
+    const first = await pull(type, 1, release);
     // Let autosave fire first. Sending the echo inside its debounce period
     // alone could mask a second write by folding both into the same save.
     await wait(310);
-    if (!earlyLoss) await echo(first);
+    if (release === "normal") await echo(first);
     await wait(520);
     const painted = await finish(first.preview);
     const stored = await disk(),
@@ -333,6 +358,7 @@ async function check(mode, action, grip, type, earlyLoss = false) {
         mode,
         action,
         type,
+        release,
         moved,
         ...painted,
         saved,
@@ -367,7 +393,7 @@ async function check(mode, action, grip, type, earlyLoss = false) {
     await wait(350);
     await disk();
     await countSaves();
-    const next = await pull(type, 1);
+    const next = await pull(type, 1, release);
     await wait(310);
     await echo(next);
     await wait(25);
@@ -422,11 +448,19 @@ async function check(mode, action, grip, type, earlyLoss = false) {
   }
 }
 for (const mode of ["Editor", "Live"]) {
+  for (const [action, grip] of [
+    ["Verschieben", null],
+    ["Eckgriff", "se"],
+    ["Seitengriff", "e"],
+  ])
+    test(mode + " · Mausbewegung ohne Taste vor Loslassen · " + action, () =>
+      check(mode, action, grip, "mouse", "hover"),
+    );
   test(mode + " · Mausfreigabe vor Loslassen beim Skalieren", () =>
-    check(mode, "Eckgriff", "se", "mouse", true),
+    check(mode, "Eckgriff", "se", "mouse", "early"),
   );
   test(mode + " · Mausfreigabe vor Loslassen beim Verschieben", () =>
-    check(mode, "Verschieben", null, "mouse", true),
+    check(mode, "Verschieben", null, "mouse", "early"),
   );
   test(mode + " · Rundung verschieben und erneut öffnen", () =>
     check(mode, "Verschieben", null, "touch"),
