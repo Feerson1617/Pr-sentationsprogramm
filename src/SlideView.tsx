@@ -462,11 +462,19 @@ export function SlideSurface({
   operate?: (id: string, op: TimerOp, delta?: number) => void;
 }) {
   const board = useRef<HTMLDivElement>(null);
+  // A board can repeat a completed drag as a second, reversed mouse
+  // sequence. Keep only the contact coordinates, never the release point.
+  type Contact = { x: number; y: number };
+  const completed = useRef<{
+    start: Contact; end: Contact; time: number; ids: Set<string>;
+  } | null>(null);
   const drag = useRef<{
     parts: Item[];
     grip?: Grip;
     pointer: number;
-    start: { x: number; y: number };
+    start: Contact;
+    last?: Contact;
+    replay?: { origin: Contact; down: number; select?: string; ignored?: boolean };
     started: boolean;
     scale: {x:number;y:number};
     others: Box[];
@@ -644,6 +652,7 @@ export function SlideSurface({
   }
   useLayoutEffect(() => {
     cancel();
+    completed.current = null;
     requestAxis(undefined);
     const blur = () => {
       if (!board.current?.hasAttribute("data-geometry-gesture")) return;
@@ -674,6 +683,8 @@ export function SlideSurface({
   }
   function down(e: React.PointerEvent, it: Item, grip?: Grip) {
     if (!edit || !canStart(e)) return;
+    const previous = completed.current;
+    completed.current = null;
     if (edit.editing === it.id) {
       // A drag on a grip is explicit even while the text caret is active.
       if (!(e.currentTarget as HTMLElement).closest(".transform-frame")) return;
@@ -682,15 +693,25 @@ export function SlideSurface({
     e.stopPropagation();
     const multi = !grip && (e.shiftKey || e.ctrlKey || e.metaKey);
     const already = edit.selected.includes(it.id);
-    if (multi || !already) edit.select(it.id, multi);
     const parts = already
       ? picked
       : items.filter(
           (i) => i.id === it.id || (!!it.group && i.group === it.group),
         );
     if (multi || parts.some((i) => i.locked || suppressedData.has(i.id) || i.id === applications?.max) ||
-        (revealed !== undefined && !canTransformSelection(parts, revealed, step)))
+        (revealed !== undefined && !canTransformSelection(parts, revealed, step))) {
+      if (multi || !already) edit.select(it.id, multi);
       return;
+    }
+    // At an overlap the same physical endpoint can now hit a different
+    // object. Keep the existing selection until a real click or drag.
+    const replay = previous && e.pointerType === "mouse" &&
+      e.timeStamp - previous.time <= 500 &&
+      Math.hypot(e.clientX - previous.end.x, e.clientY - previous.end.y) <= 3 &&
+      previous.ids.size === picked.length && picked.every(i => previous.ids.has(i.id))
+      ? { origin: previous.start, down: e.timeStamp, select: already ? undefined : it.id }
+      : undefined;
+    if (!already && !replay) edit.select(it.id, false);
     if (grip) {
       e.preventDefault();
       (e.currentTarget as HTMLElement).focus({ preventScroll: true });
@@ -703,6 +724,7 @@ export function SlideSurface({
     const ids = new Set(parts.map(i => i.id));
     drag.current = {
       parts, grip, pointer: e.pointerId, start: {x:e.clientX,y:e.clientY}, started: false,
+      replay,
       scale: {x:rect.width/doc.width,y:rect.height/doc.height},
       others: items.filter(i=>!ids.has(i.id)&&visible(i)).map(outerBox),
       travel: {x:0,y:0},
@@ -718,8 +740,24 @@ export function SlideSurface({
     const dx=e.clientX-start.x, dy=e.clientY-start.y;
     if (!gesture.started) {
       if (Math.hypot(dx, dy) <= 3) return;
+      // Only an immediate, single hop back to the last contact origin
+      // matches. Any intermediate travel makes this a real second drag,
+      // even when a fast return was delivered as one coalesced event.
+      const replay = gesture.replay;
+      if (replay && e.timeStamp - replay.down <= 100) {
+        const nearOrigin = (p: PointerEvent) =>
+          Math.hypot(p.clientX - replay.origin.x, p.clientY - replay.origin.y) <= 2;
+        if (nearOrigin(e.nativeEvent) &&
+            !e.nativeEvent.getCoalescedEvents?.().some(p =>
+              !nearOrigin(p) && Math.hypot(p.clientX - start.x, p.clientY - start.y) > 3)) {
+          replay.ignored = true;
+          return;
+        }
+      }
+      if (replay?.select) edit?.select(replay.select, false);
       gesture.started = true;
     }
+    gesture.last = { x: e.clientX, y: e.clientY };
     const delta = {x:dx/scale,y:dy/gesture.scale.y};
     const snap = edit?.snap && !e.altKey;
     // Do not attract a departing edge back to its starting guide, or
@@ -871,6 +909,11 @@ export function SlideSurface({
     }
 
     if (!ownsPointer(e.pointerId) || marquee) return;
+    if (drag.current?.replay && !drag.current.started) {
+      const { ignored, select } = drag.current.replay;
+      if (ignored) suppressed.current = performance.now() + 30;
+      else if (select) edit?.select(select, false);
+    }
     // Only motion with the primary button held can establish a change.
     // A board may report unrelated coordinates on lift, even in a later
     // mouse down/up pair after a touch. Commit the exact last projection
@@ -884,6 +927,13 @@ export function SlideSurface({
       return (["x","y","w","h","rotation"] as const).some(k=>Math.abs(it[k]-after[k])>1e-7)
         || (endpoint.current && JSON.stringify(it.connection)!==JSON.stringify(after.connection));
     })) {
+      const gesture = drag.current;
+      if (gesture?.last) {
+        completed.current = {
+          start: gesture.start, end: gesture.last, time: e.timeStamp,
+          ids: new Set(gesture.parts.map(it => it.id)),
+        };
+      }
       edit?.transform(changes);
       // Ignore only the synthetic click following this drag.
       suppressed.current=performance.now()+30;

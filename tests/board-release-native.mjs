@@ -21,6 +21,7 @@ try {
   document.slides[0].items = [
     item("shape", {
       id: "a",
+      shape: "round",
       x: 185,
       y: 160,
       w: 235,
@@ -115,9 +116,9 @@ try {
       y = Math.round(r.y + r.height / 2);
     const dx = ["n", "s"].includes(grip) ? 0 : grip?.includes("w") ? -52 : 52,
       dy = ["e", "w"].includes(grip) ? 0 : grip?.includes("n") ? -37 : 37;
-    const input = async (action, u) => {
+    const input = async (action, u, device = type) => {
       const point = { x: x + Math.round(dx * u), y: y + Math.round(dy * u) };
-      if (type === "touch")
+      if (device === "touch")
         return cdp.send("Input.dispatchTouchEvent", {
           type: { down: "touchStart", move: "touchMove", up: "touchEnd" }[
             action
@@ -128,7 +129,7 @@ try {
         type: { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[
           action
         ],
-        pointerType: type,
+        pointerType: device,
         ...point,
         button: "left",
         buttons: action === "up" ? 0 : 1,
@@ -197,20 +198,34 @@ try {
     await input("up", fault === "Start" ? 0 : 1);
     await wait();
     const after = await measure();
-    if (fault === "Nachlauf") {
-      // A late mouse pair with no held move must not undo the touch.
+    if (fault === "Absichtlicher Rückweg") {
+      await p.evaluate(() => cancelAnimationFrame(window.releaseFrame));
+      await input("down", 1, "mouse");
+      for (const u of [0.8, 0.45, 0.2, 0]) await input("move", u, "mouse");
+      await input("up", 0, "mouse");
+      await wait();
+      const back = await saved();
+      assert.ok(same(after, preview));
+      assert.ok(before[0].every((v, k) => Math.abs(back[0][k] - v) < 6));
+      await p.keyboard.press("Meta+z");
+      await wait();
+      assert.ok(
+        same(await measure(), preview),
+        "Zweiter Zug einzeln rückgängig",
+      );
+      await p.keyboard.press("Meta+z");
+      await wait();
+      assert.ok(same(await measure(), before));
+      console.log(mode, fault, "PASS");
+      return;
+    }
+    if (fault === "Nachlauf" || fault === "Rücksignal") {
+      // Some boards send an additional mouse sequence from the release
+      // point straight back to the original contact, with the button held.
       await wait(110);
-      for (const pressed of [true, false]) {
-        await cdp.send("Input.dispatchMouseEvent", {
-          type: pressed ? "mousePressed" : "mouseReleased",
-          pointerType: "mouse",
-          x: x + (pressed ? dx : 0),
-          y: y + (pressed ? dy : 0),
-          button: "left",
-          buttons: pressed ? 1 : 0,
-          clickCount: 1,
-        });
-      }
+      await input("down", 1, "mouse");
+      if (fault === "Rücksignal") await input("move", 0, "mouse");
+      await input("up", 0, "mouse");
     }
     await wait(400);
     const later = await measure();
@@ -263,6 +278,12 @@ try {
     await gesture(mode, "Gruppe", "s", "touch", "Start");
     await gesture(mode, "Mehrfach", "nw", "mouse", "Start");
     await gesture(mode, "Mehrfach", null, "touch", "Start");
+    await gesture(mode, "Einzeln", null, "touch", "Rücksignal");
+    await gesture(mode, "Einzeln", "se", "pen", "Rücksignal");
+    await gesture(mode, "Gruppe", "e", "touch", "Rücksignal");
+    await gesture(mode, "Mehrfach", null, "pen", "Rücksignal");
+    await gesture(mode, "Einzeln", "w", "mouse", "Rücksignal");
+    await gesture(mode, "Einzeln", null, "touch", "Absichtlicher Rückweg");
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);

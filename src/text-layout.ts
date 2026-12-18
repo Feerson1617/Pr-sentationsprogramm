@@ -68,7 +68,7 @@ function need(it: Item) {
   }
   return { box, value };
 }
-export function fitsText(it: Item) {
+export function fitsText(it: Item, before?: Item) {
   if (
     !it.html ||
     (it.kind !== "text" && it.kind !== "shape") ||
@@ -77,7 +77,17 @@ export function fitsText(it: Item) {
   )
     return true;
   const { box, value } = need(it);
-  return value.w <= Math.ceil(box.w) && value.h <= box.h + 0.02;
+  const fitsWidth = value.w <= Math.ceil(box.w),
+    excessH = value.h - box.h;
+  if (fitsWidth && excessH <= 0.02) return true;
+  if (!before) return false;
+  // An imported frame may already clip its text. Allow partial repairs
+  // without introducing or increasing clipping on either axis.
+  const old = need(before);
+  return (
+    (fitsWidth || value.w - box.w <= old.value.w - old.box.w) &&
+    excessH <= Math.max(0.02, old.value.h - old.box.h)
+  );
 }
 export function growText(it: Item) {
   if (

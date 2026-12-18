@@ -182,7 +182,7 @@ export function resizeSelection(
     const valid = (patches: Changes) =>
       items.every((it) => {
         const obj = { ...it, ...patches.get(it.id) };
-        return validGeometry(obj) && fitsMinimum(obj, it) && fitsText(obj);
+        return validGeometry(obj) && fitsMinimum(obj, it) && fitsText(obj, it);
       });
     let changes = at(value);
     if (valid(changes)) return changes;
