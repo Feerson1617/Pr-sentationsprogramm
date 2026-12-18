@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { makeTable } from "../src/table.ts";
 import { blank, item } from "../src/model.ts";
 
 const home = await realpath(await mkdtemp(join(tmpdir(), "folio-board-")));
@@ -34,6 +35,10 @@ try {
       h: 120,
       fill: "#dceada",
       html: "Versuch",
+    }),
+    item("table", {
+      id: "messung", x: 60, y: 80, w: 420, h: 150,
+      table: makeTable(2, 2),
     }),
   ];
   const file = join(root, "Versuch.folio");
@@ -193,6 +198,30 @@ try {
       await p.locator(".live-navigation").waitFor();
       await p.waitForTimeout(550);
     }
+    // Commit immediately after input, including changing an existing value.
+    const cell = p.locator('.paper [data-item="messung"] [data-cell="1-0"]');
+    const field = cell.locator("textarea");
+    for (let n = 0; n < 12; n++) {
+      const value = (mode === "Live" ? n + 20 : n) + ",5";
+      await cell.dblclick();
+      await field.fill(value);
+      await p.keyboard.press(n % 2 ? "Enter" : "Tab");
+      assert.equal(await cell.textContent(), value);
+    }
+    await cell.dblclick();
+    await field.fill("verwerfen");
+    await p.keyboard.press("Escape");
+    const expected = mode === "Live" ? "31,5" : "11,5";
+    assert.equal(await cell.textContent(), expected);
+    assert.equal(await p.evaluate(() => window.folioFlushForClose()), true);
+    const stored = await p.evaluate(async ({ id, live }) => {
+      const doc = live
+        ? (await window.folioDesktop.open()).workspace.live.doc
+        : (await window.folioDesktop.project(id)).doc;
+      return doc.slides[0].items.find(o => o.id === "messung").table.cells[1][0].text;
+    }, { id: doc.id, live: mode === "Live" });
+    assert.equal(stored, expected);
+    console.log("PASS", mode, "Zellwerte mit Enter, Tab, Abbruch und Speicherung");
     await drag(mode, "Abbruch");
     await drag(mode, "zurück");
     await drag(mode, "Startkoordinate");

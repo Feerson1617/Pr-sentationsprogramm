@@ -57,7 +57,9 @@ export function TableElement({
   const original = it.table!,
     grid = useRef<HTMLDivElement>(null),
     [editing, setEditing] = useState(""),
-    [draft, setDraft] = useState(""),
+    // Keep an in-progress edit in the field. A render during input must not
+    // restore the previous cell before Enter, Tab or blur can commit it.
+    [initialText, setInitialText] = useState(""),
     editingKey = useRef(""),
     selectText = useRef(true),
     cellDrag = useRef<{ r: number; c: number; id: number } | null>(null);
@@ -171,7 +173,7 @@ export function TableElement({
     choose(r, c);
     selectText.current = !replace;
     editingKey.current = keyFor(r, c);
-    setDraft(value);
+    setInitialText(value);
     setEditing(editingKey.current);
   }
   function finish(r: number, c: number, value: string, commit = true) {
@@ -189,7 +191,7 @@ export function TableElement({
       controls!.save(it.id, next);
     }
   }
-  function travel(e: KeyboardEvent, r: number, c: number, fromEditor = false) {
+  function travel(e: KeyboardEvent, r: number, c: number, field?: HTMLTextAreaElement) {
     let y = r,
       x = c;
     if (e.key === "Tab") {
@@ -197,7 +199,7 @@ export function TableElement({
       if (n < 0 || n >= t.rows.length * t.cols.length) return false;
       y = Math.floor(n / t.cols.length);
       x = n % t.cols.length;
-    } else if (!fromEditor && e.key.startsWith("Arrow")) {
+    } else if (!field && e.key.startsWith("Arrow")) {
       if (e.key === "ArrowLeft") x--;
       else if (e.key === "ArrowRight") x++;
       else if (e.key === "ArrowUp") y--;
@@ -207,7 +209,7 @@ export function TableElement({
     } else return false;
     e.preventDefault();
     e.stopPropagation();
-    if (fromEditor) finish(r, c, draft);
+    if (field) finish(r, c, field.value);
     choose(y, x, e.shiftKey && e.key !== "Tab");
     focus(y, x);
     return true;
@@ -397,7 +399,7 @@ export function TableElement({
                     })}
                     aria-label="Zelltext"
                     maxLength={cellTextLimit}
-                    value={draft}
+                    defaultValue={initialText}
                     onFocus={(e) => {
                       if (selectText.current) e.target.select();
                       else
@@ -406,18 +408,17 @@ export function TableElement({
                           e.target.value.length,
                         );
                     }}
-                    onChange={(e) => setDraft(e.target.value)}
                     onBlur={(e) => finish(r, c, e.currentTarget.value)}
                     onKeyDown={(e) => {
                       e.stopPropagation();
                       if (e.nativeEvent.isComposing) return;
-                      if (travel(e, r, c, true)) return;
+                      if (travel(e, r, c, e.currentTarget)) return;
                       if (
                         e.key === "Escape" ||
                         (e.key === "Enter" && !e.shiftKey)
                       ) {
                         e.preventDefault();
-                        finish(r, c, draft, e.key !== "Escape");
+                        finish(r, c, e.currentTarget.value, e.key !== "Escape");
                         focus(r, c);
                       }
                     }}
