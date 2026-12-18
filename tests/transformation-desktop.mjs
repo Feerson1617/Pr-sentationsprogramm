@@ -317,9 +317,17 @@ try {
   await p.mouse.move(r.x + 5, r.y + 5);
   await p.mouse.down();
   await p.mouse.move(r.x + 52, r.y + 26);
+  // A transient blur with pointer ownership intact keeps the preview.
+  // An explicit pointercancel below still discards it.
+  const pending = await snap();
+  assert.notDeepEqual(pending, before);
   await p.evaluate(() => window.dispatchEvent(new Event("blur")));
   await p.mouse.up();
+  await p.waitForTimeout(300);
+  assert.deepEqual(await snap(), pending);
+  await p.keyboard.press(cmd + "+z");
   assert.deepEqual(await snap(), before);
+  console.log("PASS Fokusimpuls bei erhaltener Zeigergeste, Loslassen und Undo");
   await p.mouse.move(r.x + 5, r.y + 5);
   await p.mouse.down();
   await p.mouse.move(r.x + 46, r.y + 25);

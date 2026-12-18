@@ -432,8 +432,14 @@ try {
     const geom = () =>
       art().evaluate((e) => [e.style.left, parseFloat(e.style.width)]);
     const g0 = await geom();
-    await drag(art(), 12, -28);
-    await drag(p.locator('.paper [data-grip="se"]'), 28, 12);
+    // Keep the resize handle clear of the expanded live insert palette.
+    await drag(art(), -72, -28);
+    const grip = p.locator('.paper [data-grip="se"]');
+    assert.ok(await grip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }), "Griff muss frei erreichbar sein");
+    await drag(grip, 28, 12);
     const g1 = await geom();
     assert.notEqual(g0[0], g1[0]);
     assert.ok(g1[1] > g0[1]);
